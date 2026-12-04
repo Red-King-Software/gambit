@@ -1,18 +1,21 @@
 /**
- * Runs Lighthouse (mobile profile) and pulls out what Gambit needs:
+ * Runs Lighthouse (mobile profile, or desktop on request) and pulls out what Gambit needs:
  * network requests, main-thread time by URL, inline script positions and the HTML.
  */
 import * as chromeLauncher from 'chrome-launcher';
 import lighthouse from 'lighthouse';
+import desktopConfig from 'lighthouse/core/config/desktop-config.js';
 import {MainThreadTasks} from 'lighthouse/core/computed/main-thread-tasks.js';
 import {NetworkRecords} from 'lighthouse/core/computed/network-records.js';
 import {getAttributableURLForTask, getJavaScriptURLs} from 'lighthouse/core/lib/tracehouse/task-summary.js';
-import type {Metrics, NetRecord} from './types.js';
+import type {FormFactor, Metrics, NetRecord} from './types.js';
 
 export interface RunOptions {
   chromePath?: string;
   chromeFlags?: string[];
   blockedUrlPatterns?: string[];
+  /** Lighthouse profile; mobile by default. */
+  formFactor?: FormFactor;
 }
 
 /** Main-thread time inside the HTML document, at a position (inline scripts). */
@@ -29,6 +32,8 @@ export interface RunData {
   documentUrl: string;
   fetchTime: string;
   lighthouseVersion: string;
+  /** The profile Lighthouse actually used. */
+  formFactor: FormFactor;
   html: string;
   records: NetRecord[];
   /** Main-thread time by URL, already multiplied by the CPU slowdown Lighthouse simulates. */
@@ -83,7 +88,7 @@ export async function runLighthouse(url: string, options: RunOptions = {}): Prom
         // `charset` makes Lighthouse keep the HTML of the page (MainDocumentContent).
         onlyAudits: ['charset'],
         blockedUrlPatterns: options.blockedUrlPatterns,
-      }),
+      }, options.formFactor === 'desktop' ? desktopConfig : undefined),
     );
     if (!result) throw new Error('Lighthouse returned no result.');
     const {lhr, artifacts} = result;
@@ -138,6 +143,7 @@ export async function runLighthouse(url: string, options: RunOptions = {}): Prom
       documentUrl,
       fetchTime: lhr.fetchTime,
       lighthouseVersion: lhr.lighthouseVersion,
+      formFactor: lhr.configSettings.formFactor === 'desktop' ? 'desktop' : 'mobile',
       html: (artifacts as {MainDocumentContent?: string}).MainDocumentContent ?? '',
       records,
       mainThreadByUrl,

@@ -4,6 +4,14 @@ All notable changes to Gambit are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `--desktop`: measures with Lighthouse's desktop profile. The report says which profile it used,
+  rates LCP and TBT with Lighthouse's desktop limits and keeps the mobile limits for app weights.
+  The JSON has `formFactor: "desktop"` and the files end in `-desktop`.
+
 ## [0.1.0] - 2026-12-04
 
 First public version.

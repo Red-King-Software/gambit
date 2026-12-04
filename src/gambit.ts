@@ -79,7 +79,7 @@ export async function runGambit(input: string, options: GambitOptions = {}): Pro
     finalUrl: first.finalUrl,
     fetchTime: first.fetchTime,
     lang: options.lang ?? 'en',
-    formFactor: 'mobile',
+    formFactor: first.formFactor,
     facts: {
       ...analysis.facts,
       appBlocks: analysis.facts.appBlocks.map(b => ({handle: b.handle, block: b.block})),

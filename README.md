@@ -105,6 +105,7 @@ gambit <store-url> [options]
   --impact            Measure again with each app blocked and estimate the gain
   --impact-top <n>    With --impact, only test the n heaviest apps and tags
   --runs <n>          Lighthouse runs per measurement with --impact (default 1)
+  --desktop           Use Lighthouse's desktop profile instead of mobile
   --lang <en|es>      Report language (default en)
   --out <dir>         Folder for the reports (default: current folder)
   --json              Print the JSON report to stdout instead of the summary
@@ -144,6 +145,10 @@ patterns on real stores.
 
 - Gambit measures one load of one page, the URL you give it, on a simulated phone. Try a product
   page or a collection too: apps are often heavier there.
+- `--desktop` uses Lighthouse's desktop profile: a fast connection and no processor slowdown. The
+  page numbers use Lighthouse's desktop limits, but the weight of each app and the verdict keep the
+  mobile limits, so fewer apps look heavy. Compare desktop reports with desktop reports. The files
+  end in `-desktop`, so they do not replace the mobile ones.
 - Results change from run to run. Compare runs made on the same machine and network.
 - Web pixels run in sandboxes (web workers or isolated iframes), so they barely use the page's main
   thread. Their requests and bytes still count.

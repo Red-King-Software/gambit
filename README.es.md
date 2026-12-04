@@ -108,6 +108,7 @@ gambit <url-de-la-tienda> [opciones]
   --impact            Vuelve a medir bloqueando cada app y estima la ganancia
   --impact-top <n>    Con --impact, prueba solo las n apps y etiquetas más pesadas
   --runs <n>          Mediciones de Lighthouse por prueba con --impact (por defecto 1)
+  --desktop           Usa el perfil de escritorio de Lighthouse en vez del móvil
   --lang <en|es>      Idioma del informe (por defecto en)
   --out <carpeta>     Carpeta de los informes (por defecto, la actual)
   --json              Escribe el JSON en la salida estándar en vez del resumen
@@ -149,6 +150,11 @@ comprobar estos patrones en tiendas reales (en inglés).
 
 - Gambit mide una carga de una página, la URL que le das, en un móvil simulado. Prueba también una
   ficha de producto o una colección: muchas apps pesan más ahí.
+- `--desktop` usa el perfil de escritorio de Lighthouse: conexión rápida y sin ralentizar el
+  procesador. Las cifras de la página usan los límites de escritorio de Lighthouse, pero el peso de
+  cada app y el veredicto mantienen los del móvil, así que menos apps parecen pesadas. Compara
+  informes de escritorio con informes de escritorio. Los archivos acaban en `-desktop` y no
+  sustituyen a los del móvil.
 - Los resultados cambian de una medición a otra. Compara mediciones hechas en la misma máquina y la
   misma red.
 - Los píxeles web se ejecutan aislados (web workers o iframes separados), así que apenas usan el

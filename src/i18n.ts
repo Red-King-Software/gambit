@@ -4,7 +4,7 @@
  * Plain language first: the report is read by store owners, not by performance engineers.
  * Technical names (LCP, TBT, main thread) only appear next to a plain label or in the glossary.
  */
-import type {Evidence, Grade, Kind, Leftover, Verdict} from './types.js';
+import type {Evidence, FormFactor, Grade, Kind, Leftover, Verdict} from './types.js';
 
 export type Lang = 'en' | 'es';
 
@@ -18,6 +18,9 @@ export interface GlossaryNumbers {
   kb: {aBitHeavy: number; heavy: number; veryHeavy: number};
   /** Share of processor time taken by all apps and tags together, in percent. */
   share: {heavy: number; tooHeavy: number};
+  /** Lighthouse limits for the page numbers in this profile, in ms. */
+  lcp: {good: number; poor: number};
+  tbt: {good: number; poor: number};
 }
 
 export interface Strings {
@@ -35,7 +38,7 @@ export interface Strings {
   /** "13 apps and tags take 45% of the processor time while the page loads." */
   shareSummary: (pieces: number, percent: string) => string;
   shareTitle: string;
-  shareIntro: (total: string) => string;
+  shareIntro: (total: string, formFactor: FormFactor) => string;
   shareApps: string;
   metrics: {score: string; lcp: string; tbt: string; mainThread: string; transfer: string; requests: string; cls: string; fcp: string};
   /** Technical name shown next to the plain one. */
@@ -75,13 +78,14 @@ export interface Strings {
   glossaryTitle: string;
   glossary: (n: GlossaryNumbers) => {term: string; text: string}[];
   methodTitle: string;
-  method: string[];
+  method: (formFactor: FormFactor) => string[];
   disclaimer: string;
   madeBy: (version: string) => string;
   reportFor: string;
   skipLink: string;
-  mobile: string;
-  measured: (date: string, lighthouse: string) => string;
+  /** The Lighthouse profile in one word. */
+  profile: Record<FormFactor, string>;
+  measured: (date: string, lighthouse: string, formFactor: FormFactor) => string;
   /** Summary hint: the heaviest app or tag, and why. */
   startWith: (name: string, amount: string) => string;
   amountTime: (value: string) => string;
@@ -153,7 +157,10 @@ const en: Strings = {
       ? 'No app or tag uses processor time while the page loads.'
       : `${pieces} ${pieces === 1 ? 'app or tag takes' : 'apps and tags take'} ${percent} of the processor time while the page loads.`,
   shareTitle: 'Who takes the time?',
-  shareIntro: total => `Processor time on a mid-range phone while the page loads: ${total} in all.`,
+  shareIntro: (total, formFactor) =>
+    formFactor === 'desktop'
+      ? `Processor time on a desktop computer while the page loads: ${total} in all.`
+      : `Processor time on a mid-range phone while the page loads: ${total} in all.`,
   shareApps: 'Apps and tags',
   metrics: {
     score: 'Speed score',
@@ -227,15 +234,15 @@ const en: Strings = {
     },
     {
       term: 'Until the main content shows (LCP)',
-      text: 'How long the largest thing on the screen takes to appear, usually the main image or headline. Good up to 2.5 s; poor above 4 s.',
+      text: `How long the largest thing on the screen takes to appear, usually the main image or headline. Good up to ${limit(n.lcp.good, 'en')}; poor above ${limit(n.lcp.poor, 'en')}.`,
     },
     {
       term: 'Time the page cannot respond (TBT)',
-      text: 'How long, in total, the page is too busy running code to react if you tap something. Good up to 200 ms; poor above 600 ms.',
+      text: `How long, in total, the page is too busy running code to react if you tap something. Good up to ${limit(n.tbt.good, 'en')}; poor above ${limit(n.tbt.poor, 'en')}.`,
     },
     {
       term: 'Processor time',
-      text: 'What the phone spends running code, applying styles and drawing the page while it loads. Lighthouse calls it main-thread work. It is the time Gambit shares out between apps, tags, the theme, the page and Shopify.',
+      text: 'The time spent running code, applying styles and drawing the page while it loads. Lighthouse calls it main-thread work. It is the time Gambit shares out between apps, tags, the theme, the page and Shopify.',
     },
     {term: 'Data downloaded', text: 'The compressed size of every file the page downloads.'},
     {term: 'Requests', text: 'How many files and calls the page makes: scripts, images, styles, data...'},
@@ -253,19 +260,27 @@ const en: Strings = {
     },
   ],
   methodTitle: 'How Gambit measures',
-  method: [
-    'Gambit loads the page once with Lighthouse in its mobile profile (a simulated mid-range phone on slow 4G) and reads every request and the processor work recorded in the trace.',
+  method: formFactor => [
+    formFactor === 'desktop'
+      ? 'Gambit loads the page once with Lighthouse in its desktop profile (a desktop computer on a fast connection, with no processor slowdown) and reads every request and the processor work recorded in the trace.'
+      : 'Gambit loads the page once with Lighthouse in its mobile profile (a simulated mid-range phone on slow 4G) and reads every request and the processor work recorded in the trace.',
     'Each request is attributed to its source: app blocks and app embeds in the HTML, theme app extensions (cdn.shopify.com/extensions), web pixels, legacy ScriptTags, app proxies, the theme (/cdn/shop/t/), Shopify, and known vendors from the open third-party-web dataset. A request from an unknown domain belongs to the app whose script loaded it, or otherwise to a tag named after that domain.',
-    'Processor time is the Lighthouse mobile figure for main-thread work, multiplied by the simulated 4x slower processor. Inline scripts inside an app block count for that app.',
+    formFactor === 'desktop'
+      ? 'Processor time is the main-thread work Lighthouse recorded on the machine that ran the test. Inline scripts inside an app block count for that app.'
+      : 'Processor time is the Lighthouse mobile figure for main-thread work, multiplied by the simulated 4x slower processor. Inline scripts inside an app block count for that app.',
     'Web pixels run in sandboxes (workers or isolated iframes), so they use little processor time on the page; their requests still count.',
+    ...(formFactor === 'desktop'
+      ? ['The weight of each app and the verdict use the same limits as the mobile report, which were set for a slower phone, so fewer apps look heavy on desktop. Compare desktop reports with each other, not with mobile ones. The page numbers use Lighthouse’s desktop limits.']
+      : []),
   ],
   disclaimer:
     'Shopify is a trademark of Shopify Inc. Gambit is an independent open-source project and is not affiliated with, endorsed by or sponsored by Shopify Inc. App names come from the store HTML and may not match their App Store listing.',
   madeBy: version => `Gambit ${version} is open source (MIT), made by Red King Software:`,
   reportFor: 'Speed report for',
   skipLink: 'Skip to the report',
-  mobile: 'mobile',
-  measured: (date, lighthouse) => `Measured ${date} on a simulated phone with Lighthouse ${lighthouse}`,
+  profile: {mobile: 'mobile', desktop: 'desktop'},
+  measured: (date, lighthouse, formFactor) =>
+    `Measured ${date} on a simulated ${formFactor === 'desktop' ? 'desktop computer' : 'phone'} with Lighthouse ${lighthouse}`,
   startWith: (name, amount) => `Start with ${name}: ${amount} on its own.`,
   amountTime: value => `${value} of processor time`,
   amountBytes: value => `${value} downloaded`,
@@ -289,12 +304,14 @@ const en: Strings = {
     nothing: 'none',
     help: `Usage: gambit <store-url> [options]
 
-Measures which apps and third-party tags slow down a Shopify store, using Lighthouse (mobile).
+Measures which apps and third-party tags slow down a Shopify store, using Lighthouse
+(mobile profile unless you add --desktop).
 
 Options:
   --impact            Measure again with each app blocked and estimate the gain
   --impact-top <n>    With --impact, only test the n heaviest apps and tags
   --runs <n>          Lighthouse runs per measurement with --impact (default 1)
+  --desktop           Use Lighthouse's desktop profile instead of mobile
   --lang <en|es>      Report language (default en)
   --out <dir>         Folder for the reports (default: current folder)
   --json              Print the JSON report to stdout instead of the summary
@@ -357,7 +374,10 @@ const es: Strings = {
       ? 'Ninguna app ni etiqueta usa tiempo de procesador mientras carga la página.'
       : `${pieces} ${pieces === 1 ? 'app o etiqueta se lleva' : 'apps y etiquetas se llevan'} el ${percent} del tiempo de procesador mientras carga la página.`,
   shareTitle: '¿Quién se lleva el tiempo?',
-  shareIntro: total => `Tiempo de procesador de un móvil de gama media mientras carga la página: ${total} en total.`,
+  shareIntro: (total, formFactor) =>
+    formFactor === 'desktop'
+      ? `Tiempo de procesador de un ordenador mientras carga la página: ${total} en total.`
+      : `Tiempo de procesador de un móvil de gama media mientras carga la página: ${total} en total.`,
   shareApps: 'Apps y etiquetas',
   metrics: {
     score: 'Nota de velocidad',
@@ -431,15 +451,15 @@ const es: Strings = {
     },
     {
       term: 'Hasta ver lo principal (LCP)',
-      text: 'Lo que tarda en aparecer lo más grande de la pantalla, normalmente la imagen o el titular principal. Bien hasta 2,5 s; mal por encima de 4 s.',
+      text: `Lo que tarda en aparecer lo más grande de la pantalla, normalmente la imagen o el titular principal. Bien hasta ${limit(n.lcp.good, 'es')}; mal por encima de ${limit(n.lcp.poor, 'es')}.`,
     },
     {
       term: 'Tiempo sin responder (TBT)',
-      text: 'Cuánto tiempo, en total, la página está tan ocupada ejecutando código que no reaccionaría si tocaras algo. Bien hasta 200 ms; mal por encima de 600 ms.',
+      text: `Cuánto tiempo, en total, la página está tan ocupada ejecutando código que no reaccionaría si tocaras algo. Bien hasta ${limit(n.tbt.good, 'es')}; mal por encima de ${limit(n.tbt.poor, 'es')}.`,
     },
     {
       term: 'Tiempo de procesador',
-      text: 'Lo que el móvil dedica a ejecutar código, aplicar estilos y dibujar la página mientras carga. Lighthouse lo llama trabajo del hilo principal. Es el tiempo que Gambit reparte entre apps, etiquetas, el tema, la página y Shopify.',
+      text: 'El tiempo que se dedica a ejecutar código, aplicar estilos y dibujar la página mientras carga. Lighthouse lo llama trabajo del hilo principal. Es el tiempo que Gambit reparte entre apps, etiquetas, el tema, la página y Shopify.',
     },
     {term: 'Datos descargados', text: 'Lo que pesan, comprimidos, todos los archivos que descarga la página.'},
     {term: 'Peticiones', text: 'Cuántos archivos y llamadas hace la página: scripts, imágenes, estilos, datos...'},
@@ -457,19 +477,27 @@ const es: Strings = {
     },
   ],
   methodTitle: 'Cómo mide Gambit',
-  method: [
-    'Gambit carga la página una vez con Lighthouse en su perfil móvil (un móvil de gama media simulado con 4G lenta) y lee todas las peticiones y el trabajo del procesador que registra la traza.',
+  method: formFactor => [
+    formFactor === 'desktop'
+      ? 'Gambit carga la página una vez con Lighthouse en su perfil de escritorio (un ordenador con una conexión rápida y sin ralentizar el procesador) y lee todas las peticiones y el trabajo del procesador que registra la traza.'
+      : 'Gambit carga la página una vez con Lighthouse en su perfil móvil (un móvil de gama media simulado con 4G lenta) y lee todas las peticiones y el trabajo del procesador que registra la traza.',
     'Cada petición se atribuye a su origen: bloques de app y app embeds del HTML, extensiones de tema (cdn.shopify.com/extensions), píxeles web, ScriptTag antiguos, proxies de app, el tema (/cdn/shop/t/), Shopify y proveedores conocidos del conjunto abierto third-party-web. Una petición a un dominio desconocido es de la app cuyo script la cargó o, si no, de una etiqueta con el nombre de ese dominio.',
-    'El tiempo de procesador es la cifra móvil de Lighthouse para el trabajo del hilo principal, multiplicada por el procesador 4 veces más lento que simula. Los scripts en línea dentro de un bloque de app cuentan para esa app.',
+    formFactor === 'desktop'
+      ? 'El tiempo de procesador es el trabajo del hilo principal que Lighthouse registró en el ordenador que hizo la prueba. Los scripts en línea dentro de un bloque de app cuentan para esa app.'
+      : 'El tiempo de procesador es la cifra móvil de Lighthouse para el trabajo del hilo principal, multiplicada por el procesador 4 veces más lento que simula. Los scripts en línea dentro de un bloque de app cuentan para esa app.',
     'Los píxeles web se ejecutan aislados (workers o iframes aparte), así que apenas usan tiempo de procesador en la página; sus peticiones sí cuentan.',
+    ...(formFactor === 'desktop'
+      ? ['El peso de cada app y el veredicto usan los mismos límites que el informe móvil, pensados para un móvil más lento, así que en escritorio menos apps parecen pesadas. Compara informes de escritorio entre sí, no con los de móvil. Las cifras de la página usan los límites de escritorio de Lighthouse.']
+      : []),
   ],
   disclaimer:
     'Shopify es una marca registrada de Shopify Inc. Gambit es un proyecto de código abierto independiente, sin relación con Shopify Inc. ni respaldado o patrocinado por ella. Los nombres de las apps salen del HTML de la tienda y pueden no coincidir con su ficha en la App Store.',
   madeBy: version => `Gambit ${version} es código abierto (MIT), hecho por Red King Software:`,
   reportFor: 'Informe de velocidad de',
   skipLink: 'Saltar al informe',
-  mobile: 'móvil',
-  measured: (date, lighthouse) => `Medido el ${date} en un móvil simulado con Lighthouse ${lighthouse}`,
+  profile: {mobile: 'móvil', desktop: 'escritorio'},
+  measured: (date, lighthouse, formFactor) =>
+    `Medido el ${date} en ${formFactor === 'desktop' ? 'un ordenador simulado' : 'un móvil simulado'} con Lighthouse ${lighthouse}`,
   startWith: (name, amount) => `Empieza por ${name}: ${amount} por sí sola.`,
   amountTime: value => `${value} de procesador`,
   amountBytes: value => `${value} descargados`,
@@ -493,12 +521,14 @@ const es: Strings = {
     nothing: 'ninguna',
     help: `Uso: gambit <url-de-la-tienda> [opciones]
 
-Mide qué apps y etiquetas de terceros ralentizan una tienda Shopify, con Lighthouse (móvil).
+Mide qué apps y etiquetas de terceros ralentizan una tienda Shopify, con Lighthouse
+(perfil móvil salvo que añadas --desktop).
 
 Opciones:
   --impact            Vuelve a medir bloqueando cada app y estima la ganancia
   --impact-top <n>    Con --impact, prueba solo las n apps y etiquetas más pesadas
   --runs <n>          Mediciones de Lighthouse por prueba con --impact (por defecto 1)
+  --desktop           Usa el perfil de escritorio de Lighthouse en vez del móvil
   --lang <en|es>      Idioma del informe (por defecto en)
   --out <carpeta>     Carpeta de los informes (por defecto, la actual)
   --json              Escribe el JSON en la salida estándar en vez del resumen
@@ -520,6 +550,11 @@ export function strings(lang: Lang): Strings {
 const locale = (lang: Lang) => (lang === 'es' ? 'es-ES' : 'en-US');
 /** No-break space, so a number never wraps away from its unit. */
 const NBSP = ' ';
+
+/** A limit for the glossary: `4 s` rather than `4.0 s`. */
+function limit(ms: number, lang: Lang): string {
+  return formatMs(ms, lang).replace(/[.,]0(?=\u00a0s$)/, '');
+}
 
 export function formatMs(ms: number, lang: Lang): string {
   if (ms >= 1000) return `${(ms / 1000).toLocaleString(locale(lang), {maximumFractionDigits: 1, minimumFractionDigits: 1})}${NBSP}s`;
