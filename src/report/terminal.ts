@@ -3,7 +3,7 @@
  */
 import {SYMBOL, isPiece} from '../grade.js';
 import {formatKB, formatMs, strings} from '../i18n.js';
-import type {Report} from '../types.js';
+import type {Grade, Report} from '../types.js';
 import {buildBoard} from './board.js';
 import {ownerLabel} from './html.js';
 
@@ -14,6 +14,8 @@ export interface TerminalOptions {
 
 const RESET = '\x1b[0m';
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const MARKED: Grade[] = ['blunder', 'mistake', 'inaccuracy'];
+const markColor = (grade: Grade | undefined) => (grade === 'inaccuracy' ? '#c98a12' : '#e0525a');
 
 export function useColor(stream: NodeJS.WriteStream): boolean {
   if ('NO_COLOR' in process.env) return false;
@@ -41,6 +43,11 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   };
 
   const board = buildBoard(report.pieces, p => ownerLabel(p, report, t), t.otherPieces);
+  // A chess mark never stands alone: one line says what each one means.
+  const marked = report.pieces.some(p => isPiece(p) && p.grade && p.grade !== 'good');
+  const key = marked
+    ? `  ${[...MARKED.map(g => `${fg(markColor(g), SYMBOL[g])} ${dim(t.grade[g])}`), dim(t.cli.noMark)].join(dim(' · '))}`
+    : '';
   const tone = {'good-position': '#1a6b43', check: '#c98a12', checkmate: '#e0525a'}[report.verdict];
   const lines: string[] = [];
   let host = report.finalUrl;
@@ -66,7 +73,7 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
       const squares = cells.slice(row * 8, row * 8 + 8).map(square).join('');
       const e = legend[row];
       const label = e
-        ? `  ${square(e.color)} ${e.name.length > 34 ? `${e.name.slice(0, 33)}…` : e.name} ${dim(String(e.squares))}${e.piece?.grade && SYMBOL[e.piece.grade] ? ` ${fg('#e0525a', SYMBOL[e.piece.grade])}` : ''}`
+        ? `  ${square(e.color)} ${e.name.length > 34 ? `${e.name.slice(0, 33)}…` : e.name} ${dim(String(e.squares))}${e.piece?.grade && SYMBOL[e.piece.grade] ? ` ${fg(markColor(e.piece.grade), SYMBOL[e.piece.grade])}` : ''}`
         : '';
       lines.push(`  ${squares}${label}`);
     }
@@ -75,6 +82,10 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
     if (rest.length) {
       lines.push('');
       lines.push(`  ${rest.map(e => `${square(e.color)} ${t.kind[e.piece!.kind]} ${dim(String(e.squares))}`).join('   ')}`);
+    }
+    if (key) {
+      lines.push('');
+      lines.push(key);
     }
     lines.push('');
   }
@@ -98,15 +109,19 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   const nameWidth = Math.min(36, Math.max(...pieces.map(p => label(p).length), 10));
   for (const p of pieces) {
     const sym = p.grade ? SYMBOL[p.grade] : '';
-    const symColor = p.grade === 'inaccuracy' ? '#c98a12' : '#e0525a';
     const full = label(p);
     const name = full.length > nameWidth ? `${full.slice(0, nameWidth - 1)}…` : full.padEnd(nameWidth);
     const impact = p.impact
       ? `  ${p.impact.withinNoise ? dim(`(${t.impactWithinNoise})`) : fg('#2f9e6a', `-${formatMs(Math.max(0, p.impact.mainThreadMs), lang)}`)}`
       : '';
     lines.push(
-      `  ${fg(symColor, sym.padEnd(3))}${name}  ${String(p.squares).padStart(2)} ${dim('sq')}  ${formatMs(p.mainThreadMs, lang).padStart(8)}  ${formatKB(p.transferBytes, lang).padStart(8)}${impact}`,
+      `  ${fg(markColor(p.grade), sym.padEnd(3))}${name}  ${String(p.squares).padStart(2)} ${dim(t.cli.squaresShort)}  ${formatMs(p.mainThreadMs, lang).padStart(8)}  ${formatKB(p.transferBytes, lang).padStart(8)}${impact}`,
     );
+  }
+  // Without colour there is no board, so the key goes under the list.
+  if (key && !opts.color) {
+    lines.push('');
+    lines.push(key);
   }
   if (report.leftovers.length) {
     lines.push('');

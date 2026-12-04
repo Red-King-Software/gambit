@@ -65,6 +65,10 @@ export interface Strings {
     impact: (name: string, index: number, of: number, run: number, runs: number) => string;
     saved: (path: string) => string;
     topPieces: string;
+    /** Short unit after the number of squares in the terminal list. */
+    squaresShort: string;
+    /** Last item of the terminal key for the chess marks. */
+    noMark: string;
     leftovers: (n: number) => string;
     nothing: string;
     help: string;
@@ -225,6 +229,8 @@ const en: Strings = {
     impact: (name, index, of, run, runs) => `  [${index}/${of}] without ${name}${runs > 1 ? ` (run ${run} of ${runs})` : ''}`,
     saved: path => `Saved ${path}`,
     topPieces: 'Heaviest apps and tags',
+    squaresShort: 'sq',
+    noMark: 'No mark: good move',
     leftovers: n => `${n} possible ${n === 1 ? 'leftover' : 'leftovers'} (see the report)`,
     nothing: 'none',
     help: `Usage: gambit <store-url> [options]
@@ -402,6 +408,8 @@ const es: Strings = {
     impact: (name, index, of, run, runs) => `  [${index}/${of}] sin ${name}${runs > 1 ? ` (medición ${run} de ${runs})` : ''}`,
     saved: path => `Guardado ${path}`,
     topPieces: 'Apps y etiquetas más pesadas',
+    squaresShort: 'cas.',
+    noMark: 'Sin marca: buena jugada',
     leftovers: n => `${n} ${n === 1 ? 'posible resto' : 'posibles restos'} (mira el informe)`,
     nothing: 'ninguna',
     help: `Uso: gambit <url-de-la-tienda> [opciones]

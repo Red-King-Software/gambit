@@ -124,4 +124,31 @@ describe('terminal report', () => {
       expect(luminance).toBeGreaterThan(0.12);
     }
   });
+
+  const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
+  const keyLine = (out: string) => out.split('\n').find(l => /No mark|Sin marca/.test(l)) ?? '';
+
+  it('says what the chess marks mean, with and without colour', () => {
+    const plain = renderTerminal(report('en'), {color: false});
+    expect(plain).toContain('?? Blunder · ? Mistake · ?! Inaccuracy · No mark: good move');
+    const es = strip(renderTerminal(report('es'), {color: true}));
+    expect(es).toContain('?? Error grave · ? Error · ?! Imprecisión · Sin marca: buena jugada');
+    // With colour the key sits under the board, before the list of pieces.
+    expect(es.indexOf('Sin marca')).toBeLessThan(es.indexOf('Apps y etiquetas más pesadas'));
+    for (const out of [plain, es]) expect(keyLine(out).length).toBeLessThanOrEqual(80);
+  });
+
+  it('prints no key when no piece has a mark', () => {
+    const r = report('en');
+    for (const p of r.pieces) p.grade = 'good';
+    expect(keyLine(renderTerminal(r, {color: false}))).toBe('');
+    expect(keyLine(strip(renderTerminal(r, {color: true})))).toBe('');
+  });
+
+  it('writes the squares unit in the report language', () => {
+    const es = renderTerminal(report('es'), {color: false});
+    expect(es).toMatch(/\d cas\. /);
+    expect(es).not.toMatch(/\d sq /);
+    expect(renderTerminal(report('en'), {color: false})).toMatch(/\d sq /);
+  });
 });
