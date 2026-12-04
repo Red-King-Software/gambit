@@ -1,0 +1,50 @@
+name: Release
+
+# Publishes the package to npm when a GitHub release is published. The release tag must match
+# package.json (v0.1.0 for version 0.1.0). Provenance links the published package to this run.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - run: npm ci
+      - name: Release tag matches package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The release tag is $GITHUB_REF_NAME but package.json says $version."
+            exit 1
+          fi
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - name: Accessibility check (axe-core in Chrome)
+        run: npm run test:a11y
+      - name: CLI starts
+        run: node dist/cli.js --help
+      - name: Publish to npm
+        run: |
+          # Pre-releases (0.2.0-beta.1) go to the "next" tag, so `npx` keeps installing the latest stable.
+          tag=$(node -p "require('./package.json').version.includes('-') ? 'next' : 'latest'")
+          npm publish --provenance --access public --tag "$tag"
+        env:
+          # Not needed once npm trusted publishing is set up for this repository and workflow.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

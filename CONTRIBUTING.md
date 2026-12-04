@@ -49,4 +49,17 @@ small, well-defined tasks.
 ## Reporting a security problem
 
 Please do not open a public issue. Report it privately from the repository's Security tab
-("Report a vulnerability").
+("Report a vulnerability"). [SECURITY.md](SECURITY.md) explains what to include.
+
+## Releasing (maintainers)
+
+1. In a pull request, set the new version with `npm version 0.2.0 --no-git-tag-version` and move
+   the changes in `CHANGELOG.md` under a heading with that version and the date.
+2. After it is merged, publish a GitHub release from `main` with the tag `v0.2.0` and the
+   changelog entry as notes. A version with a suffix (`0.2.0-beta.1`) is a pre-release.
+3. The Release workflow checks that the tag matches `package.json`, runs the checks and publishes
+   to npm with provenance. Pre-releases go to the `next` tag.
+
+The workflow publishes with npm trusted publishing for this repository, or with an `NPM_TOKEN`
+secret (a granular token that can only publish this package) until trusted publishing is set
+up.
