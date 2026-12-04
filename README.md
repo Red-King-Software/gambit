@@ -4,7 +4,7 @@
 
 <h1 align="center">Gambit</h1>
 
-<p align="center"><strong>Sacrifice the right app. Win back your speed.</strong></p>
+<p align="center"><strong>Find out which apps slow down your Shopify store.</strong></p>
 
 <p align="center">
   <a href="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml"><img src="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -15,10 +15,10 @@
 
 Gambit measures which apps and third-party tags slow down a Shopify store. It loads the store with
 Lighthouse on a simulated mobile phone, works out who put every script and request on the page
-(the theme, each app, each tag, Shopify itself) and shows the result as a chess board: 64 squares
-of main-thread time, coloured by app.
+(the theme, each app, each tag, Shopify itself) and tells you, in plain words, how much of the
+phone's processor time goes to apps and which ones to look at first.
 
-![The board: 64 squares of main-thread time, coloured by app](docs/screenshots/report-board.png)
+![The top of the report: a plain verdict, the page numbers rated Good, Needs work or Poor, and a bar that splits the processor time between apps and tags and the rest of the page](docs/screenshots/report-summary.png)
 
 ## Quick start
 
@@ -38,31 +38,39 @@ A run takes about a minute. Reports are in English by default; add `--lang es` f
 
 ## Reading the report
 
-**The board.** Each square is 1/64 of the main-thread time the page needs while it loads on a
-mid-range phone (Lighthouse mobile profile: simulated 4x slower CPU and slow 4G). Coloured squares
-are apps and third-party tags. Grey squares are the theme, the page itself (HTML, styles, inline
-scripts), Shopify's own code and work the browser does not tie to any script.
+**Who takes the time?** Processor time is what the phone spends running code, applying styles and
+drawing the page while it loads on a mid-range phone (Lighthouse mobile profile: simulated 4x
+slower processor and slow 4G). Lighthouse calls it main-thread work. One bar splits it in
+percentages: apps and tags together in red, then Shopify, the page itself (HTML, styles, inline
+scripts), the theme and work the browser does not tie to any file, in greys.
 
-**Ratings.** Every app and tag gets a rating, from its main-thread time or the data it transfers,
-whichever is worse. The HTML report always writes the rating next to its chess mark:
+**Page numbers.** The speed score, the time until the main content shows (LCP), the time the page
+cannot respond (TBT) and the data downloaded, each rated **Good**, **Needs work** or **Poor** with
+the limits Lighthouse itself uses.
 
-| Mark | Rating | Main thread | or transferred |
-| --- | --- | --- | --- |
-| `??` | Blunder | 1000 ms or more | 1000 KB or more |
-| `?` | Mistake | from 500 ms | from 500 KB |
-| `?!` | Inaccuracy | from 150 ms | from 200 KB |
-| | Good move | less than that | less than that |
+**Weight of each app or tag.** Every app and tag gets a weight, from its processor time or the data
+it downloads, whichever is worse:
+
+| Weight | Processor time | or data |
+| --- | --- | --- |
+| Very heavy | 1000 ms or more | 1000 KB or more |
+| Heavy | from 500 ms | from 500 KB |
+| A bit heavy | from 150 ms | from 200 KB |
+| Light | less than that | less than that |
 
 **Verdict.**
 
-- **Checkmate**: at least one blunder, or apps and tags take 32 squares or more (half the board).
-- **Check**: at least one mistake, or apps and tags take 16 squares or more.
-- **Good position**: anything else.
+- **Apps are too heavy**: at least one app or tag is very heavy, or together they take half of the
+  processor time or more.
+- **Apps are heavy**: at least one is heavy, or together they take a quarter of the processor time
+  or more.
+- **Apps are light**: anything else.
 
-The theme, Shopify and the page are shown for context but never count towards the verdict.
-[docs/thresholds.md](docs/thresholds.md) explains where these numbers come from.
+The theme, Shopify and the page are shown for context but never count towards the verdict. The
+report ends with a short glossary, and [docs/thresholds.md](docs/thresholds.md) explains where
+these numbers come from.
 
-![Apps and tags, heaviest first, with their ratings](docs/screenshots/report-pieces.png)
+![Apps and tags, heaviest first, each with its weight in words](docs/screenshots/report-pieces.png)
 
 **Possible leftovers.** Gambit points out code that often stays behind after an app is removed:
 app requests that fail (404, 500...), libraries loaded more than once (two copies of jQuery, for
@@ -82,7 +90,7 @@ main-thread time, Total Blocking Time, Largest Contentful Paint, performance sco
 Lighthouse results vary from one run to the next, even on the same page. Gambit marks any gain
 smaller than that variation as *within noise*. With one run per measurement it assumes 10% noise;
 with `--runs 3` or more it uses the spread between your own baseline runs. More runs give steadier
-numbers but take longer: the total is about `runs x (1 + pieces tested)` Lighthouse runs, which is
+numbers but take longer: the total is about `runs x (1 + apps and tags tested)` Lighthouse runs, which is
 why `--impact-top` exists.
 
 Blocking an app is a simulation. The real gain after uninstalling it can be different, for example
@@ -155,6 +163,11 @@ import {runGambit, renderHtml} from '@red-king-software/gambit';
 const report = await runGambit('yourstore.com', {lang: 'en'});
 console.log(report.verdict, report.pieces.slice(0, 5));
 ```
+
+The JSON uses short codes that do not change with the language. `verdict` is `checkmate` (apps are
+too heavy), `check` (heavy) or `good-position` (light). Each entry in `pieces` has a `grade`:
+`blunder` (very heavy), `mistake` (heavy), `inaccuracy` (a bit heavy) or `good` (light), and
+`squares`, its share of the processor time in 64ths.
 
 ## Development
 

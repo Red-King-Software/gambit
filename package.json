@@ -1,7 +1,7 @@
 {
   "name": "@red-king-software/gambit",
   "version": "0.1.0",
-  "description": "Find out which apps slow down a Shopify store. Sacrifice the right app. Win back your speed.",
+  "description": "Find out which apps slow down your Shopify store.",
   "keywords": [
     "shopify",
     "performance",

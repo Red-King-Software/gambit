@@ -128,9 +128,10 @@ export interface PieceUrl {
   evidence: Evidence;
 }
 
-/** Chess annotation for a piece. `good` has no symbol. */
+/** Weight of an app or tag: very heavy, heavy, a bit heavy or light. Stable codes for the JSON. */
 export type Grade = 'blunder' | 'mistake' | 'inaccuracy' | 'good';
 
+/** Apps are too heavy (`checkmate`), heavy (`check`) or light (`good-position`). */
 export type Verdict = 'good-position' | 'check' | 'checkmate';
 
 export interface Metrics {

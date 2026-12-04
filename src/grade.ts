@@ -1,5 +1,5 @@
 /**
- * Chess annotations for apps and tags, the 64-square board and the overall verdict.
+ * Weight ratings for apps and tags, their share of the page (in 64ths) and the overall verdict.
  *
  * The thresholds are documented, with the measurements behind them, in docs/thresholds.md.
  * Main-thread times are Lighthouse mobile times: observed time multiplied by the simulated
@@ -18,7 +18,7 @@ export const THRESHOLDS = {
 
 export const BOARD_SQUARES = 64;
 
-/** Pieces are what a merchant can sacrifice: apps and third-party tags. */
+/** Apps and third-party tags: the parts of the page a merchant can remove. */
 export function isPiece(p: Pick<Piece, 'kind'>): boolean {
   return p.kind === 'app' || p.kind === 'tag';
 }
@@ -41,7 +41,6 @@ export function gradePiece(p: Pick<Piece, 'mainThreadMs' | 'transferBytes'>): {g
     : {grade: byBytes, reason: 'transfer'};
 }
 
-export const SYMBOL: Record<Grade, string> = {blunder: '??', mistake: '?', inaccuracy: '?!', good: ''};
 
 /**
  * Splits the board between pieces by main-thread time (largest remainder method),
