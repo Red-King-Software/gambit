@@ -17,9 +17,11 @@ export interface TerminalOptions {
 const RESET = '\x1b[0m';
 const BAR_CELLS = 50;
 const NAME_WIDTH = 24;
-const GREEN = '#2f9e6a';
-const AMBER = '#c98a12';
-const RED = '#e0525a';
+// Text colours chosen for at least 4:1 contrast on white and on the dark defaults of Windows
+// Terminal and VS Code (#0c0c0c, #1e1e1e): the terminal background is unknown.
+const GREEN = '#2a8e60';
+const AMBER = '#a7730f';
+const RED = '#de4851';
 const GRADE_COLOR: Record<Grade, string> = {'very-heavy': RED, heavy: RED, 'a-bit-heavy': AMBER, light: GREEN};
 const RATING_COLOR: Record<Rating, string> = {good: GREEN, average: AMBER, poor: RED};
 

@@ -208,6 +208,26 @@ describe('terminal report', () => {
     expect(stripAnsi(out)).toContain(`Apps y etiquetas ${share.piecesPercent} %`);
   });
 
+  it('writes coloured words that read on light and dark terminals', () => {
+    const lum = (rgb: number[]) => {
+      const [r, g, b] = rgb.map(v => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: number[], b: number[]) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    const backgrounds = [[255, 255, 255], [12, 12, 12], [30, 30, 30]];
+    for (const lang of ['en', 'es'] as const) {
+      const out = renderTerminal(withImpact(report(lang)), {color: true});
+      const colours = [...out.matchAll(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g)].map(m => m.slice(1, 4).map(Number));
+      expect(colours.length).toBeGreaterThan(0);
+      // The logo mark keeps the brand red; every coloured word must read everywhere.
+      const words = colours.filter(([r, g, b]) => !(r === 200 && g === 16 && b === 46));
+      for (const colour of words) for (const bg of backgrounds) expect(contrast(colour, bg)).toBeGreaterThanOrEqual(4);
+    }
+  });
+
   it('uses terminal colours that show on light and dark backgrounds', () => {
     const out = renderTerminal(report('en'), {color: true});
     const backgrounds = [...out.matchAll(/\x1b\[48;2;(\d+);(\d+);(\d+)m/g)].map(m => m.slice(1, 4).map(Number));
