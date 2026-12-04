@@ -88,7 +88,9 @@ With `--impact`, Gambit loads the store again with each app or heavy tag blocked
 main-thread time, Total Blocking Time, Largest Contentful Paint, performance score and bytes.
 
 Lighthouse results vary from one run to the next, even on the same page. Gambit marks any gain
-smaller than that variation as *within noise*. With one run per measurement it assumes 10% noise;
+smaller than that variation as *within noise*. With one run per measurement it uses 25% of the
+processor time, what we measured between two loads of the same unchanged page
+([docs/thresholds.md](docs/thresholds.md#comparing-two-reports)), so only big gains stand out;
 with `--runs 3` or more it uses the spread between your own baseline runs. More runs give steadier
 numbers but take longer: the total is about `runs x (1 + apps and tags tested)` Lighthouse runs,
 which is why `--impact-top` exists.

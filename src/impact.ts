@@ -3,14 +3,19 @@
  *
  * Lighthouse results vary from run to run (network, CPU, A/B tests, ads...). Gambit compares
  * medians and flags any estimate smaller than the variation it saw between baseline runs, or,
- * with a single run, smaller than 10% of the baseline, as "within noise".
+ * with a single run, smaller than the noise measured between two loads of the same page (25% of
+ * the processor time), as "within noise".
  */
+import {COMPARE_MARGINS} from './compare.js';
 import {isPiece} from './grade.js';
 import type {RunData} from './lighthouse.js';
 import type {BaselineSpread, ImpactResult, Piece} from './types.js';
 
-/** With a single run Gambit cannot measure noise, so it assumes this much. */
-export const SINGLE_RUN_NOISE = 0.1;
+/**
+ * With a single run Gambit cannot measure noise, so it uses what we measured between two loads of
+ * the same unchanged page (docs/thresholds.md), the same margin as `gambit compare`.
+ */
+export const SINGLE_RUN_NOISE = COMPARE_MARGINS.mainThreadMs.relative;
 
 export interface RunSummary {
   mainThreadMs: number;

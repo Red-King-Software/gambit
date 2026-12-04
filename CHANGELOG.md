@@ -21,6 +21,13 @@ All notable changes to Gambit are recorded here. The format follows
   PhotoSwipe, Masonry, imagesLoaded, Isotope, Handlebars, AOS, Micromodal, Select2, SweetAlert2,
   Choices, Hammer.js, Preact and intl-tel-input).
 
+### Changed
+
+- `--impact` with one run per measurement: a gain is now within noise unless it is larger than 25%
+  of the page's processor time (it was 10%). Two loads of the same unchanged page differed by 10%
+  in a typical store and by up to 22% in 9 of 10 stores (docs/thresholds.md). Use `--runs 3` or
+  more to see smaller gains.
+
 ## [0.1.0] - 2026-12-04
 
 First public version.
