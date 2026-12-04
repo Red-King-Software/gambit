@@ -21,12 +21,13 @@ First public version.
   Needs work or Poor, and a weight in words for each app and tag (very heavy, heavy, a bit
   heavy, light). Thresholds are documented in `docs/thresholds.md`.
 - Accessible HTML report: real tables, keyboard-friendly file lists, a skip link, AA contrast,
-  a glossary, and layouts for phones and print.
+  a glossary, and layouts for phones, tablets and print. CI checks it with axe-core in Chrome
+  (WCAG 2.2 AA) and makes sure nothing scrolls sideways down to 320 px.
 - Possible leftovers: failing app requests, duplicate libraries and legacy ScriptTags.
 - `--impact`: measures again with each app blocked and estimates the gain, flagging
   estimates that are within run-to-run noise. `--runs` and `--impact-top` control its cost.
 - Terminal summary, self-contained HTML report and JSON report. The JSON uses plain codes that do
   not change with the language (`verdict`, `grade`, `totals.appsPercent`).
 - English and Spanish (`--lang es`).
-- Unit tests for attribution, grading, leftovers, impact and reports, and live tests against
-  real public Shopify stores (`npm run test:live`).
+- Unit tests for attribution, grading, leftovers, impact and reports, an accessibility check
+  (`npm run test:a11y`), and live tests against real public Shopify stores (`npm run test:live`).

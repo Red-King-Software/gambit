@@ -35,7 +35,7 @@ You need Node.js 22.19 or later and Chrome or Chromium.
 - Leftovers are hints. Phrase them as possible leftovers, never as certainties.
 - Every visible text goes through `src/i18n.ts`, in both languages, in plain words. No em dashes.
 - The HTML report stays one self-contained file: no external requests, no tracking. Icons come
-  from Phosphor; do not draw new ones by hand.
+  from Phosphor; do not draw new ones by hand. Run `npm run test:a11y` after changing it.
 - Thresholds change only with data. Explain the measurements in the pull request and update
   `docs/thresholds.md`.
 - Update `CHANGELOG.md` when users will notice the change.

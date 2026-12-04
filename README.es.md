@@ -183,6 +183,7 @@ veredicto.
 npm ci
 npm run build
 npm test            # pruebas unitarias, sin red
+npm run test:a11y   # revisión de accesibilidad del informe HTML con axe-core (necesita Chrome)
 npm run test:live   # carga tiendas Shopify públicas reales con Lighthouse (necesita Chrome, unos minutos)
 ```
 
