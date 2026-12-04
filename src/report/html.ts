@@ -15,9 +15,9 @@ import {createRequire} from 'node:module';
 import {isPiece} from '../grade.js';
 import {formatDate, formatKB, formatMs, formatPercent, strings, type Lang, type Rating, type Strings} from '../i18n.js';
 import {unwrapProxy} from '../attribute/classify.js';
-import type {Evidence, Grade, Leftover, Piece, Report} from '../types.js';
+import type {Evidence, FormFactor, Grade, Leftover, Piece, Report} from '../types.js';
 import {icon, type IconName} from './icons.js';
-import {METRIC_LIMITS, buildShare, glossaryNumbers, rateBelow, rateScore} from './summary.js';
+import {METRIC_LIMITS, buildShare, byProfile, glossaryNumbers, rateBelow, rateScore} from './summary.js';
 
 const require = createRequire(import.meta.url);
 const REPO_URL = 'https://github.com/Red-King-Software/gambit';
@@ -163,7 +163,7 @@ function piecesTable(list: Piece[], ctx: Ctx, caption: string): string {
 </table></div>`;
 }
 
-function leftoverCard(l: Leftover, report: Report, t: Strings): string {
+function leftoverCard(l: Leftover, report: Report, t: Strings, level: number): string {
   const names = l.pieceIds
     .map(id => report.pieces.find(p => p.id === id))
     .filter((p): p is Piece => Boolean(p))
@@ -178,12 +178,25 @@ function leftoverCard(l: Leftover, report: Report, t: Strings): string {
       return `<li>${label}<span class="u" title="${h(u.url)}">${h(shortUrl(u.url))}</span>${u.statusCode && u.statusCode >= 400 ? ` <span class="status bad">${u.statusCode}</span>` : ''}</li>`;
     })
     .join('');
-  return `<article class="leftover"><h3>${icon('warn')}<span>${h(copy.title(l, names))}</span></h3><p>${h(copy.body)}</p><ul class="urls">${urls}</ul></article>`;
+  return `<article class="leftover"><h${level} class="lt">${icon('warn')}<span>${h(copy.title(l, names))}</span></h${level}><p>${h(copy.body)}</p><ul class="urls">${urls}</ul></article>`;
 }
 
-export function renderHtml(report: Report): string {
+interface PanelOptions {
+  t: Strings;
+  /** Both profiles in one report: ids get the profile as prefix and headings go one level down. */
+  combined: boolean;
+  next: () => number;
+}
+
+/** Everything about one profile: summary, share, apps and tags, impact, leftovers, the rest. */
+function panelHtml(report: Report, o: PanelOptions): string {
   const lang = report.lang;
-  const t = strings(lang);
+  const {t, combined} = o;
+  const id = (name: string) => (combined ? `${report.formFactor}-${name}` : name);
+  // In print both profiles show at once: the profile name keeps each section's name unique.
+  const label = (name: string) => (combined ? `${id(name)} ${id('profile-name')}` : name);
+  /** Heading tags: the verdict, the section titles and the leftover cards. */
+  const [hv, hb, hc] = combined ? ['h3', 'h3', 'h4'] : ['h1', 'h2', 'h3'];
   const share = buildShare(report.pieces);
   const pieces = report.pieces.filter(isPiece);
   const main = pieces.filter(p => (p.grade && p.grade !== 'light') || (share.totalMs > 0 && p.mainThreadMs / share.totalMs >= MAIN_TABLE_SHARE));
@@ -193,8 +206,7 @@ export function renderHtml(report: Report): string {
   const site = host(report.finalUrl);
   const m = report.metrics;
   const limits = METRIC_LIMITS[report.formFactor];
-  let rowId = 0;
-  const ctx: Ctx = {report, t, lang, next: () => ++rowId};
+  const ctx: Ctx = {report, t, lang, next: o.next};
 
   const metric = (label: string, hint: string, value: string, rating?: Rating) =>
     `<div class="metric"><dt>${h(label)}${hint ? ` <span class="hint">(${h(hint)})</span>` : ''}</dt><dd><b>${value}</b>${rating ? `<span class="rate rate-${rating}">${icon(RATING_TONE[rating], 16)}${h(t.rating[rating])}</span>` : ''}</dd></div>`;
@@ -258,15 +270,81 @@ export function renderHtml(report: Report): string {
     ? `<div class="tablewrap"><table class="data itable"><caption class="sr">${h(t.impactTitle)}</caption><thead><tr><th scope="col">${h(t.table.piece)}</th><th scope="col" class="num">${h(t.impactColumns.mainThread)}</th><th scope="col" class="num">${h(t.impactColumns.tbt)}</th><th scope="col" class="num">${h(t.impactColumns.lcp)}</th><th scope="col" class="num">${h(t.impactColumns.score)}</th><th scope="col" class="num">${h(t.impactColumns.transfer)}</th></tr></thead><tbody>${impactRows}</tbody></table></div>`
     : '';
   const impactSection = report.impact
-    ? `<section class="block" aria-labelledby="impact-title"><h2 id="impact-title">${h(t.impactTitle)}</h2><p class="intro">${h(t.impactIntro(report.impact.runs))}</p>${impactTable}<p class="notice">${icon('warn')}<span>${h(t.impactNoise)}</span></p></section>`
-    : `<section class="block" aria-labelledby="impact-title"><h2 id="impact-title">${h(t.impactTitle)}</h2><p class="intro">${h(t.impactNotRun)}</p></section>`;
+    ? `<section class="block" aria-labelledby="${label('impact-title')}"><${hb} class="bt" id="${id('impact-title')}">${h(t.impactTitle)}</${hb}><p class="intro">${h(t.impactIntro(report.impact.runs))}</p>${impactTable}<p class="notice">${icon('warn')}<span>${h(t.impactNoise)}</span></p></section>`
+    : `<section class="block" aria-labelledby="${label('impact-title')}"><${hb} class="bt" id="${id('impact-title')}">${h(t.impactTitle)}</${hb}><p class="intro">${h(t.impactNotRun)}</p></section>`;
 
   const leftovers = report.leftovers.length
-    ? `<div class="leftovers">${report.leftovers.map(l => leftoverCard(l, report, t)).join('')}</div>`
+    ? `<div class="leftovers">${report.leftovers.map(l => leftoverCard(l, report, t, Number(hc.slice(1)))).join('')}</div>`
     : `<p class="intro">${h(t.noLeftovers)}</p>`;
 
+  const profileTitle = combined
+    ? `<h2 class="ptitle" id="${id('profile')}"><span id="${id('profile-name')}">${h(t.profileTitle[report.formFactor])}</span> <span class="pdetail">${h(t.profileDetail[report.formFactor])}</span></h2>\n`
+    : '';
+  const body = `${profileTitle}<section class="summary" aria-labelledby="${label('verdict')}">
+<div>
+${combined ? '' : `<p class="site">${h(t.reportFor)} <strong>${h(site)}</strong></p>\n`}<${hv} id="${id('verdict')}" class="vt tone-${tone}">${icon(tone, 32)}<span>${h(t.verdict[report.verdict])}</span></${hv}>
+<p class="lead">${h(t.shareSummary(share.piecesCount, formatPercent(share.piecesPercent, lang)))}</p>
+<p class="why">${h(t.verdictLine[report.verdict])}</p>
+${nextStep}
+${warnings}
+</div>
+<dl class="metrics">${metrics}</dl>
+</section>
+
+<section class="block" aria-labelledby="${label('share-title')}">
+<${hb} class="bt" id="${id('share-title')}">${h(t.shareTitle)}</${hb}>
+<p class="intro">${h(t.shareIntro(formatMs(share.totalMs, lang), report.formFactor))}</p>
+<div class="bar" aria-hidden="true">${bar}</div>
+<ul class="share">${shareList}</ul>
+</section>
+
+<section class="block" aria-labelledby="${label('pieces-title')}">
+<${hb} class="bt" id="${id('pieces-title')}">${h(t.piecesTitle)}</${hb}>
+<p class="intro">${h(pieces.length ? t.piecesIntro : t.noPieces)}</p>
+${piecesSection}
+</section>
+
+${impactSection}
+
+<section class="block" aria-labelledby="${label('leftovers-title')}">
+<${hb} class="bt" id="${id('leftovers-title')}">${h(t.leftoversTitle)}</${hb}>
+<p class="intro">${h(t.leftoversIntro)}</p>
+${leftovers}
+</section>
+
+<section class="block" aria-labelledby="${label('other-title')}">
+<${hb} class="bt" id="${id('other-title')}">${h(t.otherTitle)}</${hb}>
+<p class="intro">${h(t.otherIntro)}</p>
+<div class="tablewrap"><table class="data"><caption class="sr">${h(t.otherTitle)}</caption><thead><tr><th scope="col">${h(t.table.part)}</th><th scope="col" class="num">${h(t.table.mainThread)}</th><th scope="col" class="num">${h(t.table.transfer)}</th><th scope="col" class="num">${h(t.table.requests)}</th></tr></thead><tbody>${othersRows}</tbody></table></div>
+</section>`;
+  return combined ? `<section class="panel" id="panel-${report.formFactor}" aria-labelledby="${id('profile')}">\n${body}\n</section>` : body;
+}
+
+/**
+ * The HTML report for one profile, or for several (mobile and desktop) with a tab for each.
+ * Without JavaScript, and when printed, the profiles show one after the other.
+ */
+export function renderHtml(input: Report | Report[]): string {
+  const reports = byProfile(input);
+  const report = reports[0]!;
+  const lang = report.lang;
+  const t = strings(lang);
+  const combined = reports.length > 1;
+  const formFactors: FormFactor[] = reports.map(r => r.formFactor ?? 'mobile');
+  const site = host(report.finalUrl);
+  let rowId = 0;
+  const next = () => ++rowId;
+  const panels = reports.map(r => panelHtml(r, {t, combined, next})).join('\n\n');
+  const tabs = combined
+    ? `<h1 class="title">${h(t.reportFor)} <strong>${h(site)}</strong></h1>
+<div class="tabs" aria-label="${h(t.profileTabs)}" hidden>${reports
+        .map(r => `<button type="button" id="tab-${r.formFactor}" aria-controls="panel-${r.formFactor}">${h(t.profileTitle[r.formFactor])}</button>`)
+        .join('')}</div>
+`
+    : '';
+
   const glossary = t
-    .glossary(glossaryNumbers(report.formFactor))
+    .glossary(glossaryNumbers(formFactors))
     .map(g => `<div><dt>${h(g.term)}</dt><dd>${h(g.text)}</dd></div>`)
     .join('');
 
@@ -299,10 +377,16 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:12p
 .measured{margin:0;font-size:14px;color:var(--ink-3)}
 .summary{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:36px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--raise);padding:32px}
 .site{margin:0 0 10px;font-size:16px;color:var(--ink-3)}.site strong{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
-.summary h1{display:flex;align-items:center;gap:12px;font-size:clamp(30px,4.6vw,44px);margin:0 0 14px}
-.summary h1 svg{flex:none}
+.summary .vt{display:flex;align-items:center;gap:12px;font-size:clamp(30px,4.6vw,44px);margin:0 0 14px}
+.summary .vt svg{flex:none}
 .tone-good{color:var(--good)}.tone-warn{color:var(--warn)}.tone-bad{color:var(--bad)}
-.summary h1 span{color:var(--ink)}
+.summary .vt span{color:var(--ink)}
+.title{font-size:20px;font-weight:500;color:var(--ink-3);margin:0 0 20px}.title strong{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.tabs{display:flex;gap:4px;margin:0 0 28px;border-bottom:1px solid var(--line-strong)}
+.tabs button{font:inherit;font-size:17px;font-weight:600;color:var(--ink-3);background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:10px 18px;cursor:pointer}
+.tabs button:hover{color:var(--ink)}.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--red)}
+.ptitle{font-size:24px;margin:0 0 18px}.ptitle .pdetail{font-size:16px;font-weight:400;color:var(--ink-3)}
+.panel:not([hidden])+.panel:not([hidden]){margin-top:80px}.panel:focus-visible{outline-offset:8px}
 .lead{font-size:19px;line-height:1.5;color:var(--ink);margin:0 0 8px;max-width:52ch}
 .why{font-size:15px;color:var(--ink-3);margin:0 0 16px;max-width:60ch}
 .next{display:flex;gap:8px;align-items:flex-start;margin:0;font-weight:500;color:var(--ink)}.next svg{flex:none;color:var(--red);margin-top:4px}
@@ -314,7 +398,7 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:12p
 .rate{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:500}.rate-good{color:var(--good)}.rate-average{color:var(--warn)}.rate-poor{color:var(--bad)}
 .notice{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-sm);background:var(--warn-bg);border:1px solid #d9b27a;color:var(--warn);font-size:15px;margin:14px 0 0}.notice svg{flex:none;margin-top:2px}
 section.block{margin-top:56px}
-h2{font-size:26px;margin-bottom:6px}
+h2,.bt{font-size:26px;margin-bottom:6px}
 .intro{margin:0 0 18px;max-width:70ch;color:var(--ink-2)}
 .muted{color:var(--ink-3)}
 .bar{display:flex;gap:3px;height:28px;border-radius:var(--r-sm);overflow:hidden;margin:4px 0 18px}
@@ -353,7 +437,7 @@ h2{font-size:26px;margin-bottom:6px}
 .more .tablewrap{margin-top:8px}
 .itable .noise td{color:var(--ink-3)}.itable tbody td{color:var(--good);font-weight:600}.itable .noise td{font-weight:500;color:var(--ink-3)}
 .leftovers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:20px;align-items:start}
-.leftover{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px}.leftover h3{font-size:17px;display:flex;gap:10px;align-items:flex-start}.leftover h3 svg{color:var(--warn);flex:none;margin-top:3px}
+.leftover{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px}.leftover .lt{font-size:17px;display:flex;gap:10px;align-items:flex-start}.leftover .lt svg{color:var(--warn);flex:none;margin-top:3px}
 .leftover p{font-size:15px;margin:8px 0 12px}
 .glossary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 48px;margin:8px 0 0;max-width:1000px}
 .glossary dt{font-weight:600;color:var(--ink)}.glossary dd{margin:4px 0 0;font-size:15px}
@@ -372,11 +456,11 @@ h2{font-size:26px;margin-bottom:6px}
 .data td::before{content:attr(data-label);color:var(--ink-3);font-size:14px;text-align:left;white-space:normal}
 .data .files-row{padding:0 16px 12px}.data .files-row td{display:block;text-align:left;padding:4px 12px 12px;border-radius:var(--r-sm)}.data .files-row td::before{content:none}
 }
-@media (max-width:760px){.wrap{padding:0 16px}.summary{padding:20px}h2{font-size:23px}.lead{font-size:18px}.metric b{font-size:22px}}
-@media print{.summary{box-shadow:none}.files,.skip,.more{display:none}body{background:#fff}html{background:#fff}
+@media (max-width:760px){.wrap{padding:0 16px}.summary{padding:20px}h2,.bt{font-size:23px}.lead{font-size:18px}.metric b{font-size:22px}}
+@media print{.summary{box-shadow:none}.files,.skip,.more,.tabs{display:none!important}.panel[hidden]{display:block!important}.panel+.panel{margin-top:0;break-before:page}body{background:#fff}html{background:#fff}
 .summary,.tablewrap,.leftover{background:#fff}.tablewrap{overflow:visible}
 .data{font-size:12px}.data th,.data td{padding:6px 8px}.data thead th{font-size:11px}.data tbody th{min-width:0}.data small{font-size:11px}
-.data tr,.leftover,.metric{break-inside:avoid}h2,h3{break-after:avoid}}
+.data tr,.leftover,.metric{break-inside:avoid}h2,h3,h4{break-after:avoid}}
 </style>
 <noscript><style>.files{display:none}tr.files-row[hidden]{display:table-row!important}</style></noscript>
 </head>
@@ -384,48 +468,11 @@ h2{font-size:26px;margin-bottom:6px}
 <a class="skip" href="#main">${h(t.skipLink)}</a>
 <header class="top wrap">
 <a class="brand" href="${REPO_URL}">${CROWN}<span>GAMBIT</span></a>
-<p class="measured">${h(t.measured(formatDate(report.fetchTime, lang), report.tool.lighthouseVersion, report.formFactor))}</p>
+<p class="measured">${h(t.measured(formatDate(report.fetchTime, lang), report.tool.lighthouseVersion, formFactors))}</p>
 </header>
 <main id="main" class="wrap">
 
-<section class="summary" aria-labelledby="verdict">
-<div>
-<p class="site">${h(t.reportFor)} <strong>${h(site)}</strong></p>
-<h1 id="verdict" class="tone-${tone}">${icon(tone, 32)}<span>${h(t.verdict[report.verdict])}</span></h1>
-<p class="lead">${h(t.shareSummary(share.piecesCount, formatPercent(share.piecesPercent, lang)))}</p>
-<p class="why">${h(t.verdictLine[report.verdict])}</p>
-${nextStep}
-${warnings}
-</div>
-<dl class="metrics">${metrics}</dl>
-</section>
-
-<section class="block" aria-labelledby="share-title">
-<h2 id="share-title">${h(t.shareTitle)}</h2>
-<p class="intro">${h(t.shareIntro(formatMs(share.totalMs, lang), report.formFactor))}</p>
-<div class="bar" aria-hidden="true">${bar}</div>
-<ul class="share">${shareList}</ul>
-</section>
-
-<section class="block" aria-labelledby="pieces-title">
-<h2 id="pieces-title">${h(t.piecesTitle)}</h2>
-<p class="intro">${h(pieces.length ? t.piecesIntro : t.noPieces)}</p>
-${piecesSection}
-</section>
-
-${impactSection}
-
-<section class="block" aria-labelledby="leftovers-title">
-<h2 id="leftovers-title">${h(t.leftoversTitle)}</h2>
-<p class="intro">${h(t.leftoversIntro)}</p>
-${leftovers}
-</section>
-
-<section class="block" aria-labelledby="other-title">
-<h2 id="other-title">${h(t.otherTitle)}</h2>
-<p class="intro">${h(t.otherIntro)}</p>
-<div class="tablewrap"><table class="data"><caption class="sr">${h(t.otherTitle)}</caption><thead><tr><th scope="col">${h(t.table.part)}</th><th scope="col" class="num">${h(t.table.mainThread)}</th><th scope="col" class="num">${h(t.table.transfer)}</th><th scope="col" class="num">${h(t.table.requests)}</th></tr></thead><tbody>${othersRows}</tbody></table></div>
-</section>
+${tabs}${panels}
 
 <section class="block" aria-labelledby="glossary-title">
 <h2 id="glossary-title">${h(t.glossaryTitle)}</h2>
@@ -434,7 +481,7 @@ ${leftovers}
 
 <section class="block method" aria-labelledby="method-title">
 <h2 id="method-title">${h(t.methodTitle)}</h2>
-${t.method(report.formFactor).map(p => `<p>${h(p)}</p>`).join('')}
+${t.method(formFactors).map(p => `<p>${h(p)}</p>`).join('')}
 </section>
 
 </main>
@@ -443,6 +490,19 @@ ${t.method(report.formFactor).map(p => `<p>${h(p)}</p>`).join('')}
 <p>${h(t.disclaimer)}</p>
 </div></footer>
 <script>
+var tabs=document.querySelector('.tabs');
+if(tabs){
+var btns=[].slice.call(tabs.querySelectorAll('button'));
+var select=function(b,focus){btns.forEach(function(x){var on=x===b;x.setAttribute('aria-selected',String(on));x.tabIndex=on?0:-1;document.getElementById(x.getAttribute('aria-controls')).hidden=!on;});if(focus)b.focus();};
+tabs.setAttribute('role','tablist');tabs.hidden=false;
+btns.forEach(function(b,i){
+b.setAttribute('role','tab');
+var panel=document.getElementById(b.getAttribute('aria-controls'));panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',b.id);panel.tabIndex=0;
+b.addEventListener('click',function(){select(b,false);});
+b.addEventListener('keydown',function(e){var n=btns.length,j=e.key==='ArrowRight'?(i+1)%n:e.key==='ArrowLeft'?(i+n-1)%n:e.key==='Home'?0:e.key==='End'?n-1:-1;if(j>=0){e.preventDefault();select(btns[j],true);}});
+});
+select(btns[0],false);
+}
 document.querySelectorAll('button.files').forEach(function(b){
 b.addEventListener('click',function(){
 var row=document.getElementById(b.getAttribute('aria-controls'));if(!row)return;

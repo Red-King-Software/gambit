@@ -8,9 +8,17 @@ All notable changes to Gambit are recorded here. The format follows
 
 ### Added
 
-- `--desktop`: measures with Lighthouse's desktop profile. The report says which profile it used,
-  rates LCP and TBT with Lighthouse's desktop limits and keeps the mobile limits for app weights.
-  The JSON has `formFactor: "desktop"` and the files end in `-desktop`.
+- Mobile and desktop by default: Gambit measures the store with Lighthouse's two profiles, one
+  after the other. `--mobile` or `--desktop` measure only one. Desktop rates LCP and TBT with
+  Lighthouse's desktop limits and keeps the mobile limits for app weights. The terminal shows both
+  side by side; the HTML report has a tab per device and shows both one after the other when
+  printed or without JavaScript. Each JSON has `formFactor` and desktop files end in `-desktop`.
+- Results first, then saving: in a terminal Gambit shows the results and then asks whether to save
+  the report as HTML, PDF or JSON, and in which folder. `--save html,pdf,json` (or `all`) and
+  `--out` answer in advance, for scripts and CI.
+- PDF export: the HTML report printed by Chrome, each device on its own pages.
+- `saveReports`, `writePdf`, `parseSaveOption`, `reportBaseName` and `SAVE_FORMATS` in the library.
+  `renderHtml` and `renderTerminal` take one report or several.
 - `gambit compare <before.json> <after.json>`: puts two reports of the same page side by side
   (page numbers, apps and tags that stopped loading, new ones, biggest changes) and saves the
   comparison as JSON. Changes no bigger than the noise measured between two loads of 17 unchanged
@@ -23,10 +31,19 @@ All notable changes to Gambit are recorded here. The format follows
 
 ### Changed
 
+- Nothing is written unless you ask for it (it used to write the HTML and JSON every time).
+  `--no-html` is gone: `--save json` does the same.
+- `--json` prints a list of two reports when both devices are measured.
 - `--impact` with one run per measurement: a gain is now within noise unless it is larger than 25%
   of the page's processor time (it was 10%). Two loads of the same unchanged page differed by 10%
   in a typical store and by up to 22% in 9 of 10 stores (docs/thresholds.md). Use `--runs 3` or
   more to see smaller gains.
+
+### Fixed
+
+- The output folder is checked before the store is loaded, so a bad path no longer costs a
+  measurement. The message says when the folder is a file or cannot be written to, and when it
+  still contains `$env:NAME` or `%NAME%` because the command was typed in the other Windows shell.
 
 ## [0.1.0] - 2026-12-04
 

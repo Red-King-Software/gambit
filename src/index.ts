@@ -17,4 +17,8 @@ export type {TimeSplit} from './grade.js';
 export {renderHtml} from './report/html.js';
 export {renderTerminal} from './report/terminal.js';
 export {renderCompareTerminal} from './report/compare-terminal.js';
+export {writePdf} from './report/pdf.js';
+export type {PdfOptions} from './report/pdf.js';
+export {SAVE_FORMATS, parseSaveOption, reportBaseName, saveReports} from './save.js';
+export type {SaveFormat, SaveOptions} from './save.js';
 export type * from './types.js';

@@ -3,29 +3,22 @@
  * gambit <store-url> [options]
  * gambit compare <before.json> <after.json> [options]
  */
-import {mkdirSync, writeFileSync} from 'node:fs';
-import {join, resolve} from 'node:path';
+import {writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {createInterface} from 'node:readline/promises';
 import {parseArgs} from 'node:util';
 import {compareReports, readReport} from './compare.js';
 import {normalizeStoreUrl, runGambit, VERSION, type ProgressEvent} from './gambit.js';
 import {strings, type Lang} from './i18n.js';
 import {renderCompareTerminal} from './report/compare-terminal.js';
-import {renderHtml} from './report/html.js';
 import {renderTerminal, useColor} from './report/terminal.js';
-import type {FormFactor} from './types.js';
+import {askFolder, askFormats, parseSaveOption, prepareOutDir, reportBaseName, saveReports, type Ask, type SaveFormat} from './save.js';
+import type {FormFactor, Report} from './types.js';
+
+export {reportBaseName};
 
 /** Rough Lighthouse run time, for the impact estimate shown before it starts. */
 const SECONDS_PER_RUN = 35;
-
-export function reportBaseName(url: string, formFactor: FormFactor = 'mobile'): string {
-  let host = 'store';
-  try {
-    host = new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    /* keep default */
-  }
-  return `gambit-${host.replace(/[^a-z0-9.-]/gi, '_')}${formFactor === 'desktop' ? '-desktop' : ''}`;
-}
 
 function compare(paths: string[], values: {lang?: string; json?: boolean; out?: string}): number {
   const lang: Lang = values.lang === 'es' ? 'es' : 'en';
@@ -41,8 +34,13 @@ function compare(paths: string[], values: {lang?: string; json?: boolean; out?: 
     console.error(t.cli.failed((error as Error).message));
     return 1;
   }
-  const outDir = resolve(values.out ?? process.cwd());
-  mkdirSync(outDir, {recursive: true});
+  let outDir: string;
+  try {
+    outDir = prepareOutDir(values.out ?? process.cwd(), t);
+  } catch (error) {
+    console.error((error as Error).message);
+    return 2;
+  }
   const file = join(outDir, `${reportBaseName(comparison.after.url).replace(/^gambit-/, 'gambit-compare-')}.json`);
   const jsonText = `${JSON.stringify(comparison, null, 2)}\n`;
   writeFileSync(file, jsonText);
@@ -62,11 +60,12 @@ async function main(argv: string[]): Promise<number> {
         impact: {type: 'boolean', default: false},
         'impact-top': {type: 'string'},
         runs: {type: 'string'},
+        mobile: {type: 'boolean', default: false},
         desktop: {type: 'boolean', default: false},
         lang: {type: 'string', default: 'en'},
+        save: {type: 'string'},
         out: {type: 'string'},
         json: {type: 'boolean', default: false},
-        'no-html': {type: 'boolean', default: false},
         'chrome-path': {type: 'string'},
         help: {type: 'boolean', short: 'h', default: false},
         version: {type: 'boolean', short: 'v', default: false},
@@ -118,48 +117,99 @@ async function main(argv: string[]): Promise<number> {
     return 2;
   }
 
+  // Mobile and desktop unless only one is asked for.
+  const formFactors: FormFactor[] = values.mobile === values.desktop ? ['mobile', 'desktop'] : values.mobile ? ['mobile'] : ['desktop'];
+  let formats: SaveFormat[] | undefined;
+  if (values.save !== undefined) {
+    const parsedFormats = parseSaveOption(values.save);
+    if (!parsedFormats) {
+      console.error(t.cli.badSave(values.save));
+      return 2;
+    }
+    formats = parsedFormats;
+  }
+  // Check the folder now when it is known, so a bad path does not cost a measurement.
+  let outDir: string | undefined;
+  if (values.out !== undefined || formats) {
+    try {
+      outDir = prepareOutDir(values.out ?? process.cwd(), t);
+    } catch (error) {
+      console.error((error as Error).message);
+      return 2;
+    }
+  }
+  // Questions only in a real terminal, and never when stdout carries the JSON.
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY) && !values.json;
+
   // Progress goes to stderr so `--json > file` stays clean.
   const log = (line: string) => process.stderr.write(`${line}\n`);
+  let profile = '';
+  const step = (line: string) => log(formFactors.length > 1 ? `[${profile}] ${line.trimStart()}` : line);
   const onProgress = (e: ProgressEvent) => {
-    if (e.type === 'baseline') log(t.cli.baseline(e.run, e.of));
-    else if (e.type === 'analysed') log(t.cli.analysed);
-    else if (e.type === 'impact-plan') log(t.cli.impactPlan(e.pieces, e.runs, Math.max(1, Math.round((e.runs * SECONDS_PER_RUN) / 60))));
-    else if (e.type === 'impact') log(t.cli.impact(e.piece, e.index, e.of, e.run, e.runsPerPiece));
+    if (e.type === 'baseline') step(t.cli.baseline(e.run, e.of));
+    else if (e.type === 'analysed') step(t.cli.analysed);
+    else if (e.type === 'impact-plan') step(t.cli.impactPlan(e.pieces, e.runs, Math.max(1, Math.round((e.runs * SECONDS_PER_RUN) / 60))));
+    else if (e.type === 'impact') step(t.cli.impact(e.piece, e.index, e.of, e.run, e.runsPerPiece));
   };
 
-  log(t.cli.loading(url));
+  log(t.cli.loading(url, formFactors));
+  const reports: Report[] = [];
   try {
-    const report = await runGambit(url, {
-      lang,
-      impact: values.impact,
-      runs,
-      impactTop,
-      chromePath: values['chrome-path'],
-      formFactor: values.desktop ? 'desktop' : 'mobile',
-      onProgress,
-    });
-
-    const outDir = resolve(values.out ?? process.cwd());
-    mkdirSync(outDir, {recursive: true});
-    const base = join(outDir, reportBaseName(report.finalUrl || url, report.formFactor));
-    const jsonText = `${JSON.stringify(report, null, 2)}\n`;
-    writeFileSync(`${base}.json`, jsonText);
-    const writeHtml = !values['no-html'];
-    if (writeHtml) writeFileSync(`${base}.html`, renderHtml(report));
-
-    if (values.json) {
-      process.stdout.write(jsonText);
-    } else {
-      process.stdout.write(renderTerminal(report, {color: useColor(process.stdout)}));
-      process.stdout.write('\n');
+    for (const formFactor of formFactors) {
+      profile = t.profile[formFactor];
+      reports.push(
+        await runGambit(url, {
+          lang,
+          impact: values.impact,
+          runs,
+          impactTop,
+          chromePath: values['chrome-path'],
+          formFactor,
+          onProgress,
+        }),
+      );
     }
-    if (writeHtml) log(t.cli.saved(`${base}.html`));
-    log(t.cli.saved(`${base}.json`));
+  } catch (error) {
+    console.error(t.cli.failed((error as Error).message));
+    if (process.env.GAMBIT_DEBUG) console.error(error);
+    return 1;
+  }
+
+  // Results first: the summary here, or the JSON for scripts.
+  if (values.json) process.stdout.write(`${JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)}\n`);
+  else process.stdout.write(`${renderTerminal(reports, {color: useColor(process.stdout)})}\n`);
+
+  // Then what to save, and where.
+  let rl: ReturnType<typeof createInterface> | undefined;
+  const ask: Ask = async question => {
+    if (!rl) {
+      rl = createInterface({input: process.stdin, output: process.stderr});
+      // Ctrl+C while asking: save nothing and finish.
+      rl.on('SIGINT', () => rl!.close());
+    }
+    const closed = new Promise<null>(done => rl!.once('close', () => done(null)));
+    return Promise.race([rl.question(question), closed]).catch(() => null);
+  };
+  try {
+    if (!formats) {
+      if (!interactive) {
+        if (!values.json) log(t.cli.saveHint);
+        return 0;
+      }
+      formats = await askFormats(ask, t, log);
+    }
+    if (!formats.length) return 0;
+    outDir ??= (await askFolder(ask, t, log, process.cwd())) ?? undefined;
+    if (!outDir) return 0;
+    const files = await saveReports(reports, formats, outDir, {chromePath: values['chrome-path'], onPdf: () => log(t.cli.makingPdf)});
+    for (const file of files) log(t.cli.saved(file));
     return 0;
   } catch (error) {
     console.error(t.cli.failed((error as Error).message));
     if (process.env.GAMBIT_DEBUG) console.error(error);
     return 1;
+  } finally {
+    rl?.close();
   }
 }
 

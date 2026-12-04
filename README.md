@@ -6,11 +6,11 @@
 Find out which apps slow down your Shopify store. [Leer en español](README.es.md).
 
 Gambit measures which apps and third-party tags slow down a Shopify store. It loads the store with
-Lighthouse on a simulated mobile phone, works out who put every script and request on the page
-(the theme, each app, each tag, Shopify itself) and tells you, in plain words, how much of the
-phone's processor time goes to apps and which ones to look at first.
+Lighthouse on a simulated phone and on a desktop computer, works out who put every script and
+request on the page (the theme, each app, each tag, Shopify itself) and tells you, in plain words,
+how much processor time goes to apps and which ones to look at first.
 
-![The top of the report: a plain verdict, the page numbers rated Good, Needs work or Poor, and a bar that splits the processor time between apps and tags and the rest of the page](docs/screenshots/report-summary.png)
+![The top of the report: a tab for each device, a plain verdict, the page numbers rated Good, Needs work or Poor, and a bar that splits the processor time between apps and tags and the rest of the page](docs/screenshots/report-summary.png)
 
 ## Quick start
 
@@ -20,13 +20,31 @@ You need Node.js 22.19 or later and Google Chrome (or Chromium) installed.
 npx @red-king-software/gambit yourstore.com
 ```
 
-Gambit prints a summary in the terminal and writes two files in the current folder:
+Gambit loads the store twice, as a mid-range phone and as a desktop computer, and shows the
+results in the terminal. Then it asks whether to save the report, and where:
 
-- `gambit-yourstore.com.html`: a single, self-contained report you can open offline or send to
-  someone. No external requests, no tracking.
-- `gambit-yourstore.com.json`: the same data for your own scripts.
+```text
+Save the report? h = HTML, p = PDF, j = JSON, several at once (hp), Enter = no: hp
+Folder (Enter = C:\Users\you): reports
+```
 
-A run takes about a minute. Reports are in English by default; add `--lang es` for Spanish.
+- **HTML**: a single, self-contained report with a tab for each device. You can open it offline or
+  send it to someone. No external requests, no tracking.
+- **PDF**: the same report, ready to print or attach to an email, with each device on its own
+  pages. Chrome makes it.
+- **JSON**: the data for your own scripts and for `gambit compare`, one file per device
+  (`gambit-yourstore.com.json` and `gambit-yourstore.com-desktop.json`).
+
+A run takes about two minutes, one per device. Add `--mobile` or `--desktop` to measure only one.
+Reports are in English by default; add `--lang es` for Spanish.
+
+To save without being asked, in a script or in CI, say what and where:
+
+```sh
+npx @red-king-software/gambit yourstore.com --save html,pdf --out reports
+```
+
+Gambit checks the folder before it loads the store, so a typo does not cost a measurement.
 
 ## Reading the report
 
@@ -102,11 +120,13 @@ blocks every tag it loads, so its gain can be larger than its own main-thread ti
 ## Before and after
 
 ```sh
-npx @red-king-software/gambit yourstore.com --out before
+npx @red-king-software/gambit yourstore.com --save json --out before
 # uninstall an app, change the theme...
-npx @red-king-software/gambit yourstore.com --out after
+npx @red-king-software/gambit yourstore.com --save json --out after
 npx @red-king-software/gambit compare before/gambit-yourstore.com.json after/gambit-yourstore.com.json
 ```
+
+Each JSON holds one device. For desktop, compare the `-desktop.json` files.
 
 `gambit compare` puts two JSON reports side by side: the page numbers before and after, the apps
 and tags that stopped loading, the new ones and the biggest changes. It also saves the comparison
@@ -123,23 +143,28 @@ Gambit also warns when the two reports are for different pages, profiles or Ligh
 gambit <store-url> [options]
 gambit compare <before.json> <after.json> [--lang en|es] [--json] [--out <dir>]
 
+  --mobile            Measure only with Lighthouse's mobile profile
+  --desktop           Measure only with Lighthouse's desktop profile
+  --save <formats>    Save without asking: html, pdf, json or all (--save html,pdf)
+  --out <dir>         Folder for the saved files (default: current folder)
   --impact            Measure again with each app blocked and estimate the gain
   --impact-top <n>    With --impact, only test the n heaviest apps and tags
   --runs <n>          Lighthouse runs per measurement with --impact (default 1)
-  --desktop           Use Lighthouse's desktop profile instead of mobile
-  --lang <en|es>      Report language (default en)
-  --out <dir>         Folder for the reports (default: current folder)
-  --json              Print the JSON report to stdout instead of the summary
-  --no-html           Do not write the HTML report
+  --lang <en|es>      Language (default en)
+  --json              Print the JSON to stdout instead of the summary
   --chrome-path <p>   Chrome or Chromium to use
   -h, --help          Show this help
   -v, --version       Show the version
 ```
 
-Exit codes: `0` when the report is written, `1` if the analysis fails, `2` for invalid arguments.
+Gambit only asks when it runs in a terminal. In a script, in CI or with `--json` it saves only what
+`--save` says. With both devices, `--json` prints a list with the mobile report first.
+
+Exit codes: `0` when the measurement finishes, `1` if the analysis or saving fails, `2` for invalid
+arguments or a folder Gambit cannot write to.
 Set `NO_COLOR=1` to turn off colours in the terminal, or `GAMBIT_DEBUG=1` to print full errors.
 
-![Terminal summary](docs/screenshots/terminal.png)
+![Terminal summary with mobile and desktop side by side](docs/screenshots/terminal.png)
 
 ## How Gambit knows which app is which
 
@@ -164,12 +189,11 @@ patterns on real stores.
 
 ## Limits
 
-- Gambit measures one load of one page, the URL you give it, on a simulated phone. Try a product
-  page or a collection too: apps are often heavier there.
-- `--desktop` uses Lighthouse's desktop profile: a fast connection and no processor slowdown. The
-  page numbers use Lighthouse's desktop limits, but the weight of each app and the verdict keep the
-  mobile limits, so fewer apps look heavy. Compare desktop reports with desktop reports. The files
-  end in `-desktop`, so they do not replace the mobile ones.
+- Gambit measures one load of one page, the URL you give it, on a simulated phone and desktop
+  computer. Try a product page or a collection too: apps are often heavier there.
+- Desktop uses Lighthouse's desktop profile: a fast connection and no processor slowdown. The page
+  numbers use Lighthouse's desktop limits, but the weight of each app and the verdict keep the
+  mobile limits, so fewer apps look heavy there. Compare desktop with desktop.
 - Results change from run to run. Compare runs made on the same machine and network.
 - Web pixels run in sandboxes (web workers or isolated iframes), so they barely use the page's main
   thread. Their requests and bytes still count.
@@ -194,6 +218,16 @@ The JSON uses short codes that do not change with the language. `verdict` is `to
 or `light`. Each app and tag in `pieces` has a `grade`: `very-heavy`, `heavy`, `a-bit-heavy` or
 `light`. `totals.appsPercent` is the whole percent of processor time that apps and tags take
 together, the same number the report shows and the verdict uses.
+
+`formFactor: 'desktop'` measures desktop. `renderHtml` and `renderTerminal` take one report or
+several, and `saveReports` writes them as the CLI does (the PDF needs Chrome):
+
+```js
+import {runGambit, saveReports} from '@red-king-software/gambit';
+
+const reports = [await runGambit('yourstore.com'), await runGambit('yourstore.com', {formFactor: 'desktop'})];
+await saveReports(reports, ['html', 'pdf', 'json'], 'reports');
+```
 
 To compare two saved reports from code:
 
@@ -227,5 +261,5 @@ under the Apache 2.0 license. App and vendor names belong to their owners and ar
 identify the code they serve. The report's icons come from
 [Phosphor Icons](https://phosphoricons.com) (MIT).
 
-The screenshots in this README come from a real public store measured on 4 December 2026. We do
+The screenshots in this README come from a real public store measured on 4 and 5 December 2026. We do
 not name it: the point is to show the report, not to judge a store.

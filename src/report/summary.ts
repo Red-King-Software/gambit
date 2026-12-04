@@ -4,7 +4,7 @@
  */
 import {THRESHOLDS, isPiece, splitTime} from '../grade.js';
 import type {GlossaryNumbers, Rating} from '../i18n.js';
-import type {FormFactor, Kind, Piece} from '../types.js';
+import type {FormFactor, Kind, Piece, Report} from '../types.js';
 
 /** Apps and tags are the part a merchant can change, so they get Rojo Rey. */
 export const PIECES_COLOR = '#c8102e';
@@ -82,12 +82,20 @@ export function rateBelow(value: number, limits: {good: number; poor: number}): 
   return value <= limits.good ? 'good' : value <= limits.poor ? 'average' : 'poor';
 }
 
-export function glossaryNumbers(formFactor: FormFactor = 'mobile'): GlossaryNumbers {
+export function glossaryNumbers(formFactors: FormFactor | FormFactor[] = 'mobile'): GlossaryNumbers {
+  const list = Array.isArray(formFactors) ? formFactors : [formFactors];
   return {
-    lcp: METRIC_LIMITS[formFactor].lcpMs,
-    tbt: METRIC_LIMITS[formFactor].tbtMs,
+    pages: list.map(f => ({formFactor: f, lcp: METRIC_LIMITS[f].lcpMs, tbt: METRIC_LIMITS[f].tbtMs})),
     ms: THRESHOLDS.mainThreadMs,
     kb: THRESHOLDS.transferKB,
     share: THRESHOLDS.appsPercent,
   };
+}
+
+/** Reports of the same page in several profiles, mobile first. Accepts one report too. */
+export function byProfile(input: Report | Report[]): Report[] {
+  const list = Array.isArray(input) ? [...input] : [input];
+  if (!list.length) throw new Error('No report to show');
+  const order: Record<FormFactor, number> = {mobile: 0, desktop: 1};
+  return list.sort((a, b) => order[a.formFactor ?? 'mobile'] - order[b.formFactor ?? 'mobile']);
 }
