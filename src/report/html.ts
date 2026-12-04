@@ -5,8 +5,9 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {SYMBOL, THRESHOLDS, isPiece} from '../grade.js';
 import {formatDate, formatKB, formatMs, strings, type Lang, type Strings} from '../i18n.js';
-import type {Grade, Leftover, Piece, Report} from '../types.js';
-import {buildBoard, type LegendEntry} from './board.js';
+import {unwrapProxy} from '../attribute/classify.js';
+import type {Evidence, Grade, Leftover, Piece, Report} from '../types.js';
+import {KIND_COLORS, buildBoard, type LegendEntry} from './board.js';
 
 const require = createRequire(import.meta.url);
 const REPO_URL = 'https://github.com/Red-King-Software/gambit';
@@ -41,7 +42,7 @@ const GRADE_TONE: Record<Grade, string> = {blunder: 'bad', mistake: 'bad', inacc
 /** `https://a.com/x.js?shop=...` → `a.com/x.js` (the full URL stays in the title). */
 function shortUrl(url: string): string {
   try {
-    const u = new URL(url);
+    const u = new URL(unwrapProxy(url));
     return `${u.hostname}${u.pathname}`;
   } catch {
     return url;
@@ -58,12 +59,28 @@ function host(url: string): string {
 
 /** Display name for any owner: apps and tags keep their name; the rest use the i18n label. */
 export function ownerLabel(p: Pick<Piece, 'kind' | 'name'>, report: Pick<Report, 'facts'>, t: Strings): string {
-  if (isPiece(p)) return p.name;
+  if (isPiece(p)) return localName(p.name, t);
   return t.ownerName(p.kind, report.facts.theme?.schemaName, report.facts.headless);
 }
 
+/** Names Gambit made up during attribution are stored in English; show them in the report language. */
+function localName(name: string, t: Strings): string {
+  let m: RegExpExecArray | null;
+  if ((m = /^App pixel (\S+)$/.exec(name))) return t.names.appPixel(m[1]!);
+  if ((m = /^Custom pixel (\S+)$/.exec(name))) return t.names.customPixel(m[1]!);
+  if ((m = /^App extension (\S+)$/.exec(name))) return t.names.appExtension(m[1]!);
+  if ((m = /^App proxy (\S+)$/.exec(name))) return t.names.appProxy(m[1]!);
+  return name;
+}
+
+/** Strongest evidence first: the one shown in the row. */
+const EVIDENCE_RANK: Evidence[] = ['app-block', 'extension', 'scripttag', 'web-pixel', 'app-proxy', 'third-party-web', 'name-match', 'initiator', 'host', 'theme-path', 'shopify', 'document'];
+function mainEvidence(p: Pick<Piece, 'evidence'>): Evidence | undefined {
+  return EVIDENCE_RANK.find(e => p.evidence.includes(e)) ?? p.evidence[0];
+}
+
 function swatchStyle(color: string): string {
-  if (color === 'raised') return 'background:var(--surface);box-shadow:2px 2px 4px #a3aebfa6,-2px -2px 4px #fff';
+  if (color === 'raised') return 'background:#c3d0e2;box-shadow:2px 2px 4px #a3aebfa6,-2px -2px 4px #fff';
   if (color === 'sunken') return 'background:#d3d8df;box-shadow:inset 1px 1px 2px #a3aebf99,inset -1px -1px 2px #ffffffcc';
   if (color === 'striped') return 'background:repeating-linear-gradient(45deg,#c8102e 0 3px,#f0c4cb 3px 6px)';
   return `background:${color}`;
@@ -75,7 +92,10 @@ function gradeChip(grade: Grade | undefined, t: Strings, compact = false): strin
   const symbol = SYMBOL[grade];
   const label = t.grade[grade];
   const icon = tone === 'good' ? ICON.good : tone === 'warn' ? ICON.warn : ICON.bad;
-  if (compact) return `<span class="grade grade-${grade}" title="${h(label)}">${symbol ? h(symbol) : icon}<span class="sr">${h(label)}</span></span>`;
+  if (compact) {
+    if (!symbol) return `<span class="grade grade-${grade}" title="${h(label)}">${icon}<span class="sr">${h(label)}</span></span>`;
+    return `<span class="grade grade-${grade}"><b aria-hidden="true">${h(symbol)}</b>${h(label)}</span>`;
+  }
   return `<span class="chip tone-${tone}">${icon}${h(label)}${symbol ? ` <b>${h(symbol)}</b>` : ''}</span>`;
 }
 
@@ -102,23 +122,23 @@ function urlRows(p: Piece, t: Strings, lang: Lang): string {
 
 function pieceRow(p: Piece, color: string | undefined, report: Report, t: Strings, lang: Lang): string {
   const lang_ = lang;
-  const evidence = h(p.evidence.map(e => t.evidence[e]).join(' · '));
+  const main = mainEvidence(p);
+  const evidence = main ? h(t.evidence[main]) : '';
+  const how = `<p class="how"><b>${h(t.table.how)}:</b> ${h(p.evidence.map(e => t.evidence[e]).join(', '))}</p>`;
   const swatch = color ? `<span class="sw" style="${swatchStyle(color)}"></span>` : '<span class="sw empty"></span>';
-  const impact = report.impact ? `<span class="c-impact">${impactCell(p, t, lang_)}</span>` : '';
-  const patterns = p.impact
-    ? `<p class="patterns">${h(t.impactColumns.tbt)}: ${p.impact.tbtMs === null ? '·' : h(signed(p.impact.tbtMs, v => formatMs(v, lang_)))} · ${h(t.impactColumns.lcp)}: ${p.impact.lcpMs === null ? '·' : h(signed(p.impact.lcpMs, v => formatMs(v, lang_)))} · ${h(t.impactColumns.transfer)}: ${h(signed(p.impact.transferBytes, v => formatKB(v, lang_)))}${p.impact.scorePoints !== null ? ` · ${h(t.impactColumns.score)}: ${p.impact.scorePoints >= 0 ? '+' : '−'}${Math.abs(Math.round(p.impact.scorePoints))}` : ''}<br><code>${p.impact.patterns.map(h).join(' ')}</code></p>`
-    : '';
+  const impact = report.impact ? `<span class="c-impact${p.impact ? '' : ' none'}" data-label="${h(t.table.impact)}">${impactCell(p, t, lang_)}</span>` : '';
+  const patterns = p.impact ? `<p class="patterns"><code>${p.impact.patterns.map(h).join(' ')}</code></p>` : '';
   return `<details class="row" data-piece="${h(p.id)}">
 <summary>
-<span class="c-name">${swatch}<span><b>${h(p.name)}</b><small>${h(t.kind[p.kind])} · ${evidence}</small></span></span>
-<span class="c-num">${p.squares}</span>
-<span class="c-num">${h(formatMs(p.mainThreadMs, lang))}</span>
-<span class="c-num">${h(formatKB(p.transferBytes, lang))}</span>
-<span class="c-num">${p.requests}</span>
-<span class="c-grade">${gradeChip(p.grade, t, true)}</span>
+<span class="c-name">${swatch}<span><b>${h(ownerLabel(p, report, t))}</b><small>${h(t.kind[p.kind])}${evidence ? ` · ${evidence}` : ''}</small></span></span>
+<span class="c-num" data-label="${h(t.table.squares)}">${p.squares}</span>
+<span class="c-num" data-label="${h(t.table.mainThread)}">${h(formatMs(p.mainThreadMs, lang))}</span>
+<span class="c-num" data-label="${h(t.table.transfer)}">${h(formatKB(p.transferBytes, lang))}</span>
+<span class="c-num" data-label="${h(t.table.requests)}">${p.requests}</span>
+<span class="c-grade" data-label="${h(t.table.grade)}">${gradeChip(p.grade, t, true)}</span>
 ${impact}
 </summary>
-<div class="detail">${patterns}${urlRows(p, t, lang)}</div>
+<div class="detail">${how}${patterns}${urlRows(p, t, lang)}</div>
 </details>`;
 }
 
@@ -146,6 +166,8 @@ export function renderHtml(report: Report): string {
   const board = buildBoard(report.pieces, p => ownerLabel(p, report, t), t.otherPieces);
   const colorOf = new Map<string, string>();
   for (const e of board.legend) if (e.piece) colorOf.set(e.piece.id, e.color);
+  // Pieces folded into the striped "other apps and tags" squares keep that pattern in the tables.
+  for (const p of report.pieces) if (isPiece(p) && p.squares > 0 && !colorOf.has(p.id)) colorOf.set(p.id, 'striped');
   const pieces = report.pieces.filter(isPiece);
   const main = pieces.filter(p => p.squares > 0 || (p.grade && p.grade !== 'good'));
   const minor = pieces.filter(p => !main.includes(p));
@@ -166,7 +188,7 @@ export function renderHtml(report: Report): string {
 
   const legend = board.legend
     .map(
-      e => `<li data-owner="${h(e.id)}"${e.piece && isPiece(e.piece) ? '' : ' class="quiet"'}><span class="sw" style="${swatchStyle(e.color)}"></span><span class="lname">${h(e.name)}</span><span class="lsq">${e.squares}${e.piece?.grade && e.piece.grade !== 'good' ? ` <b class="sym sym-${e.piece.grade}">${h(SYMBOL[e.piece.grade])}</b>` : ''}</span></li>`,
+      e => `<li data-owner="${h(e.id)}"${e.piece && isPiece(e.piece) ? '' : ' class="quiet"'}><span class="sw" style="${swatchStyle(e.color)}"></span><span class="lname">${h(e.name)}</span><span class="lsq">${e.squares}${e.piece?.grade && e.piece.grade !== 'good' ? ` <b class="sym sym-${e.piece.grade}">${h(SYMBOL[e.piece.grade])}<span>${h(t.grade[e.piece.grade])}</span></b>` : ''}</span></li>`,
     )
     .join('');
 
@@ -176,9 +198,10 @@ export function renderHtml(report: Report): string {
     ? `<details class="more"><summary>${h(t.morePieces(minor.length))}</summary>${minor.map(p => pieceRow(p, colorOf.get(p.id), report, t, lang)).join('')}</details>`
     : '';
 
+  const othersHeader = `<div class="thead"><span></span><span>${h(t.table.squares)}</span><span>${h(t.table.mainThread)}</span><span>${h(t.table.transfer)}</span><span>${h(t.table.requests)}</span></div>`;
   const othersRows = others
     .map(
-      p => `<details class="row"><summary><span class="c-name"><span class="sw" style="${swatchStyle(colorOf.get(p.id) ?? '#e6e9ee')}"></span><span><b>${h(ownerLabel(p, report, t))}</b></span></span><span class="c-num">${p.squares}</span><span class="c-num">${h(formatMs(p.mainThreadMs, lang))}</span><span class="c-num">${h(formatKB(p.transferBytes, lang))}</span><span class="c-num">${p.requests}</span><span></span>${report.impact ? '<span></span>' : ''}</summary><div class="detail">${urlRows(p, t, lang)}</div></details>`,
+      p => `<details class="row"><summary><span class="c-name"><span class="sw" style="${swatchStyle(colorOf.get(p.id) ?? KIND_COLORS[p.kind as keyof typeof KIND_COLORS] ?? '#e6e9ee')}"></span><span><b>${h(ownerLabel(p, report, t))}</b></span></span><span class="c-num" data-label="${h(t.table.squares)}">${p.squares}</span><span class="c-num" data-label="${h(t.table.mainThread)}">${h(formatMs(p.mainThreadMs, lang))}</span><span class="c-num" data-label="${h(t.table.transfer)}">${h(formatKB(p.transferBytes, lang))}</span><span class="c-num" data-label="${h(t.table.requests)}">${p.requests}</span></summary><div class="detail">${urlRows(p, t, lang)}</div></details>`,
     )
     .join('');
 
@@ -187,14 +210,35 @@ export function renderHtml(report: Report): string {
     .map(w => `<p class="notice">${ICON.warn}${h(t.warnings[w]!)}</p>`)
     .join('');
 
+  const tested = pieces.filter(p => p.impact).sort((a, b) => b.impact!.mainThreadMs - a.impact!.mainThreadMs);
+  const ms = (v: number | null) => (v === null ? '·' : signed(v, x => formatMs(x, lang)));
+  const impactRows = tested
+    .map(p => {
+      const i = p.impact!;
+      const score = i.scorePoints === null ? '·' : `${i.scorePoints >= 0 ? '+' : '−'}${Math.abs(Math.round(i.scorePoints))}`;
+      return `<tr${i.withinNoise ? ' class="noise"' : ''}><th scope="row">${h(ownerLabel(p, report, t))}${i.withinNoise ? `<small>${h(t.impactWithinNoise)}</small>` : ''}</th><td>${h(ms(i.mainThreadMs))}</td><td>${h(ms(i.tbtMs))}</td><td>${h(ms(i.lcpMs))}</td><td>${h(score)}</td><td>${h(signed(i.transferBytes, x => formatKB(x, lang)))}</td></tr>`;
+    })
+    .join('');
+  const impactTable = tested.length
+    ? `<div class="iwrap"><table class="itable"><thead><tr><th scope="col">${h(t.table.piece)}</th><th scope="col">${h(t.impactColumns.mainThread)}</th><th scope="col">${h(t.impactColumns.tbt)}</th><th scope="col">${h(t.impactColumns.lcp)}</th><th scope="col">${h(t.impactColumns.score)}</th><th scope="col">${h(t.impactColumns.transfer)}</th></tr></thead><tbody>${impactRows}</tbody></table></div>`
+    : '';
   const impactSection = report.impact
-    ? `<section class="block"><h2>${h(t.impactTitle)}</h2><p class="lead">${h(t.impactIntro(report.impact.runs))}</p><p class="notice">${ICON.warn}${h(t.impactNoise)}</p></section>`
+    ? `<section class="block"><h2>${h(t.impactTitle)}</h2><p class="lead">${h(t.impactIntro(report.impact.runs))}</p>${impactTable}<p class="notice">${ICON.warn}${h(t.impactNoise)}</p></section>`
     : `<section class="block"><h2>${h(t.impactTitle)}</h2><p class="muted">${h(t.impactNotRun)}</p></section>`;
 
   const leftovers = report.leftovers.length
     ? report.leftovers.map(l => leftoverCard(l, report, t)).join('')
     : `<p class="muted">${h(t.noLeftovers)}</p>`;
 
+  const first = main.find(p => p.grade && p.grade !== 'good');
+  const nextStep = first
+    ? `<p class="next">${h(
+        t.startWith(
+          ownerLabel(first, report, t),
+          first.gradeReason === 'transfer' ? t.amountBytes(formatKB(first.transferBytes, lang)) : t.amountTime(formatMs(first.mainThreadMs, lang)),
+        ),
+      )}</p>`
+    : '';
   const thresholdLines = t.thresholds({
     inaccuracy: THRESHOLDS.mainThreadMs.inaccuracy,
     mistake: THRESHOLDS.mainThreadMs.mistake,
@@ -254,7 +298,9 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:16p
 .legend .lname{font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .legend li.quiet .lname{font-weight:400;color:var(--ink-2)}
 .legend .lsq{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:500}
-.sym{font-weight:600}.sym-blunder,.sym-mistake{color:var(--bad)}.sym-inaccuracy{color:var(--warn)}
+.sym{font-weight:700;margin-left:6px}.sym span{font-weight:500;margin-left:6px}.sym-blunder,.sym-mistake{color:var(--bad)}.sym-inaccuracy{color:var(--warn)}
+.key{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:3px;font-size:13px;color:var(--ink-3)}
+.next{font-size:16px;font-weight:500;color:var(--ink);margin:0 0 14px;max-width:60ch}
 .sw{display:inline-block;width:14px;height:14px;border-radius:4px;flex:none}.sw.empty{background:transparent}
 .boardnote{font-size:13px;color:var(--ink-3);margin:16px 0 0;max-width:70ch}
 .block{margin-top:56px}
@@ -262,7 +308,8 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:16p
 .block>.lead{color:var(--ink-2)}
 .muted{color:var(--ink-3)}
 .table{margin-top:20px;border-radius:20px;background:var(--surface);box-shadow:var(--relief-3);border:1px solid #f7f8fa;overflow:hidden}
-.thead,.row>summary{display:grid;grid-template-columns:minmax(0,3fr) repeat(4,minmax(0,.8fr)) minmax(0,.8fr) var(--impact-col,0);gap:12px;align-items:center;padding:12px 20px}
+.thead,.row>summary{display:grid;grid-template-columns:minmax(0,3fr) repeat(4,minmax(0,.72fr)) minmax(0,1.15fr) var(--impact-col,0);gap:12px;align-items:center;padding:12px 20px}
+.simple .thead,.simple .row>summary{grid-template-columns:minmax(0,3fr) repeat(4,minmax(0,.72fr))}
 .has-impact .thead,.has-impact .row>summary{--impact-col:minmax(0,1fr)}
 .thead{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);border-bottom:1px solid var(--line)}
 .thead span:not(:first-child){text-align:right}
@@ -274,7 +321,7 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:16p
 .c-name b{display:block;color:var(--ink);overflow-wrap:anywhere}
 .c-name small{display:block;font-size:12px;color:var(--ink-3);margin-top:2px}
 .c-num,.c-grade,.c-impact{text-align:right;font-variant-numeric:tabular-nums}
-.grade{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:26px;padding:0 8px;border-radius:999px;font-weight:600;font-size:14px}
+.grade{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;height:26px;padding:0 10px;border-radius:999px;font-weight:500;font-size:13px;white-space:nowrap}.grade b{font-weight:700}
 .grade-blunder{background:#f6d9d6;color:var(--bad)}.grade-mistake{color:var(--bad);box-shadow:inset 0 0 0 1.5px #b3261e66}.grade-inaccuracy{color:var(--warn);box-shadow:inset 0 0 0 1.5px #8a530066}.grade-good{color:var(--good)}
 .impact{display:inline-flex;flex-direction:column;align-items:flex-end;font-weight:600;color:var(--good)}.impact.noise{color:var(--ink-3);font-weight:500}.impact small{font-size:11px;font-weight:400}
 .detail{padding:4px 20px 18px 46px;background:var(--sunken)}
@@ -283,20 +330,31 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:16p
 .urls .u{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);overflow-wrap:anywhere}
 .urls .meta{color:var(--ink-3)}
 .status{font-family:ui-monospace,Consolas,monospace}.status.bad{color:var(--bad);font-weight:600}
+.how{font-size:13px;margin:10px 0 6px;color:var(--ink-2)}.how b{color:var(--ink);font-weight:600}
 .patterns{font-size:13px;margin:8px 0 10px;color:var(--ink-2)}.patterns code{font-size:12px;color:var(--ink-3);overflow-wrap:anywhere}
 .more>summary{padding:14px 20px;cursor:pointer;color:var(--red-text);font-weight:500;border-top:1px solid var(--line)}
 .notice{display:flex;gap:10px;align-items:flex-start;padding:14px 16px;border-radius:14px;background:var(--sunken);box-shadow:var(--sunk-2);color:var(--warn);font-size:14px;margin:12px 0}.notice svg{flex:none;margin-top:3px}
-.leftovers{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;margin-top:20px}
+.leftovers{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;margin-top:20px;align-items:start}
+.iwrap{margin:20px 0 4px;border-radius:20px;background:var(--surface);box-shadow:var(--relief-3);border:1px solid #f7f8fa;overflow-x:auto}
+.itable{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+.itable th,.itable td{padding:12px 20px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;color:var(--ink)}
+.itable thead th{font-size:12px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.itable th:first-child{text-align:left}.itable tbody th{font-weight:600;white-space:normal}
+.itable td{font-weight:600;color:var(--good)}.itable .noise td{font-weight:500;color:var(--ink-3)}
+.itable small{display:block;font-size:12px;font-weight:400;color:var(--ink-3)}
+.itable tbody tr:last-child>*{border-bottom:0}
 .leftover{padding:22px}.leftover h3{font-size:16px;display:flex;gap:8px;align-items:flex-start;color:var(--ink)}.leftover h3 svg{color:var(--warn);flex:none;margin-top:4px}
 .leftover p{font-size:14px;margin:8px 0 12px}
-.method{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;margin-top:20px}
+.method{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;margin-top:20px;align-items:start}
 .method p,.method li{font-size:14px}
 .method ul{padding-left:18px;margin:0}
 footer{margin-top:64px;padding-top:24px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-3)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:900px){.hero,.method{grid-template-columns:1fr}.boardwrap{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.wrap{padding:20px 16px 48px}.board{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;padding:10px;width:100%}.sq{width:auto;height:auto;aspect-ratio:1}
-.thead{display:none}.row>summary,.has-impact .row>summary{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:6px}.c-name{grid-column:1/-1}.c-num,.c-grade,.c-impact{text-align:left}.detail{padding:4px 16px 16px}.card{padding:20px}}
+.thead{display:none}.row>summary,.has-impact .row>summary,.simple .row>summary{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:10px}
+.c-num::before,.c-grade::before,.c-impact::before{content:attr(data-label);display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);margin-bottom:2px}
+.c-impact .impact{align-items:flex-start}.c-impact.none{display:none}.itable{font-size:14px}.itable th,.itable td{padding:10px 14px}.c-name{grid-column:1/-1}.c-num,.c-grade,.c-impact{text-align:left}.detail{padding:4px 16px 16px}.card{padding:20px}}
 @media (prefers-reduced-motion:reduce){.sq{transition:none}}
 @media print{.card,.table,.metric{box-shadow:none;border:1px solid var(--line)}}
 </style>
@@ -314,6 +372,7 @@ footer{margin-top:64px;padding-top:24px;border-top:1px solid var(--line);display
 <p class="site">${h(site)}</p>
 <h1>${h(t.verdict[report.verdict])}</h1>
 <p class="lead">${h(t.verdictLine[report.verdict])}</p>
+${nextStep}
 <span class="chip verdict tone-${tone}">${ICON[tone]}${h(t.boardSummary(board.piecesOnBoard, board.pieceSquares))}</span>
 ${warnings}
 </div>
@@ -328,13 +387,12 @@ ${metric(t.metrics.requests, String(report.totals.requests))}
 </section>
 
 <section class="card">
-<p class="eyebrow">${h(t.tagline)}</p>
-<h2 style="font-size:30px;font-weight:500;margin:6px 0 20px">${h(t.boardTitle)}</h2>
+<h2 style="font-size:30px;font-weight:500;margin:0 0 20px">${h(t.boardTitle)}</h2>
 <div class="boardwrap">
 <div class="board" id="board" role="img" aria-label="${h(t.boardSummary(board.piecesOnBoard, board.pieceSquares))}">${squares}${emptySquares}</div>
 <div>
 <ul class="legend" id="legend">${legend}</ul>
-<p class="boardnote">${h(t.gradeHelp)}</p>
+<ul class="key">${thresholdLines.slice(0, 3).map(l => `<li>${h(l)}</li>`).join('')}<li>${h(t.goodMoveKey)}</li></ul>
 </div>
 </div>
 <p class="boardnote">${h(t.boardLegend)}</p>
@@ -356,7 +414,7 @@ ${impactSection}
 
 <section class="block">
 <h2>${h(t.otherTitle)}</h2>
-<div class="table${report.impact ? ' has-impact' : ''}">${header.replace(h(t.table.piece), '')}${othersRows}</div>
+<div class="table simple">${othersHeader}${othersRows}</div>
 </section>
 
 <section class="block">
@@ -369,7 +427,7 @@ ${impactSection}
 
 <footer>
 <span>${h(t.disclaimer)}</span>
-<span>${h(t.madeBy)} <a href="${REPO_URL}">${h(REPO_URL.replace('https://', ''))}</a> · v${h(report.tool.version)}</span>
+<span>${h(t.tagline)} ${h(t.madeBy)} <a href="${REPO_URL}">${h(REPO_URL.replace('https://', ''))}</a> · v${h(report.tool.version)}</span>
 </footer>
 </div>
 <script>

@@ -94,11 +94,13 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   const pieces = report.pieces.filter(isPiece).filter(p => p.mainThreadMs > 0 || p.transferBytes > 0).slice(0, 10);
   lines.push(`  ${bold(t.cli.topPieces)}`);
   if (!pieces.length) lines.push(`  ${dim(t.cli.nothing)}`);
-  const nameWidth = Math.min(36, Math.max(...pieces.map(p => p.name.length), 10));
+  const label = (p: (typeof pieces)[number]) => ownerLabel(p, report, t);
+  const nameWidth = Math.min(36, Math.max(...pieces.map(p => label(p).length), 10));
   for (const p of pieces) {
     const sym = p.grade ? SYMBOL[p.grade] : '';
     const symColor = p.grade === 'inaccuracy' ? '#c98a12' : '#e0525a';
-    const name = p.name.length > nameWidth ? `${p.name.slice(0, nameWidth - 1)}…` : p.name.padEnd(nameWidth);
+    const full = label(p);
+    const name = full.length > nameWidth ? `${full.slice(0, nameWidth - 1)}…` : full.padEnd(nameWidth);
     const impact = p.impact
       ? `  ${p.impact.withinNoise ? dim(`(${t.impactWithinNoise})`) : fg('#2f9e6a', `-${formatMs(Math.max(0, p.impact.mainThreadMs), lang)}`)}`
       : '';

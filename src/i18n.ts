@@ -10,7 +10,8 @@ export interface Strings {
   verdict: Record<Verdict, string>;
   verdictLine: Record<Verdict, string>;
   grade: Record<Grade, string>;
-  gradeHelp: string;
+  /** Shown under the board for pieces under every threshold. */
+  goodMoveKey: string;
   kind: Record<Kind, string>;
   /** Name for non-app owners (theme, page...). */
   ownerName: (kind: Kind, themeName?: string, headless?: boolean) => string;
@@ -49,6 +50,12 @@ export interface Strings {
   reportFor: string;
   mobile: string;
   measured: (date: string, lighthouse: string) => string;
+  /** Hero hint: the heaviest app or tag, and why. */
+  startWith: (name: string, amount: string) => string;
+  amountTime: (value: string) => string;
+  amountBytes: (value: string) => string;
+  /** Names Gambit makes up when the page gives none. */
+  names: {appPixel: (id: string) => string; customPixel: (id: string) => string; appExtension: (id: string) => string; appProxy: (path: string) => string};
   // Terminal
   cli: {
     loading: (url: string) => string;
@@ -74,7 +81,7 @@ const en: Strings = {
     checkmate: 'At least one app or tag is a blunder, or apps and tags take half the board.',
   },
   grade: {blunder: 'Blunder', mistake: 'Mistake', inaccuracy: 'Inaccuracy', good: 'Good move'},
-  gradeHelp: '?? blunder · ? mistake · ?! inaccuracy · no mark: good move',
+  goodMoveKey: 'No mark: good move, under all of these.',
   kind: {
     app: 'App',
     tag: 'Third-party tag',
@@ -133,7 +140,7 @@ const en: Strings = {
     mainThread: 'Main thread',
     transfer: 'Transferred',
     requests: 'Requests',
-    grade: 'Annotation',
+    grade: 'Rating',
     impact: 'Without it',
     how: 'How Gambit knows',
     urls: 'Files and requests',
@@ -200,6 +207,15 @@ const en: Strings = {
   reportFor: 'Report for',
   mobile: 'mobile',
   measured: (date, lighthouse) => `Measured ${date} with Lighthouse ${lighthouse}`,
+  startWith: (name, amount) => `Start with ${name}: ${amount} on its own.`,
+  amountTime: value => `${value} of main-thread time`,
+  amountBytes: value => `${value} transferred`,
+  names: {
+    appPixel: id => `App pixel ${id}`,
+    customPixel: id => `Custom pixel ${id}`,
+    appExtension: id => `App extension ${id}`,
+    appProxy: path => `App proxy ${path}`,
+  },
   cli: {
     loading: url => `Analysing ${url}`,
     baseline: (run, of) => (of > 1 ? `Loading the store with Lighthouse (run ${run} of ${of})...` : 'Loading the store with Lighthouse...'),
@@ -242,7 +258,7 @@ const es: Strings = {
     checkmate: 'Al menos una app o etiqueta es un error grave, o las apps y etiquetas ocupan medio tablero.',
   },
   grade: {blunder: 'Error grave', mistake: 'Error', inaccuracy: 'Imprecisión', good: 'Buena jugada'},
-  gradeHelp: '?? error grave · ? error · ?! imprecisión · sin nota: buena jugada',
+  goodMoveKey: 'Sin marca: buena jugada, por debajo de todo esto.',
   kind: {
     app: 'App',
     tag: 'Etiqueta de terceros',
@@ -301,7 +317,7 @@ const es: Strings = {
     mainThread: 'Hilo principal',
     transfer: 'Transferido',
     requests: 'Peticiones',
-    grade: 'Nota',
+    grade: 'Valoración',
     impact: 'Sin ella',
     how: 'Cómo lo sabe Gambit',
     urls: 'Archivos y peticiones',
@@ -368,6 +384,15 @@ const es: Strings = {
   reportFor: 'Informe de',
   mobile: 'móvil',
   measured: (date, lighthouse) => `Medido el ${date} con Lighthouse ${lighthouse}`,
+  startWith: (name, amount) => `Empieza por ${name}: ${amount} por sí sola.`,
+  amountTime: value => `${value} de hilo principal`,
+  amountBytes: value => `${value} transferidos`,
+  names: {
+    appPixel: id => `Píxel de app ${id}`,
+    customPixel: id => `Píxel personalizado ${id}`,
+    appExtension: id => `Extensión de app ${id}`,
+    appProxy: path => `Proxy de app ${path}`,
+  },
   cli: {
     loading: url => `Analizando ${url}`,
     baseline: (run, of) => (of > 1 ? `Cargando la tienda con Lighthouse (medición ${run} de ${of})...` : 'Cargando la tienda con Lighthouse...'),

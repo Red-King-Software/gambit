@@ -60,6 +60,36 @@ describe('HTML report', () => {
     expect(es).toContain('Posibles restos');
   });
 
+  it('always shows the rating word next to the chess mark', () => {
+    expect(html).toMatch(/class="grade grade-blunder"><b aria-hidden="true">\?\?<\/b>Blunder</);
+    expect(renderHtml(report('es'))).toMatch(/class="grade grade-blunder"><b aria-hidden="true">\?\?<\/b>Error grave</);
+  });
+
+  it('labels every number for small screens', () => {
+    expect(html).toContain('data-label="Main thread"');
+    expect(html).toContain('data-label="Rating"');
+  });
+
+  it('says where to start', () => {
+    expect(html).toMatch(/<p class="next">Start with [^<]+: [^<]+ on its own\.<\/p>/);
+  });
+
+  it('translates the names Gambit makes up', () => {
+    const es = renderHtml(report('es'));
+    expect(es).toContain('Píxel personalizado 222');
+    expect(es).not.toContain('Custom pixel 222');
+  });
+
+  it('lists every measured gain when --impact ran', () => {
+    const r = report('en');
+    const piece = r.pieces.find(p => p.kind === 'app')!;
+    piece.impact = {runs: 1, mainThreadMs: 900, tbtMs: 300, lcpMs: 120, transferBytes: 200_000, scorePoints: 4, withinNoise: false, patterns: ['*x*']};
+    r.impact = {runs: 1, baseline: {mainThreadMs: [10000, 10000], tbtMs: [1500, 1500], lcpMs: [4200, 4200], scorePoints: [41, 41]}};
+    const out = renderHtml(r);
+    expect(out).toContain('<table class="itable">');
+    expect(out).toMatch(/<td>−900 ms<\/td><td>−300 ms<\/td><td>−120 ms<\/td><td>\+4<\/td>/);
+  });
+
   it('never uses em dashes in visible text', () => {
     const EM_DASH = String.fromCharCode(0x2014);
     for (const lang of ['en', 'es'] as const) {
