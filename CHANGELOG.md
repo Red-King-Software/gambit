@@ -11,6 +11,9 @@ All notable changes to Gambit are recorded here. The format follows
 - `--desktop`: measures with Lighthouse's desktop profile. The report says which profile it used,
   rates LCP and TBT with Lighthouse's desktop limits and keeps the mobile limits for app weights.
   The JSON has `formFactor: "desktop"` and the files end in `-desktop`.
+- Possible leftovers: duplicate copies of 18 more libraries (Glide, Tippy, Popper, Day.js, Luxon,
+  PhotoSwipe, Masonry, imagesLoaded, Isotope, Handlebars, AOS, Micromodal, Select2, SweetAlert2,
+  Choices, Hammer.js, Preact and intl-tel-input).
 
 ## [0.1.0] - 2026-12-04
 
