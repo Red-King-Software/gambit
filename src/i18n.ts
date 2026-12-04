@@ -27,6 +27,7 @@ export interface Strings {
   noPieces: string;
   moreUrls: (n: number) => string;
   morePieces: (n: number) => string;
+  otherPieces: (n: number) => string;
   leftoversTitle: string;
   leftoversIntro: string;
   noLeftovers: string;
@@ -144,6 +145,7 @@ const en: Strings = {
   noPieces: 'Gambit found no apps or third-party tags on this page.',
   moreUrls: n => `and ${n} more`,
   morePieces: n => `Show ${n} lighter apps and tags`,
+  otherPieces: n => `${n} other apps and tags`,
   leftoversTitle: 'Possible leftovers',
   leftoversIntro:
     'Code that often stays behind when an app is uninstalled or replaced. These are hints, not certainties: check each one before removing anything.',
@@ -311,6 +313,7 @@ const es: Strings = {
   noPieces: 'Gambit no encontró apps ni etiquetas de terceros en esta página.',
   moreUrls: n => `y ${n} más`,
   morePieces: n => `Ver otras ${n} apps y etiquetas más ligeras`,
+  otherPieces: n => `Otras ${n} apps y etiquetas`,
   leftoversTitle: 'Posibles restos',
   leftoversIntro:
     'Código que suele quedarse cuando se desinstala o se cambia una app. Son pistas, no certezas: compruébalas antes de quitar nada.',

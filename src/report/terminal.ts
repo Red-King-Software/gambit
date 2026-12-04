@@ -34,12 +34,13 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   };
   const square = (color: string) => {
     if (!opts.color) return '';
-    const hex = color === 'raised' ? '#f4f6f9' : color === 'sunken' ? '#c3c9d2' : color === 'striped' ? '#e07a8b' : color;
+    // Terminal greys must read on light and dark backgrounds alike (no shadows to lean on here).
+    const hex = color === 'raised' ? '#a9b8cc' : color === 'sunken' ? '#d5dae1' : color === 'striped' ? '#e07a8b' : color;
     const [r, g, b] = rgb(hex);
     return `\x1b[48;2;${r};${g};${b}m  ${RESET}`;
   };
 
-  const board = buildBoard(report.pieces, p => ownerLabel(p, report, t), n => (lang === 'es' ? `Otras ${n} apps y etiquetas` : `${n} other apps and tags`));
+  const board = buildBoard(report.pieces, p => ownerLabel(p, report, t), t.otherPieces);
   const tone = {'good-position': '#1a6b43', check: '#c98a12', checkmate: '#e0525a'}[report.verdict];
   const lines: string[] = [];
   let host = report.finalUrl;
@@ -68,6 +69,12 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
         ? `  ${square(e.color)} ${e.name.length > 34 ? `${e.name.slice(0, 33)}…` : e.name} ${dim(String(e.squares))}${e.piece?.grade && SYMBOL[e.piece.grade] ? ` ${fg('#e0525a', SYMBOL[e.piece.grade])}` : ''}`
         : '';
       lines.push(`  ${squares}${label}`);
+    }
+    // The grey squares: theme, page, Shopify, store content and the browser.
+    const rest = board.legend.filter(e => e.piece && !isPiece(e.piece) && e.squares > 0);
+    if (rest.length) {
+      lines.push('');
+      lines.push(`  ${rest.map(e => `${square(e.color)} ${t.kind[e.piece!.kind]} ${dim(String(e.squares))}`).join('   ')}`);
     }
     lines.push('');
   }
