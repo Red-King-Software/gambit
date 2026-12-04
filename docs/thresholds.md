@@ -112,6 +112,36 @@ measurements, where processor time is multiplied by the simulated 4x slowdown; t
 does not slow the processor down, so the same app uses roughly a quarter of the time and fewer
 apps cross the limits. We have not measured enough desktop runs to set separate limits.
 
+## Comparing two reports
+
+`gambit compare` puts two reports of the same page side by side. Each report is usually one
+Lighthouse load, and two loads of the same page with nothing changed already differ. To size that
+noise we loaded 17 of the stores above twice, 20 to 30 minutes apart, on the same machine and
+network, with the mobile profile, and compared the two loads of each store. We have not measured
+this noise for `--desktop` yet.
+
+| Number | Typical difference (median) | 9 of 10 stores within | Margin Gambit uses |
+| --- | --- | --- | --- |
+| Speed score | 2 points | 10 points | 10 points |
+| Until the main content shows (LCP) | 14% | 46% | 50% |
+| Time the page cannot respond (TBT) | 26% | 66% | 70% |
+| Data downloaded | 0.7% | 2.7% | 5% |
+| Processor time | 10% | 22% | 25% |
+| Share of apps and tags | 1.4 points | 2.6 points | 5 points |
+
+Percentages are of the value in the first report. The share of apps and tags could only be checked
+on the scripts found by URL in both loads, so its margin is rounded up further. Two of the 17
+stores downloaded 16% and 20% more data on the second load, so a change in data larger than the
+margin can still come from the store itself (a rotating banner, a video).
+
+For each app or tag that loaded in both reports, the margin is 50 ms or 30% of its processor time
+before, whichever is larger. Of the 311 apps and tags found in both loads, 303 (97%) stayed within
+it.
+
+A change is shown as "within noise" when it is no bigger than the margin. That does not mean
+nothing changed: it means one load of each is not enough to tell. Make both reports on the same
+machine and network, and repeat them if the result matters.
+
 ## Caveats
 
 - These figures describe one sample of well-known stores on one day. They are not a benchmark and

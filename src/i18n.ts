@@ -25,6 +25,27 @@ export interface GlossaryNumbers {
 
 export interface Strings {
   tagline: string;
+  /** `gambit compare before.json after.json` */
+  compare: {
+    title: string;
+    columns: {before: string; after: string; change: string};
+    processor: string;
+    appsShare: string;
+    /** `value` is the number, `text` the same number signed and formatted. */
+    points: (value: number, text: string) => string;
+    gone: (n: number) => string;
+    added: (n: number) => string;
+    /** Apps and tags left out of a list; the JSON has them all. */
+    more: (n: number) => string;
+    changed: string;
+    nothingChanged: string;
+    withinNoise: string;
+    noise: string;
+    warnings: Record<'different-page' | 'different-profile' | 'different-lighthouse' | 'before-is-newer', string>;
+    saved: (path: string) => string;
+    usage: string;
+    unreadable: (path: string) => string;
+  };
   /** Verdict as a headline and the reason behind it. */
   verdict: Record<Verdict, string>;
   verdictLine: Record<Verdict, string>;
@@ -111,6 +132,29 @@ export interface Strings {
 
 const en: Strings = {
   tagline: 'Find out which apps slow down your Shopify store.',
+  compare: {
+    title: 'Before and after',
+    columns: {before: 'Before', after: 'After', change: 'Change'},
+    processor: 'Processor time',
+    appsShare: 'Apps and tags',
+    points: (value, text) => `${text} ${Math.abs(value) === 1 ? 'point' : 'points'}`,
+    gone: n => `No longer loading (${n})`,
+    added: n => `New (${n})`,
+    more: n => `and ${n} more in the JSON file`,
+    changed: 'Biggest changes',
+    nothingChanged: 'No app or tag changed by more than the noise.',
+    withinNoise: 'within noise',
+    noise: 'Each report is one load, and two loads of the same unchanged page differ too. Changes marked “within noise” are smaller than what we measured between two such loads in 9 of 10 cases. Compare reports made on the same machine and network.',
+    warnings: {
+      'different-page': 'The two reports are for different pages.',
+      'different-profile': 'One report is mobile and the other desktop: compare like with like.',
+      'different-lighthouse': 'The reports come from different Lighthouse versions.',
+      'before-is-newer': 'The “before” report is newer than the “after” one: check the order.',
+    },
+    saved: path => `Saved ${path}`,
+    usage: 'Usage: gambit compare <before.json> <after.json> [--lang en|es] [--json] [--out <dir>]',
+    unreadable: path => `${path} is not a Gambit JSON report`,
+  },
   verdict: {light: 'Apps are light', heavy: 'Apps are heavy', 'too-heavy': 'Apps are too heavy'},
   verdictLine: {
     light: 'No app or tag is heavy, and together they take less than a quarter of the processor time.',
@@ -303,6 +347,7 @@ const en: Strings = {
     leftovers: n => `${n} possible ${n === 1 ? 'leftover' : 'leftovers'} (see the report)`,
     nothing: 'none',
     help: `Usage: gambit <store-url> [options]
+       gambit compare <before.json> <after.json> [--lang en|es] [--json] [--out <dir>]
 
 Measures which apps and third-party tags slow down a Shopify store, using Lighthouse
 (mobile profile unless you add --desktop).
@@ -328,6 +373,29 @@ Example:
 
 const es: Strings = {
   tagline: 'Descubre qué apps hacen lenta tu tienda Shopify.',
+  compare: {
+    title: 'Antes y después',
+    columns: {before: 'Antes', after: 'Después', change: 'Cambio'},
+    processor: 'Tiempo de procesador',
+    appsShare: 'Apps y etiquetas',
+    points: (value, text) => `${text} ${Math.abs(value) === 1 ? 'punto' : 'puntos'}`,
+    gone: n => `Ya no cargan (${n})`,
+    added: n => `Nuevas (${n})`,
+    more: n => `y ${n} más en el archivo JSON`,
+    changed: 'Los mayores cambios',
+    nothingChanged: 'Ninguna app ni etiqueta cambió más que el ruido.',
+    withinNoise: 'dentro del ruido',
+    noise: 'Cada informe es una sola carga, y dos cargas de la misma página sin cambios también difieren. Los cambios marcados «dentro del ruido» son menores que lo que medimos entre dos cargas así en 9 de cada 10 casos. Compara informes hechos en la misma máquina y la misma red.',
+    warnings: {
+      'different-page': 'Los dos informes son de páginas distintas.',
+      'different-profile': 'Un informe es de móvil y el otro de escritorio: compara lo mismo con lo mismo.',
+      'different-lighthouse': 'Los informes son de versiones distintas de Lighthouse.',
+      'before-is-newer': 'El informe de «antes» es más reciente que el de «después»: revisa el orden.',
+    },
+    saved: path => `Guardado ${path}`,
+    usage: 'Uso: gambit compare <antes.json> <después.json> [--lang en|es] [--json] [--out <carpeta>]',
+    unreadable: path => `${path} no es un informe JSON de Gambit`,
+  },
   verdict: {light: 'Las apps pesan poco', heavy: 'Las apps pesan bastante', 'too-heavy': 'Las apps pesan demasiado'},
   verdictLine: {
     light: 'Ninguna app ni etiqueta es pesada y entre todas se llevan menos de una cuarta parte del tiempo de procesador.',
@@ -520,6 +588,7 @@ const es: Strings = {
     leftovers: n => `${n} ${n === 1 ? 'posible resto' : 'posibles restos'} (mira el informe)`,
     nothing: 'ninguna',
     help: `Uso: gambit <url-de-la-tienda> [opciones]
+     gambit compare <antes.json> <después.json> [--lang en|es] [--json] [--out <carpeta>]
 
 Mide qué apps y etiquetas de terceros ralentizan una tienda Shopify, con Lighthouse
 (perfil móvil salvo que añadas --desktop).

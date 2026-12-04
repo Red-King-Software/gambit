@@ -97,10 +97,29 @@ Blocking an app is a simulation. The real gain after uninstalling it can be diff
 if another app depends on it or if the app leaves code in the theme. Blocking a tag manager also
 blocks every tag it loads, so its gain can be larger than its own main-thread time.
 
+## Before and after
+
+```sh
+npx @red-king-software/gambit yourstore.com --out before
+# uninstall an app, change the theme...
+npx @red-king-software/gambit yourstore.com --out after
+npx @red-king-software/gambit compare before/gambit-yourstore.com.json after/gambit-yourstore.com.json
+```
+
+`gambit compare` puts two JSON reports side by side: the page numbers before and after, the apps
+and tags that stopped loading, the new ones and the biggest changes. It also saves the comparison
+as `gambit-compare-<store>.json`.
+
+Each report is usually one load, and two loads of the same page with nothing changed already
+differ. Changes no bigger than what we measured between two such loads are marked *within noise*
+(the margins and how we measured them are in [docs/thresholds.md](docs/thresholds.md#comparing-two-reports)).
+Gambit also warns when the two reports are for different pages, profiles or Lighthouse versions.
+
 ## Options
 
 ```text
 gambit <store-url> [options]
+gambit compare <before.json> <after.json> [--lang en|es] [--json] [--out <dir>]
 
   --impact            Measure again with each app blocked and estimate the gain
   --impact-top <n>    With --impact, only test the n heaviest apps and tags
@@ -173,6 +192,15 @@ The JSON uses short codes that do not change with the language. `verdict` is `to
 or `light`. Each app and tag in `pieces` has a `grade`: `very-heavy`, `heavy`, `a-bit-heavy` or
 `light`. `totals.appsPercent` is the whole percent of processor time that apps and tags take
 together, the same number the report shows and the verdict uses.
+
+To compare two saved reports from code:
+
+```js
+import {compareReports, readReport} from '@red-king-software/gambit';
+
+const c = compareReports(readReport('before.json'), readReport('after.json'));
+console.log(c.pieces.filter(p => p.status === 'gone'), c.page.mainThreadMs);
+```
 
 ## Development
 

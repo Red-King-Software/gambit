@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 /**
  * gambit <store-url> [options]
+ * gambit compare <before.json> <after.json> [options]
  */
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {parseArgs} from 'node:util';
+import {compareReports, readReport} from './compare.js';
 import {normalizeStoreUrl, runGambit, VERSION, type ProgressEvent} from './gambit.js';
 import {strings, type Lang} from './i18n.js';
+import {renderCompareTerminal} from './report/compare-terminal.js';
 import {renderHtml} from './report/html.js';
 import {renderTerminal, useColor} from './report/terminal.js';
 import type {FormFactor} from './types.js';
@@ -22,6 +25,31 @@ export function reportBaseName(url: string, formFactor: FormFactor = 'mobile'): 
     /* keep default */
   }
   return `gambit-${host.replace(/[^a-z0-9.-]/gi, '_')}${formFactor === 'desktop' ? '-desktop' : ''}`;
+}
+
+function compare(paths: string[], values: {lang?: string; json?: boolean; out?: string}): number {
+  const lang: Lang = values.lang === 'es' ? 'es' : 'en';
+  const t = strings(lang);
+  if (paths.length !== 2) {
+    console.error(t.compare.usage);
+    return 2;
+  }
+  let comparison;
+  try {
+    comparison = compareReports(readReport(paths[0]!, lang), readReport(paths[1]!, lang), VERSION);
+  } catch (error) {
+    console.error(t.cli.failed((error as Error).message));
+    return 1;
+  }
+  const outDir = resolve(values.out ?? process.cwd());
+  mkdirSync(outDir, {recursive: true});
+  const file = join(outDir, `${reportBaseName(comparison.after.url).replace(/^gambit-/, 'gambit-compare-')}.json`);
+  const jsonText = `${JSON.stringify(comparison, null, 2)}\n`;
+  writeFileSync(file, jsonText);
+  if (values.json) process.stdout.write(jsonText);
+  else process.stdout.write(`${renderCompareTerminal(comparison, {color: useColor(process.stdout), lang})}\n`);
+  process.stderr.write(`${t.compare.saved(file)}\n`);
+  return 0;
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -57,13 +85,14 @@ async function main(argv: string[]): Promise<number> {
     console.log(VERSION);
     return 0;
   }
-  if (values.help || positionals.length !== 1) {
-    (values.help ? console.log : console.error)(t.cli.help);
-    return values.help ? 0 : 2;
-  }
   if (values.lang !== 'en' && values.lang !== 'es') {
     console.error(`--lang must be "en" or "es"`);
     return 2;
+  }
+  if (positionals[0] === 'compare' && !values.help) return compare(positionals.slice(1), values);
+  if (values.help || positionals.length !== 1) {
+    (values.help ? console.log : console.error)(t.cli.help);
+    return values.help ? 0 : 2;
   }
 
   let url: string;

@@ -157,3 +157,6 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   lines.push('');
   return lines.join('\n');
 }
+
+/** The text colours above, for other terminal outputs (`gambit compare`). */
+export const TEXT_COLORS = {green: GREEN, amber: AMBER, red: RED} as const;
