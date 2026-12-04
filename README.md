@@ -1,17 +1,9 @@
-<p align="center">
-  <img src="docs/crown.svg" width="56" alt="">
-</p>
+# <img src="docs/crown.svg" width="30" alt=""> Gambit
 
-<h1 align="center">Gambit</h1>
+[![CI](https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg)](https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-c8102e)](LICENSE)
 
-<p align="center"><strong>Find out which apps slow down your Shopify store.</strong></p>
-
-<p align="center">
-  <a href="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml"><img src="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c8102e" alt="MIT license"></a>
-</p>
-
-<p align="center"><a href="README.es.md">Leer en español</a></p>
+Find out which apps slow down your Shopify store. [Leer en español](README.es.md).
 
 Gambit measures which apps and third-party tags slow down a Shopify store. It loads the store with
 Lighthouse on a simulated mobile phone, works out who put every script and request on the page
@@ -38,17 +30,23 @@ A run takes about a minute. Reports are in English by default; add `--lang es` f
 
 ## Reading the report
 
-**Who takes the time?** Processor time is what the phone spends running code, applying styles and
+### Who takes the time?
+
+Processor time is what the phone spends running code, applying styles and
 drawing the page while it loads on a mid-range phone (Lighthouse mobile profile: simulated 4x
 slower processor and slow 4G). Lighthouse calls it main-thread work. One bar splits it in
 percentages: apps and tags together in red, then Shopify, the page itself (HTML, styles, inline
 scripts), the theme and work the browser does not tie to any file, in greys.
 
-**Page numbers.** The speed score, the time until the main content shows (LCP), the time the page
-cannot respond (TBT) and the data downloaded, each rated **Good**, **Needs work** or **Poor** with
+### Page numbers
+
+The speed score, the time until the main content shows (LCP), the time the page
+cannot respond (TBT) and the data downloaded, each rated Good, Needs work or Poor with
 the limits Lighthouse itself uses.
 
-**Weight of each app or tag.** Every app and tag gets a weight, from its processor time or the data
+### Weight of each app or tag
+
+Every app and tag gets a weight, from its processor time or the data
 it downloads, whichever is worse:
 
 | Weight | Processor time | or data |
@@ -58,13 +56,13 @@ it downloads, whichever is worse:
 | A bit heavy | from 150 ms | from 200 KB |
 | Light | less than that | less than that |
 
-**Verdict.**
+### Verdict
 
-- **Apps are too heavy**: at least one app or tag is very heavy, or together they take half of the
+- Apps are too heavy: at least one app or tag is very heavy, or together they take half of the
   processor time or more.
-- **Apps are heavy**: at least one is heavy, or together they take a quarter of the processor time
+- Apps are heavy: at least one is heavy, or together they take a quarter of the processor time
   or more.
-- **Apps are light**: anything else.
+- Apps are light: anything else.
 
 The theme, Shopify and the page are shown for context but never count towards the verdict. The
 report ends with a short glossary, and [docs/thresholds.md](docs/thresholds.md) explains where
@@ -72,12 +70,14 @@ these numbers come from.
 
 ![Apps and tags, heaviest first, each with its weight in words](docs/screenshots/report-pieces.png)
 
-**Possible leftovers.** Gambit points out code that often stays behind after an app is removed:
+### Possible leftovers
+
+Gambit points out code that often stays behind after an app is removed:
 app requests that fail (404, 500...), libraries loaded more than once (two copies of jQuery, for
 example) and legacy ScriptTags. These are hints, not certainties: check each one before you
 remove anything.
 
-## Impact: what would you win without each app?
+## What you would gain without each app
 
 ```sh
 npx @red-king-software/gambit yourstore.com --impact --runs 3 --impact-top 5
@@ -90,8 +90,8 @@ main-thread time, Total Blocking Time, Largest Contentful Paint, performance sco
 Lighthouse results vary from one run to the next, even on the same page. Gambit marks any gain
 smaller than that variation as *within noise*. With one run per measurement it assumes 10% noise;
 with `--runs 3` or more it uses the spread between your own baseline runs. More runs give steadier
-numbers but take longer: the total is about `runs x (1 + apps and tags tested)` Lighthouse runs, which is
-why `--impact-top` exists.
+numbers but take longer: the total is about `runs x (1 + apps and tags tested)` Lighthouse runs,
+which is why `--impact-top` exists.
 
 Blocking an app is a simulation. The real gain after uninstalling it can be different, for example
 if another app depends on it or if the app leaves code in the theme. Blocking a tag manager also
@@ -188,7 +188,8 @@ MIT, see [LICENSE](LICENSE). Made by [Red King Software](https://github.com/Red-
 Shopify is a trademark of Shopify Inc. Gambit is an independent open-source project and is not
 affiliated with, endorsed by or sponsored by Shopify Inc. Lighthouse is a Google project used here
 under the Apache 2.0 license. App and vendor names belong to their owners and are shown only to
-identify the code they serve.
+identify the code they serve. The report's icons come from
+[Phosphor Icons](https://phosphoricons.com) (MIT).
 
 The screenshots in this README come from a real public store measured on 4 December 2026. We do
 not name it: the point is to show the report, not to judge a store.

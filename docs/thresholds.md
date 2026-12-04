@@ -27,7 +27,7 @@ The weight is the worse of the two:
 
 ### Why these numbers
 
-**Lighthouse's own budgets for the whole page.** Lighthouse 13 scores "Minimize main-thread work"
+Lighthouse 13 scores "Minimize main-thread work"
 as good when the *whole page* needs about 2 s (2017 ms) and as poor from 4 s, and "Avoid enormous
 network payloads" as good up to about 2.6 MB (2667 KiB) and poor from about 3.9 MB (4000 KiB).
 One app or tag is only one of many things on a page, so:
@@ -39,7 +39,9 @@ One app or tag is only one of many things on a page, so:
   a look but not alarming on its own.
 - **1000 KB**, **500 KB** and **200 KB** are roughly 37%, 19% and 7% of the good page payload.
 
-**What we measured on real stores.** On 4 December 2026 we ran Gambit on the home pages of
+### What we measured on real stores
+
+On 4 December 2026 we ran Gambit on the home pages of
 17 public, well-known Shopify stores with Liquid themes (Lighthouse 13.7, mobile profile,
 one run each). Across 799 apps and tags:
 

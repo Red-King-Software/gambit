@@ -77,7 +77,7 @@ export interface Strings {
   methodTitle: string;
   method: string[];
   disclaimer: string;
-  madeBy: string;
+  madeBy: (version: string) => string;
   reportFor: string;
   skipLink: string;
   mobile: string;
@@ -180,7 +180,7 @@ const en: Strings = {
     notMeasured: 'not measured',
   },
   piecesTitle: 'Apps and tags',
-  piecesIntro: 'Heaviest first. "Show files" lists what each one loads and how Gambit knew it was theirs.',
+  piecesIntro: 'Heaviest first. “Show files” lists what each one loads and how Gambit knew it was theirs.',
   otherTitle: 'The rest of the page',
   otherIntro: 'Code that is not an app or a tag: the theme, the page itself, Shopify and work the browser does not tie to any file.',
   noPieces: 'Gambit found no apps or third-party tags on this page.',
@@ -205,11 +205,11 @@ const en: Strings = {
       body: 'ScriptTag is the legacy way apps add code to a store. Apps you still use may rely on it; if you no longer use one of these apps, its script may have been left behind.',
     },
   },
-  impactTitle: 'What you would win',
+  impactTitle: 'What you would gain',
   impactIntro: runs =>
     `Gambit loaded the page again with each app or tag blocked (${runs} ${runs === 1 ? 'run' : 'runs'} each) and compared medians. These are estimates.`,
   impactNoise:
-    'Lighthouse results change from run to run, even on the same page. Gains marked "within noise" are smaller than that variation. Use --runs 3 or more for steadier estimates.',
+    'Lighthouse results change from run to run, even on the same page. Gains marked “within noise” are smaller than that variation. Use --runs 3 or more for steadier estimates.',
   impactWithinNoise: 'within noise',
   impactNotRun: 'Run Gambit with --impact to estimate what you would win without each app.',
   impactColumns: {mainThread: 'Processor time', tbt: 'Time not responding', lcp: 'Until main content', score: 'Speed score', transfer: 'Data'},
@@ -245,7 +245,7 @@ const en: Strings = {
     },
     {
       term: 'Verdict',
-      text: `"Too heavy" when any app or tag is very heavy, or when together they take ${n.share.checkmate}% of the processor time or more. "Heavy" when any is heavy, or they take ${n.share.check}% or more. "Light" otherwise.`,
+      text: `“Too heavy” when any app or tag is very heavy, or when together they take ${n.share.checkmate}% of the processor time or more. “Heavy” when any is heavy, or they take ${n.share.check}% or more. “Light” otherwise.`,
     },
     {
       term: 'If you remove it',
@@ -261,11 +261,11 @@ const en: Strings = {
   ],
   disclaimer:
     'Shopify is a trademark of Shopify Inc. Gambit is an independent open-source project and is not affiliated with, endorsed by or sponsored by Shopify Inc. App names come from the store HTML and may not match their App Store listing.',
-  madeBy: 'Gambit is open source (MIT) by Red King Software.',
+  madeBy: version => `Gambit ${version} is open source (MIT), made by Red King Software:`,
   reportFor: 'Speed report for',
   skipLink: 'Skip to the report',
   mobile: 'mobile',
-  measured: (date, lighthouse) => `Measured ${date} with Lighthouse ${lighthouse}`,
+  measured: (date, lighthouse) => `Measured ${date} on a simulated phone with Lighthouse ${lighthouse}`,
   startWith: (name, amount) => `Start with ${name}: ${amount} on its own.`,
   amountTime: value => `${value} of processor time`,
   amountBytes: value => `${value} downloaded`,
@@ -384,7 +384,7 @@ const es: Strings = {
     notMeasured: 'sin medir',
   },
   piecesTitle: 'Apps y etiquetas',
-  piecesIntro: 'De más a menos pesada. "Ver archivos" muestra lo que carga cada una y cómo supo Gambit que era suya.',
+  piecesIntro: 'De más a menos pesada. «Ver archivos» muestra lo que carga cada una y cómo supo Gambit que era suya.',
   otherTitle: 'El resto de la página',
   otherIntro: 'Código que no es de ninguna app ni etiqueta: el tema, la propia página, Shopify y el trabajo que el navegador no asocia a ningún archivo.',
   noPieces: 'Gambit no encontró apps ni etiquetas de terceros en esta página.',
@@ -413,7 +413,7 @@ const es: Strings = {
   impactIntro: runs =>
     `Gambit volvió a cargar la página bloqueando cada app o etiqueta (${runs} ${runs === 1 ? 'medición' : 'mediciones'} por cada una) y comparó medianas. Son estimaciones.`,
   impactNoise:
-    'Los resultados de Lighthouse cambian de una medición a otra, incluso en la misma página. Las ganancias marcadas "dentro del ruido" son menores que esa variación. Usa --runs 3 o más para estimaciones más estables.',
+    'Los resultados de Lighthouse cambian de una medición a otra, incluso en la misma página. Las ganancias marcadas «dentro del ruido» son menores que esa variación. Usa --runs 3 o más para estimaciones más estables.',
   impactWithinNoise: 'dentro del ruido',
   impactNotRun: 'Ejecuta Gambit con --impact para estimar lo que ganarías sin cada app.',
   impactColumns: {mainThread: 'Tiempo de procesador', tbt: 'Tiempo sin responder', lcp: 'Hasta ver lo principal', score: 'Nota', transfer: 'Datos'},
@@ -449,7 +449,7 @@ const es: Strings = {
     },
     {
       term: 'Veredicto',
-      text: `"Pesan demasiado" si alguna app o etiqueta es muy pesada, o si entre todas se llevan el ${n.share.checkmate} % del tiempo de procesador o más. "Pesan bastante" si alguna es pesada, o si se llevan el ${n.share.check} % o más. "Pesan poco" en los demás casos.`,
+      text: `«Pesan demasiado» si alguna app o etiqueta es muy pesada, o si entre todas se llevan el ${n.share.checkmate} % del tiempo de procesador o más. «Pesan bastante» si alguna es pesada, o si se llevan el ${n.share.check} % o más. «Pesan poco» en los demás casos.`,
     },
     {
       term: 'Si la quitas',
@@ -465,11 +465,11 @@ const es: Strings = {
   ],
   disclaimer:
     'Shopify es una marca registrada de Shopify Inc. Gambit es un proyecto de código abierto independiente, sin relación con Shopify Inc. ni respaldado o patrocinado por ella. Los nombres de las apps salen del HTML de la tienda y pueden no coincidir con su ficha en la App Store.',
-  madeBy: 'Gambit es código abierto (MIT) de Red King Software.',
+  madeBy: version => `Gambit ${version} es código abierto (MIT), hecho por Red King Software:`,
   reportFor: 'Informe de velocidad de',
   skipLink: 'Saltar al informe',
   mobile: 'móvil',
-  measured: (date, lighthouse) => `Medido el ${date} con Lighthouse ${lighthouse}`,
+  measured: (date, lighthouse) => `Medido el ${date} en un móvil simulado con Lighthouse ${lighthouse}`,
   startWith: (name, amount) => `Empieza por ${name}: ${amount} por sí sola.`,
   amountTime: value => `${value} de procesador`,
   amountBytes: value => `${value} descargados`,

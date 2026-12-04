@@ -82,7 +82,7 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   lines.push('');
   lines.push(`  ${fg('#c8102e', '▲▲▲')} ${bold('GAMBIT')}  ${dim(t.tagline)}`);
   lines.push('');
-  lines.push(`  ${bold(host)} ${dim(`· ${t.mobile} · Lighthouse ${report.tool.lighthouseVersion}`)}`);
+  lines.push(`  ${bold(host)}  ${dim(`(${t.mobile}, Lighthouse ${report.tool.lighthouseVersion})`)}`);
   lines.push('');
   lines.push(`  ${bold(fg(tone, t.verdict[report.verdict]))}`);
   lines.push(...text(t.shareSummary(share.piecesCount, formatPercent(share.piecesPercent, lang))));
@@ -108,16 +108,18 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   lines.push(...wrapItems(legend, '   ', width));
   lines.push('');
 
-  // Page numbers, each with a plain rating.
+  // Page numbers in columns, each with a plain rating.
   const m = report.metrics;
-  const rated = (label: string, value: string, rating: Rating) => `${label} ${bold(value)} ${fg(RATING_COLOR[rating], `(${t.rating[rating].toLocaleLowerCase(lang)})`)}`;
-  const numbers = [
-    m.performanceScore !== null ? rated(t.metrics.score, `${m.performanceScore}/100`, rateScore(m.performanceScore)) : '',
-    m.lcp !== null ? rated(t.metrics.lcp, formatMs(m.lcp, lang), rateBelow(m.lcp, METRIC_LIMITS.lcpMs)) : '',
-    m.tbt !== null ? rated(t.metrics.tbt, formatMs(m.tbt, lang), rateBelow(m.tbt, METRIC_LIMITS.tbtMs)) : '',
-    rated(t.metrics.transfer, formatKB(report.totals.transferBytes, lang), rateBelow(report.totals.transferBytes / 1024, METRIC_LIMITS.transferKB)),
-  ].filter(Boolean);
-  lines.push(...wrapItems(numbers, dim(' · '), width));
+  const numbers: [string, string, Rating][] = [];
+  if (m.performanceScore !== null) numbers.push([t.metrics.score, `${m.performanceScore}/100`, rateScore(m.performanceScore)]);
+  if (m.lcp !== null) numbers.push([t.metrics.lcp, formatMs(m.lcp, lang), rateBelow(m.lcp, METRIC_LIMITS.lcpMs)]);
+  if (m.tbt !== null) numbers.push([t.metrics.tbt, formatMs(m.tbt, lang), rateBelow(m.tbt, METRIC_LIMITS.tbtMs)]);
+  numbers.push([t.metrics.transfer, formatKB(report.totals.transferBytes, lang), rateBelow(report.totals.transferBytes / 1024, METRIC_LIMITS.transferKB)]);
+  const labelWidth = Math.max(...numbers.map(([label]) => label.length));
+  const valueWidth = Math.max(...numbers.map(([, value]) => value.length));
+  for (const [label, value, rating] of numbers) {
+    lines.push(`  ${label.padEnd(labelWidth)}  ${bold(value.padStart(valueWidth))}  ${fg(RATING_COLOR[rating], t.rating[rating])}`);
+  }
   lines.push('');
 
   // Heaviest apps and tags, with their weight in words.
@@ -139,7 +141,7 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
       const impact = p.impact
         ? `  ${p.impact.withinNoise ? dim(`(${t.impactWithinNoise})`) : fg(GREEN, `-${formatMs(Math.max(0, p.impact.mainThreadMs), lang)}`)}`
         : report.impact
-          ? `  ${dim('·')}`
+          ? `  ${dim('-')}`
           : '';
       lines.push(
         `  ${fg(GRADE_COLOR[grade], t.grade[grade].padEnd(weightWidth))}  ${name}  ${formatMs(p.mainThreadMs, lang).padStart(7)}  ${formatKB(p.transferBytes, lang).padStart(8)}${impact}`,

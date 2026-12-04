@@ -150,7 +150,7 @@ describe('HTML report', () => {
   });
 
   it('says where to start', () => {
-    expect(html).toMatch(/<p class="next">Start with Google Tag Manager: [^<]+ on its own\.<\/p>/);
+    expect(html).toMatch(/<p class="next"><svg[^>]*><path[^>]*\/><\/svg><span>Start with Google Tag Manager: [^<]+ on its own\.<\/span><\/p>/);
   });
 
   it('translates the names Gambit makes up', () => {
@@ -162,6 +162,21 @@ describe('HTML report', () => {
     const out = renderHtml(withImpact(report('en')));
     expect(out).toContain('<table class="data itable">');
     expect(out).toMatch(/>−900\sms<\/td><td[^>]*>−300\sms<\/td><td[^>]*>−120\sms<\/td><td[^>]*>\+4<\/td>/);
+  });
+
+  it('uses library icons, not hand-drawn ones', () => {
+    // Every icon is a Phosphor path on a 256 grid; the only other SVG is the crown logo.
+    const svgs = html.match(/<svg[^>]*>/g)!;
+    const others = svgs.filter(tag => !tag.includes('viewBox="0 0 256 256"'));
+    expect(others).toEqual([expect.stringContaining('class="crown"')]);
+  });
+
+  it('keeps metadata short: at most one middle dot per line, typographic quotes', () => {
+    for (const out of [html, es]) {
+      const text = out.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, '\n');
+      for (const line of text.split('\n')) expect(line.split('·').length).toBeLessThanOrEqual(2);
+      expect(text).not.toContain('&quot;');
+    }
   });
 
   it('never uses em dashes in visible text', () => {
@@ -183,7 +198,8 @@ describe('terminal report', () => {
     expect(out).toContain('Apps are too heavy');
     expect(out).toContain('Google Tag Manager');
     expect(out).toContain('Very heavy');
-    expect(out).toContain('Speed score 41/100 (poor)');
+    expect(out).toMatch(/Speed score +41\/100 +Poor/);
+    expect(out).not.toContain('·');
     expect(out).not.toContain('\x1b[');
   });
 
