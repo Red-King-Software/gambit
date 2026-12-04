@@ -192,6 +192,7 @@ export function renderHtml(report: Report): string {
   const tone = VERDICT_TONE[report.verdict];
   const site = host(report.finalUrl);
   const m = report.metrics;
+  const limits = METRIC_LIMITS[report.formFactor];
   let rowId = 0;
   const ctx: Ctx = {report, t, lang, next: () => ++rowId};
 
@@ -199,9 +200,9 @@ export function renderHtml(report: Report): string {
     `<div class="metric"><dt>${h(label)}${hint ? ` <span class="hint">(${h(hint)})</span>` : ''}</dt><dd><b>${value}</b>${rating ? `<span class="rate rate-${rating}">${icon(RATING_TONE[rating], 16)}${h(t.rating[rating])}</span>` : ''}</dd></div>`;
   const metrics = [
     metric(t.metrics.score, t.metricHint.score, m.performanceScore === null ? NONE : `${m.performanceScore}<small>/100</small>`, m.performanceScore === null ? undefined : rateScore(m.performanceScore)),
-    metric(t.metrics.lcp, t.metricHint.lcp, m.lcp === null ? NONE : h(formatMs(m.lcp, lang)), m.lcp === null ? undefined : rateBelow(m.lcp, METRIC_LIMITS.lcpMs)),
-    metric(t.metrics.tbt, t.metricHint.tbt, m.tbt === null ? NONE : h(formatMs(m.tbt, lang)), m.tbt === null ? undefined : rateBelow(m.tbt, METRIC_LIMITS.tbtMs)),
-    metric(t.metrics.transfer, t.metricHint.transfer, h(formatKB(report.totals.transferBytes, lang)), rateBelow(report.totals.transferBytes / 1024, METRIC_LIMITS.transferKB)),
+    metric(t.metrics.lcp, t.metricHint.lcp, m.lcp === null ? NONE : h(formatMs(m.lcp, lang)), m.lcp === null ? undefined : rateBelow(m.lcp, limits.lcpMs)),
+    metric(t.metrics.tbt, t.metricHint.tbt, m.tbt === null ? NONE : h(formatMs(m.tbt, lang)), m.tbt === null ? undefined : rateBelow(m.tbt, limits.tbtMs)),
+    metric(t.metrics.transfer, t.metricHint.transfer, h(formatKB(report.totals.transferBytes, lang)), rateBelow(report.totals.transferBytes / 1024, limits.transferKB)),
   ].join('');
 
   const first = main.find(p => p.grade && p.grade !== 'light');
@@ -265,7 +266,7 @@ export function renderHtml(report: Report): string {
     : `<p class="intro">${h(t.noLeftovers)}</p>`;
 
   const glossary = t
-    .glossary(glossaryNumbers())
+    .glossary(glossaryNumbers(report.formFactor))
     .map(g => `<div><dt>${h(g.term)}</dt><dd>${h(g.text)}</dd></div>`)
     .join('');
 
@@ -383,7 +384,7 @@ h2{font-size:26px;margin-bottom:6px}
 <a class="skip" href="#main">${h(t.skipLink)}</a>
 <header class="top wrap">
 <a class="brand" href="${REPO_URL}">${CROWN}<span>GAMBIT</span></a>
-<p class="measured">${h(t.measured(formatDate(report.fetchTime, lang), report.tool.lighthouseVersion))}</p>
+<p class="measured">${h(t.measured(formatDate(report.fetchTime, lang), report.tool.lighthouseVersion, report.formFactor))}</p>
 </header>
 <main id="main" class="wrap">
 
@@ -401,7 +402,7 @@ ${warnings}
 
 <section class="block" aria-labelledby="share-title">
 <h2 id="share-title">${h(t.shareTitle)}</h2>
-<p class="intro">${h(t.shareIntro(formatMs(share.totalMs, lang)))}</p>
+<p class="intro">${h(t.shareIntro(formatMs(share.totalMs, lang), report.formFactor))}</p>
 <div class="bar" aria-hidden="true">${bar}</div>
 <ul class="share">${shareList}</ul>
 </section>
@@ -433,7 +434,7 @@ ${leftovers}
 
 <section class="block method" aria-labelledby="method-title">
 <h2 id="method-title">${h(t.methodTitle)}</h2>
-${t.method.map(p => `<p>${h(p)}</p>`).join('')}
+${t.method(report.formFactor).map(p => `<p>${h(p)}</p>`).join('')}
 </section>
 
 </main>

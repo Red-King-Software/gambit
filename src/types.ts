@@ -2,6 +2,9 @@
  * Shared types for Gambit.
  */
 
+/** The Lighthouse profile: a simulated mid-range phone (default) or a desktop computer. */
+export type FormFactor = 'mobile' | 'desktop';
+
 /** What kind of thing a request or a slice of main-thread time belongs to. */
 export type Kind =
   /** A Shopify app: app block, theme app extension, web pixel, ScriptTag or app proxy. */
@@ -176,7 +179,7 @@ export interface Report {
   finalUrl: string;
   fetchTime: string;
   lang: 'en' | 'es';
-  formFactor: 'mobile';
+  formFactor: FormFactor;
   facts: Omit<PageFacts, 'appBlocks'> & {appBlocks: {handle: string; block: string}[]};
   metrics: Metrics;
   totals: Totals;

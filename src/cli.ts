@@ -9,18 +9,19 @@ import {normalizeStoreUrl, runGambit, VERSION, type ProgressEvent} from './gambi
 import {strings, type Lang} from './i18n.js';
 import {renderHtml} from './report/html.js';
 import {renderTerminal, useColor} from './report/terminal.js';
+import type {FormFactor} from './types.js';
 
 /** Rough Lighthouse run time, for the impact estimate shown before it starts. */
 const SECONDS_PER_RUN = 35;
 
-export function reportBaseName(url: string): string {
+export function reportBaseName(url: string, formFactor: FormFactor = 'mobile'): string {
   let host = 'store';
   try {
     host = new URL(url).hostname.replace(/^www\./, '');
   } catch {
     /* keep default */
   }
-  return `gambit-${host.replace(/[^a-z0-9.-]/gi, '_')}`;
+  return `gambit-${host.replace(/[^a-z0-9.-]/gi, '_')}${formFactor === 'desktop' ? '-desktop' : ''}`;
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -33,6 +34,7 @@ async function main(argv: string[]): Promise<number> {
         impact: {type: 'boolean', default: false},
         'impact-top': {type: 'string'},
         runs: {type: 'string'},
+        desktop: {type: 'boolean', default: false},
         lang: {type: 'string', default: 'en'},
         out: {type: 'string'},
         json: {type: 'boolean', default: false},
@@ -104,12 +106,13 @@ async function main(argv: string[]): Promise<number> {
       runs,
       impactTop,
       chromePath: values['chrome-path'],
+      formFactor: values.desktop ? 'desktop' : 'mobile',
       onProgress,
     });
 
     const outDir = resolve(values.out ?? process.cwd());
     mkdirSync(outDir, {recursive: true});
-    const base = join(outDir, reportBaseName(report.finalUrl || url));
+    const base = join(outDir, reportBaseName(report.finalUrl || url, report.formFactor));
     const jsonText = `${JSON.stringify(report, null, 2)}\n`;
     writeFileSync(`${base}.json`, jsonText);
     const writeHtml = !values['no-html'];

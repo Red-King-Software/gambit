@@ -4,7 +4,7 @@
  */
 import {THRESHOLDS, isPiece, splitTime} from '../grade.js';
 import type {GlossaryNumbers, Rating} from '../i18n.js';
-import type {Kind, Piece} from '../types.js';
+import type {FormFactor, Kind, Piece} from '../types.js';
 
 /** Apps and tags are the part a merchant can change, so they get Rojo Rey. */
 export const PIECES_COLOR = '#c8102e';
@@ -53,20 +53,28 @@ export function buildShare(pieces: Piece[]): Share {
 }
 
 /**
- * Page-level limits from Lighthouse's own scoring: "good" is where Lighthouse gives 0.9 or
- * more, "poor" is past its median (0.5). See docs/thresholds.md.
+ * Page-level limits from Lighthouse's own scoring for each profile: "good" is where Lighthouse
+ * gives 0.9 or more, "poor" is past its median (0.5). See docs/thresholds.md.
  */
 export const METRIC_LIMITS = {
-  score: {good: 90, poor: 50},
-  lcpMs: {good: 2500, poor: 4000},
-  tbtMs: {good: 200, poor: 600},
-  mainThreadMs: {good: 2017, poor: 4000},
-  transferKB: {good: 2667, poor: 4000},
-} as const;
+  mobile: {
+    score: {good: 90, poor: 50},
+    lcpMs: {good: 2500, poor: 4000},
+    tbtMs: {good: 200, poor: 600},
+    transferKB: {good: 2667, poor: 4000},
+  },
+  desktop: {
+    score: {good: 90, poor: 50},
+    lcpMs: {good: 1200, poor: 2400},
+    tbtMs: {good: 150, poor: 350},
+    transferKB: {good: 2667, poor: 4000},
+  },
+} as const satisfies Record<FormFactor, object>;
 
 /** Higher is better (the score). */
 export function rateScore(score: number): Rating {
-  return score >= METRIC_LIMITS.score.good ? 'good' : score >= METRIC_LIMITS.score.poor ? 'average' : 'poor';
+  const limits = METRIC_LIMITS.mobile.score;
+  return score >= limits.good ? 'good' : score >= limits.poor ? 'average' : 'poor';
 }
 
 /** Lower is better (times and bytes). */
@@ -74,8 +82,10 @@ export function rateBelow(value: number, limits: {good: number; poor: number}): 
   return value <= limits.good ? 'good' : value <= limits.poor ? 'average' : 'poor';
 }
 
-export function glossaryNumbers(): GlossaryNumbers {
+export function glossaryNumbers(formFactor: FormFactor = 'mobile'): GlossaryNumbers {
   return {
+    lcp: METRIC_LIMITS[formFactor].lcpMs,
+    tbt: METRIC_LIMITS[formFactor].tbtMs,
     ms: THRESHOLDS.mainThreadMs,
     kb: THRESHOLDS.transferKB,
     share: THRESHOLDS.appsPercent,

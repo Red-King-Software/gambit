@@ -84,7 +84,7 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   lines.push('');
   lines.push(`  ${fg('#c8102e', '▲▲▲')} ${bold('GAMBIT')}  ${dim(t.tagline)}`);
   lines.push('');
-  lines.push(`  ${bold(host)}  ${dim(`(${t.mobile}, Lighthouse ${report.tool.lighthouseVersion})`)}`);
+  lines.push(`  ${bold(host)}  ${dim(`(${t.profile[report.formFactor]}, Lighthouse ${report.tool.lighthouseVersion})`)}`);
   lines.push('');
   lines.push(`  ${bold(fg(tone, t.verdict[report.verdict]))}`);
   lines.push(...text(t.shareSummary(share.piecesCount, formatPercent(share.piecesPercent, lang))));
@@ -114,9 +114,9 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   const m = report.metrics;
   const numbers: [string, string, Rating][] = [];
   if (m.performanceScore !== null) numbers.push([t.metrics.score, `${m.performanceScore}/100`, rateScore(m.performanceScore)]);
-  if (m.lcp !== null) numbers.push([t.metrics.lcp, formatMs(m.lcp, lang), rateBelow(m.lcp, METRIC_LIMITS.lcpMs)]);
-  if (m.tbt !== null) numbers.push([t.metrics.tbt, formatMs(m.tbt, lang), rateBelow(m.tbt, METRIC_LIMITS.tbtMs)]);
-  numbers.push([t.metrics.transfer, formatKB(report.totals.transferBytes, lang), rateBelow(report.totals.transferBytes / 1024, METRIC_LIMITS.transferKB)]);
+  if (m.lcp !== null) numbers.push([t.metrics.lcp, formatMs(m.lcp, lang), rateBelow(m.lcp, METRIC_LIMITS[report.formFactor].lcpMs)]);
+  if (m.tbt !== null) numbers.push([t.metrics.tbt, formatMs(m.tbt, lang), rateBelow(m.tbt, METRIC_LIMITS[report.formFactor].tbtMs)]);
+  numbers.push([t.metrics.transfer, formatKB(report.totals.transferBytes, lang), rateBelow(report.totals.transferBytes / 1024, METRIC_LIMITS[report.formFactor].transferKB)]);
   const labelWidth = Math.max(...numbers.map(([label]) => label.length));
   const valueWidth = Math.max(...numbers.map(([, value]) => value.length));
   for (const [label, value, rating] of numbers) {

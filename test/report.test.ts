@@ -239,3 +239,47 @@ describe('terminal report', () => {
     }
   });
 });
+
+describe('desktop profile', () => {
+  const desktop = (lang: 'en' | 'es') => {
+    const r = report(lang);
+    r.formFactor = 'desktop';
+    r.metrics = {...r.metrics, lcp: 2000, tbt: 250};
+    return r;
+  };
+
+  it('rates LCP and TBT with the Lighthouse desktop limits', () => {
+    const mobile = report('en');
+    mobile.metrics = {...mobile.metrics, lcp: 2000, tbt: 250};
+    // The rating that follows a metric label.
+    const pick = (html: string, label: string) => /class="rate rate-(\w+)"/.exec(html.split(label)[1]!)![1];
+    expect(pick(renderHtml(mobile), 'Until the main content shows')).toBe('good');
+    expect(pick(renderHtml(desktop('en')), 'Until the main content shows')).toBe('average');
+    expect(pick(renderHtml(desktop('en')), 'Time the page cannot respond')).toBe('average');
+  });
+
+  it('says so in the report, the glossary and the method', () => {
+    const html = renderHtml(desktop('en'));
+    expect(html).toContain('on a simulated desktop computer with Lighthouse');
+    expect(html).toContain('Processor time on a desktop computer while the page loads');
+    expect(html).toMatch(/Good up to 1\.2\ss; poor above 2\.4\ss\./);
+    expect(html).toContain('Lighthouse in its desktop profile');
+    expect(html).toContain('Compare desktop reports with each other');
+    const es = renderHtml(desktop('es'));
+    expect(es).toContain('en un ordenador simulado con Lighthouse');
+    expect(es).toMatch(/Bien hasta 150\sms; mal por encima de 350\sms\./);
+  });
+
+  it('keeps the mobile wording and limits by default', () => {
+    const html = renderHtml(report('en'));
+    expect(html).toContain('on a simulated phone with Lighthouse');
+    expect(html).toMatch(/Good up to 2\.5\ss; poor above 4\ss\./);
+    expect(html).not.toContain('Compare desktop reports');
+  });
+
+  it('names the profile in the terminal', () => {
+    expect(renderTerminal(desktop('en'), {color: false})).toContain('(desktop, Lighthouse 13.7.0)');
+    expect(renderTerminal(desktop('es'), {color: false})).toContain('(escritorio, Lighthouse 13.7.0)');
+    expect(renderTerminal(report('es'), {color: false})).toContain('(móvil, Lighthouse 13.7.0)');
+  });
+});

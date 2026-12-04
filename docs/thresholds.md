@@ -99,6 +99,19 @@ where Lighthouse gives 0.9 or more, "poor" past its median (0.5).
 | Time the page cannot respond (TBT) | up to 200 ms | up to 600 ms | more than 600 ms |
 | Data downloaded (whole page) | up to 2667 KB | up to 4000 KB | more than 4000 KB |
 
+With `--desktop`, LCP and TBT use Lighthouse's desktop limits; the score and the data limits are
+the same:
+
+| Number (desktop) | Good | Needs work | Poor |
+| --- | --- | --- | --- |
+| Until the main content shows (LCP) | up to 1.2 s | up to 2.4 s | more than 2.4 s |
+| Time the page cannot respond (TBT) | up to 150 ms | up to 350 ms | more than 350 ms |
+
+The weight of each app and the verdict do not change with `--desktop`. They were set from mobile
+measurements, where processor time is multiplied by the simulated 4x slowdown; the desktop profile
+does not slow the processor down, so the same app uses roughly a quarter of the time and fewer
+apps cross the limits. We have not measured enough desktop runs to set separate limits.
+
 ## Caveats
 
 - These figures describe one sample of well-known stores on one day. They are not a benchmark and
