@@ -89,7 +89,9 @@ referencia. Más mediciones dan cifras más estables pero tardan más: en total 
 `runs x (1 + piezas probadas)` ejecuciones de Lighthouse, y para eso existe `--impact-top`.
 
 Bloquear una app es una simulación. La ganancia real al desinstalarla puede ser distinta, por
-ejemplo si otra app depende de ella o si la app deja código en el tema.
+ejemplo si otra app depende de ella o si la app deja código en el tema. Bloquear un gestor de
+etiquetas bloquea también todas las etiquetas que carga, así que su ganancia puede superar su propio
+tiempo de hilo principal.
 
 ## Opciones
 

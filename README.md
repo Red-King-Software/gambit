@@ -86,7 +86,8 @@ numbers but take longer: the total is about `runs x (1 + pieces tested)` Lightho
 why `--impact-top` exists.
 
 Blocking an app is a simulation. The real gain after uninstalling it can be different, for example
-if another app depends on it or if the app leaves code in the theme.
+if another app depends on it or if the app leaves code in the theme. Blocking a tag manager also
+blocks every tag it loads, so its gain can be larger than its own main-thread time.
 
 ## Options
 
