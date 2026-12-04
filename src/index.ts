@@ -7,6 +7,8 @@
 export {runGambit, normalizeStoreUrl, VERSION} from './gambit.js';
 export type {GambitOptions, ProgressEvent} from './gambit.js';
 export {analyze} from './analyze.js';
+export {COMPARE_MARGINS, compareReports, pieceMargin, readReport} from './compare.js';
+export type {Comparison, CompareWarning, NumberChange, PieceChange, PieceSide, ReportSide} from './compare.js';
 export type {RunInput, Analysis} from './analyze.js';
 export {createClassifier} from './attribute/classify.js';
 export {parsePage} from './attribute/html.js';
@@ -14,4 +16,5 @@ export {THRESHOLDS, allocatePercents, gradePiece, splitTime, verdict} from './gr
 export type {TimeSplit} from './grade.js';
 export {renderHtml} from './report/html.js';
 export {renderTerminal} from './report/terminal.js';
+export {renderCompareTerminal} from './report/compare-terminal.js';
 export type * from './types.js';

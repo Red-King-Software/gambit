@@ -11,6 +11,12 @@ All notable changes to Gambit are recorded here. The format follows
 - `--desktop`: measures with Lighthouse's desktop profile. The report says which profile it used,
   rates LCP and TBT with Lighthouse's desktop limits and keeps the mobile limits for app weights.
   The JSON has `formFactor: "desktop"` and the files end in `-desktop`.
+- `gambit compare <before.json> <after.json>`: puts two reports of the same page side by side
+  (page numbers, apps and tags that stopped loading, new ones, biggest changes) and saves the
+  comparison as JSON. Changes no bigger than the noise measured between two loads of 17 unchanged
+  stores are marked "within noise"; the margins are in docs/thresholds.md.
+- `compareReports`, `readReport`, `pieceMargin`, `COMPARE_MARGINS` and `renderCompareTerminal` in
+  the library.
 - Possible leftovers: duplicate copies of 18 more libraries (Glide, Tippy, Popper, Day.js, Luxon,
   PhotoSwipe, Masonry, imagesLoaded, Isotope, Handlebars, AOS, Micromodal, Select2, SweetAlert2,
   Choices, Hammer.js, Preact and intl-tel-input).

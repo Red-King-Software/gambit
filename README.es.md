@@ -100,10 +100,30 @@ ejemplo si otra app depende de ella o si la app deja código en el tema. Bloquea
 etiquetas bloquea también todas las etiquetas que carga, así que su ganancia puede superar su propio
 tiempo de hilo principal.
 
+## Antes y después
+
+```sh
+npx @red-king-software/gambit tutienda.com --out antes --lang es
+# desinstala una app, cambia el tema...
+npx @red-king-software/gambit tutienda.com --out despues --lang es
+npx @red-king-software/gambit compare antes/gambit-tutienda.com.json despues/gambit-tutienda.com.json --lang es
+```
+
+`gambit compare` pone dos informes JSON uno al lado del otro: las cifras de la página antes y
+después, las apps y etiquetas que dejaron de cargar, las nuevas y los mayores cambios. También
+guarda la comparación como `gambit-compare-<tienda>.json`.
+
+Cada informe suele ser una sola carga, y dos cargas de la misma página sin cambios ya difieren. Los
+cambios que no superan lo que medimos entre dos cargas así se marcan *dentro del ruido* (los
+márgenes y cómo los medimos están en [docs/thresholds.md](docs/thresholds.md#comparing-two-reports),
+en inglés). Gambit avisa también si los dos informes son de páginas, perfiles o versiones de
+Lighthouse distintos.
+
 ## Opciones
 
 ```text
 gambit <url-de-la-tienda> [opciones]
+gambit compare <antes.json> <después.json> [--lang en|es] [--json] [--out <carpeta>]
 
   --impact            Vuelve a medir bloqueando cada app y estima la ganancia
   --impact-top <n>    Con --impact, prueba solo las n apps y etiquetas más pesadas
@@ -182,6 +202,15 @@ apps pesan demasiado), `heavy` (pesan bastante) o `light` (pesan poco). Cada app
 pesada) o `light` (ligera). `totals.appsPercent` es el porcentaje entero del tiempo de procesador
 que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe y usa el
 veredicto.
+
+Para comparar dos informes guardados desde código:
+
+```js
+import {compareReports, readReport} from '@red-king-software/gambit';
+
+const c = compareReports(readReport('antes.json'), readReport('despues.json'));
+console.log(c.pieces.filter(p => p.status === 'gone'), c.page.mainThreadMs);
+```
 
 ## Desarrollo
 
