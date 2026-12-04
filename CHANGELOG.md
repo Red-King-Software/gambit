@@ -16,12 +16,17 @@ First public version.
   (third-party-web), the theme, the page, Shopify and the browser.
 - Inline scripts inside an app block count for that app.
 - Per app and tag: transferred KB, main-thread time and number of requests.
-- The 64-square board, chess annotations per app (`??`, `?`, `?!`) and a verdict
-  (Good position, Check, Checkmate), with thresholds documented in `docs/thresholds.md`.
+- A plain-language summary: a verdict (apps are too heavy, heavy or light), a bar that splits
+  processor time between apps and tags and the rest of the page, the page numbers rated Good,
+  Needs work or Poor, and a weight in words for each app and tag (very heavy, heavy, a bit
+  heavy, light). Thresholds are documented in `docs/thresholds.md`.
+- Accessible HTML report: real tables, keyboard-friendly file lists, a skip link, AA contrast,
+  a glossary, and layouts for phones and print.
 - Possible leftovers: failing app requests, duplicate libraries and legacy ScriptTags.
 - `--impact`: measures again with each app blocked and estimates the gain, flagging
   estimates that are within run-to-run noise. `--runs` and `--impact-top` control its cost.
-- Terminal summary, self-contained HTML report and JSON report.
+- Terminal summary, self-contained HTML report and JSON report. The JSON uses plain codes that do
+  not change with the language (`verdict`, `grade`, `totals.appsPercent`).
 - English and Spanish (`--lang es`).
 - Unit tests for attribution, grading, leftovers, impact and reports, and live tests against
   real public Shopify stores (`npm run test:live`).

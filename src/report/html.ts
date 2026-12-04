@@ -1,13 +1,23 @@
 /**
  * The self-contained HTML report: one file, no external requests, fonts embedded.
+ *
+ * Written for store owners: every rating is a word, every number has a plain label, and the
+ * technical names (LCP, TBT, main thread) are explained in a glossary at the end. Red King
+ * look (light surfaces, Rojo Rey, Instrument Sans, the crown) with borders as well as shadows,
+ * AA contrast, real tables and keyboard-friendly controls. Icons come from Phosphor (./icons.ts).
+ *
+ * Layout rules: only the summary is raised; every other section sits flat on the page. Corners
+ * are 16px for containers, 8px for blocks inside them, 3px for small marks, and weight badges
+ * are pills. Rojo Rey is the only accent; green, amber and red appear only as ratings.
  */
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {SYMBOL, THRESHOLDS, isPiece} from '../grade.js';
-import {formatDate, formatKB, formatMs, strings, type Lang, type Strings} from '../i18n.js';
+import {isPiece} from '../grade.js';
+import {formatDate, formatKB, formatMs, formatPercent, strings, type Lang, type Rating, type Strings} from '../i18n.js';
 import {unwrapProxy} from '../attribute/classify.js';
 import type {Evidence, Grade, Leftover, Piece, Report} from '../types.js';
-import {KIND_COLORS, buildBoard, type LegendEntry} from './board.js';
+import {icon, type IconName} from './icons.js';
+import {METRIC_LIMITS, buildShare, glossaryNumbers, rateBelow, rateScore} from './summary.js';
 
 const require = createRequire(import.meta.url);
 const REPO_URL = 'https://github.com/Red-King-Software/gambit';
@@ -28,16 +38,16 @@ function fontFace(weight: number): string {
   }
 }
 
-const CROWN = `<svg class="crown" viewBox="0 0 74 70" width="30" height="28" aria-hidden="true"><path fill="#C8102E" d="M0 70V0L21.07 36.49L24 70Z"/><path fill="#C8102E" d="M29 70L24.73 21.24L37 0L49.27 21.24L45 70Z"/><path fill="#C8102E" d="M74 70V0L52.93 36.49L50 70Z"/></svg>`;
+const CROWN = `<svg class="crown" viewBox="0 0 74 70" width="28" height="26" aria-hidden="true"><path fill="#C8102E" d="M0 70V0L21.07 36.49L24 70Z"/><path fill="#C8102E" d="M29 70L24.73 21.24L37 0L49.27 21.24L45 70Z"/><path fill="#C8102E" d="M74 70V0L52.93 36.49L50 70Z"/></svg>`;
 
-const ICON: Record<string, string> = {
-  good: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
-  warn: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2l6.5 11.5h-13z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.5v3.5M8 11.6v.1" stroke="currentColor" stroke-width="1.6"/></svg>',
-  bad: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.6"/></svg>',
-};
-
-const VERDICT_TONE = {'good-position': 'good', check: 'warn', checkmate: 'bad'} as const;
-const GRADE_TONE: Record<Grade, string> = {blunder: 'bad', mistake: 'bad', inaccuracy: 'warn', good: 'good'};
+const VERDICT_TONE = {light: 'good', heavy: 'warn', 'too-heavy': 'bad'} as const;
+const RATING_TONE: Record<Rating, IconName> = {good: 'good', average: 'warn', poor: 'bad'};
+/** Shown where a number is missing or was not measured. */
+const NONE = '-';
+/** How many of the three meter steps each weight fills. */
+const LEVEL: Record<Grade, number> = {'very-heavy': 3, heavy: 2, 'a-bit-heavy': 1, light: 0};
+/** Light apps and tags under this share of the processor time go to the "lighter" list. */
+const MAIN_TABLE_SHARE = 0.01;
 
 /** `https://a.com/x.js?shop=...` → `a.com/x.js` (the full URL stays in the title). */
 function shortUrl(url: string): string {
@@ -73,30 +83,17 @@ function localName(name: string, t: Strings): string {
   return name;
 }
 
-/** Strongest evidence first: the one shown in the row. */
+/** Strongest evidence first: the one shown under the name. */
 const EVIDENCE_RANK: Evidence[] = ['app-block', 'extension', 'scripttag', 'web-pixel', 'app-proxy', 'third-party-web', 'name-match', 'initiator', 'host', 'theme-path', 'shopify', 'document'];
 function mainEvidence(p: Pick<Piece, 'evidence'>): Evidence | undefined {
   return EVIDENCE_RANK.find(e => p.evidence.includes(e)) ?? p.evidence[0];
 }
 
-function swatchStyle(color: string): string {
-  if (color === 'raised') return 'background:#c3d0e2;box-shadow:2px 2px 4px #a3aebfa6,-2px -2px 4px #fff';
-  if (color === 'sunken') return 'background:#d3d8df;box-shadow:inset 1px 1px 2px #a3aebf99,inset -1px -1px 2px #ffffffcc';
-  if (color === 'striped') return 'background:repeating-linear-gradient(45deg,#c8102e 0 3px,#f0c4cb 3px 6px)';
-  return `background:${color}`;
-}
-
-function gradeChip(grade: Grade | undefined, t: Strings, compact = false): string {
+/** The weight of an app or tag: always a word, plus a three-step meter for scanning. */
+export function weightBadge(grade: Grade | undefined, t: Strings): string {
   if (!grade) return '';
-  const tone = GRADE_TONE[grade];
-  const symbol = SYMBOL[grade];
-  const label = t.grade[grade];
-  const icon = tone === 'good' ? ICON.good : tone === 'warn' ? ICON.warn : ICON.bad;
-  if (compact) {
-    if (!symbol) return `<span class="grade grade-${grade}" title="${h(label)}">${icon}<span class="sr">${h(label)}</span></span>`;
-    return `<span class="grade grade-${grade}"><b aria-hidden="true">${h(symbol)}</b>${h(label)}</span>`;
-  }
-  return `<span class="chip tone-${tone}">${icon}${h(label)}${symbol ? ` <b>${h(symbol)}</b>` : ''}</span>`;
+  const steps = [1, 2, 3].map(i => `<i${i <= LEVEL[grade] ? ' class="on"' : ''}></i>`).join('');
+  return `<span class="weight w-${grade}"><span class="meter" aria-hidden="true">${steps}</span>${h(t.grade[grade])}</span>`;
 }
 
 function signed(value: number, format: (v: number) => string): string {
@@ -104,42 +101,66 @@ function signed(value: number, format: (v: number) => string): string {
   return `${sign}${format(Math.abs(value))}`;
 }
 
-function impactCell(p: Piece, t: Strings, lang: Lang): string {
-  if (!p.impact) return '<span class="muted">·</span>';
-  const gain = p.impact.mainThreadMs;
-  const text = gain > 0 ? signed(gain, v => formatMs(v, lang)) : `${signed(gain, v => formatMs(v, lang))}`;
-  return `<span class="impact${p.impact.withinNoise ? ' noise' : ''}">${h(text)}${p.impact.withinNoise ? `<small>${h(t.impactWithinNoise)}</small>` : ''}</span>`;
-}
-
-function urlRows(p: Piece, t: Strings, lang: Lang): string {
+function urlList(p: Piece, t: Strings, lang: Lang): string {
   const rows = p.urls.slice(0, URLS_PER_PIECE).map(u => {
-    const status = u.statusCode >= 400 ? `<span class="status bad">${u.statusCode}</span>` : u.statusCode ? `<span class="status">${u.statusCode}</span>` : '';
-    return `<li><span class="u" title="${h(u.url)}">${h(u.url.replace(/^https?:\/\//, ''))}</span><span class="meta">${h(u.resourceType)} ${status} · ${h(formatKB(u.transferBytes, lang))}${u.mainThreadMs >= 1 ? ` · ${h(formatMs(u.mainThreadMs, lang))}` : ''} · <i>${h(t.evidence[u.evidence])}</i></span></li>`;
+    const status = u.statusCode >= 400 ? ` <span class="status bad">${u.statusCode}</span>` : '';
+    const meta = [`${h(u.resourceType)}${status}`, h(formatKB(u.transferBytes, lang)), u.mainThreadMs >= 1 ? h(formatMs(u.mainThreadMs, lang)) : '', h(t.evidence[u.evidence])];
+    return `<li><span class="u" title="${h(u.url)}">${h(u.url.replace(/^https?:\/\//, ''))}</span><span class="meta">${meta.filter(Boolean).map(x => `<span>${x}</span>`).join('')}</span></li>`;
   });
   const more = p.urls.length > URLS_PER_PIECE ? `<li class="muted">${h(t.moreUrls(p.urls.length - URLS_PER_PIECE))}</li>` : '';
   return `<ul class="urls">${rows.join('')}${more}</ul>`;
 }
 
-function pieceRow(p: Piece, color: string | undefined, report: Report, t: Strings, lang: Lang): string {
-  const lang_ = lang;
+interface Ctx {
+  report: Report;
+  t: Strings;
+  lang: Lang;
+  /** Next id for a files row. */
+  next: () => number;
+}
+
+function filesButton(id: string, count: number, t: Strings): string {
+  if (!count) return '';
+  const open = t.table.showFiles(count);
+  return `<button type="button" class="files" aria-expanded="false" aria-controls="${id}" data-open="${h(open)}" data-close="${h(t.table.hideFiles)}">${h(open)}</button>`;
+}
+
+function timeCell(ms: number, ctx: Ctx): string {
+  return `<td class="num" data-label="${h(ctx.t.table.mainThread)}">${h(formatMs(ms, ctx.lang))}</td>`;
+}
+
+function impactCell(p: Piece, ctx: Ctx): string {
+  const {t, lang} = ctx;
+  if (!p.impact) return `<td class="num" data-label="${h(t.table.impact)}"><span class="muted" aria-hidden="true">${NONE}</span><span class="sr">${h(t.table.notMeasured)}</span></td>`;
+  const i = p.impact;
+  return `<td class="num" data-label="${h(t.table.impact)}"><span><span class="gain${i.withinNoise ? ' noise' : ''}">${h(signed(i.mainThreadMs, v => formatMs(v, lang)))}</span>${i.withinNoise ? `<small>${h(t.impactWithinNoise)}</small>` : ''}</span></td>`;
+}
+
+function pieceRows(p: Piece, ctx: Ctx): string {
+  const {report, t, lang} = ctx;
+  const id = `files-${ctx.next()}`;
   const main = mainEvidence(p);
-  const evidence = main ? h(t.evidence[main]) : '';
+  const cols = report.impact ? 6 : 5;
   const how = `<p class="how"><b>${h(t.table.how)}:</b> ${h(p.evidence.map(e => t.evidence[e]).join(', '))}</p>`;
-  const swatch = color ? `<span class="sw" style="${swatchStyle(color)}"></span>` : '<span class="sw empty"></span>';
-  const impact = report.impact ? `<span class="c-impact${p.impact ? '' : ' none'}" data-label="${h(t.table.impact)}">${impactCell(p, t, lang_)}</span>` : '';
   const patterns = p.impact ? `<p class="patterns"><code>${p.impact.patterns.map(h).join(' ')}</code></p>` : '';
-  return `<details class="row" data-piece="${h(p.id)}">
-<summary>
-<span class="c-name">${swatch}<span><b>${h(ownerLabel(p, report, t))}</b><small>${h(t.kind[p.kind])}${evidence ? ` · ${evidence}` : ''}</small></span></span>
-<span class="c-num" data-label="${h(t.table.squares)}">${p.squares}</span>
-<span class="c-num" data-label="${h(t.table.mainThread)}">${h(formatMs(p.mainThreadMs, lang))}</span>
-<span class="c-num" data-label="${h(t.table.transfer)}">${h(formatKB(p.transferBytes, lang))}</span>
-<span class="c-num" data-label="${h(t.table.requests)}">${p.requests}</span>
-<span class="c-grade" data-label="${h(t.table.grade)}">${gradeChip(p.grade, t, true)}</span>
-${impact}
-</summary>
-<div class="detail">${how}${patterns}${urlRows(p, t, lang)}</div>
-</details>`;
+  return `<tr>
+<th scope="row"><span class="pname">${h(ownerLabel(p, report, t))}</span><small>${h(t.kind[p.kind])}${main ? ` · ${h(t.evidence[main])}` : ''}</small>${filesButton(id, p.urls.length, t)}</th>
+<td data-label="${h(t.table.weight)}">${weightBadge(p.grade, t)}</td>
+${timeCell(p.mainThreadMs, ctx)}
+<td class="num" data-label="${h(t.table.transfer)}">${h(formatKB(p.transferBytes, lang))}</td>
+<td class="num" data-label="${h(t.table.requests)}">${p.requests}</td>
+${report.impact ? impactCell(p, ctx) : ''}
+</tr>
+${p.urls.length ? `<tr class="files-row" id="${id}" hidden><td colspan="${cols}">${how}${patterns}${urlList(p, t, lang)}</td></tr>` : ''}`;
+}
+
+function piecesTable(list: Piece[], ctx: Ctx, caption: string): string {
+  const {t, report} = ctx;
+  return `<div class="tablewrap"><table class="data">
+<caption class="sr">${h(caption)}</caption>
+<thead><tr><th scope="col">${h(t.table.piece)}</th><th scope="col">${h(t.table.weight)}</th><th scope="col" class="num">${h(t.table.mainThread)}</th><th scope="col" class="num">${h(t.table.transfer)}</th><th scope="col" class="num">${h(t.table.requests)}</th>${report.impact ? `<th scope="col" class="num">${h(t.table.impact)}</th>` : ''}</tr></thead>
+<tbody>${list.map(p => pieceRows(p, ctx)).join('')}</tbody>
+</table></div>`;
 }
 
 function leftoverCard(l: Leftover, report: Report, t: Strings): string {
@@ -157,98 +178,96 @@ function leftoverCard(l: Leftover, report: Report, t: Strings): string {
       return `<li>${label}<span class="u" title="${h(u.url)}">${h(shortUrl(u.url))}</span>${u.statusCode && u.statusCode >= 400 ? ` <span class="status bad">${u.statusCode}</span>` : ''}</li>`;
     })
     .join('');
-  return `<article class="card leftover"><h3>${ICON.warn}${h(copy.title(l, names))}</h3><p>${h(copy.body)}</p><ul class="urls">${urls}</ul></article>`;
+  return `<article class="leftover"><h3>${icon('warn')}<span>${h(copy.title(l, names))}</span></h3><p>${h(copy.body)}</p><ul class="urls">${urls}</ul></article>`;
 }
 
 export function renderHtml(report: Report): string {
   const lang = report.lang;
   const t = strings(lang);
-  const board = buildBoard(report.pieces, p => ownerLabel(p, report, t), t.otherPieces);
-  const colorOf = new Map<string, string>();
-  for (const e of board.legend) if (e.piece) colorOf.set(e.piece.id, e.color);
-  // Pieces folded into the striped "other apps and tags" squares keep that pattern in the tables.
-  for (const p of report.pieces) if (isPiece(p) && p.squares > 0 && !colorOf.has(p.id)) colorOf.set(p.id, 'striped');
+  const share = buildShare(report.pieces);
   const pieces = report.pieces.filter(isPiece);
-  const main = pieces.filter(p => p.squares > 0 || (p.grade && p.grade !== 'good'));
+  const main = pieces.filter(p => (p.grade && p.grade !== 'light') || (share.totalMs > 0 && p.mainThreadMs / share.totalMs >= MAIN_TABLE_SHARE));
   const minor = pieces.filter(p => !main.includes(p));
-  const others = report.pieces.filter(p => !isPiece(p));
+  const others = report.pieces.filter(p => !isPiece(p)).sort((a, b) => b.mainThreadMs - a.mainThreadMs || b.transferBytes - a.transferBytes);
   const tone = VERDICT_TONE[report.verdict];
   const site = host(report.finalUrl);
   const m = report.metrics;
-  const metric = (label: string, value: string) => `<div class="metric"><span>${h(label)}</span><b>${h(value)}</b></div>`;
+  let rowId = 0;
+  const ctx: Ctx = {report, t, lang, next: () => ++rowId};
 
-  const squares = board.squares
-    .map(
-      (e: LegendEntry) =>
-        `<span class="sq" data-owner="${h(e.id)}" style="${swatchStyle(e.color)}" title="${h(e.name)} · ${h(t.squares(e.squares))}"></span>`,
-    )
-    .join('');
-  const empty = Math.max(0, 64 - board.squares.length);
-  const emptySquares = '<span class="sq" style="background:var(--sunken)"></span>'.repeat(empty);
+  const metric = (label: string, hint: string, value: string, rating?: Rating) =>
+    `<div class="metric"><dt>${h(label)}${hint ? ` <span class="hint">(${h(hint)})</span>` : ''}</dt><dd><b>${value}</b>${rating ? `<span class="rate rate-${rating}">${icon(RATING_TONE[rating], 16)}${h(t.rating[rating])}</span>` : ''}</dd></div>`;
+  const metrics = [
+    metric(t.metrics.score, t.metricHint.score, m.performanceScore === null ? NONE : `${m.performanceScore}<small>/100</small>`, m.performanceScore === null ? undefined : rateScore(m.performanceScore)),
+    metric(t.metrics.lcp, t.metricHint.lcp, m.lcp === null ? NONE : h(formatMs(m.lcp, lang)), m.lcp === null ? undefined : rateBelow(m.lcp, METRIC_LIMITS.lcpMs)),
+    metric(t.metrics.tbt, t.metricHint.tbt, m.tbt === null ? NONE : h(formatMs(m.tbt, lang)), m.tbt === null ? undefined : rateBelow(m.tbt, METRIC_LIMITS.tbtMs)),
+    metric(t.metrics.transfer, t.metricHint.transfer, h(formatKB(report.totals.transferBytes, lang)), rateBelow(report.totals.transferBytes / 1024, METRIC_LIMITS.transferKB)),
+  ].join('');
 
-  const legend = board.legend
-    .map(
-      e => `<li data-owner="${h(e.id)}"${e.piece && isPiece(e.piece) ? '' : ' class="quiet"'}><span class="sw" style="${swatchStyle(e.color)}"></span><span class="lname">${h(e.name)}</span><span class="lsq">${e.squares}${e.piece?.grade && e.piece.grade !== 'good' ? ` <b class="sym sym-${e.piece.grade}">${h(SYMBOL[e.piece.grade])}<span>${h(t.grade[e.piece.grade])}</span></b>` : ''}</span></li>`,
-    )
-    .join('');
-
-  const header = `<div class="thead"><span>${h(t.table.piece)}</span><span>${h(t.table.squares)}</span><span>${h(t.table.mainThread)}</span><span>${h(t.table.transfer)}</span><span>${h(t.table.requests)}</span><span>${h(t.table.grade)}</span>${report.impact ? `<span>${h(t.table.impact)}</span>` : ''}</div>`;
-
-  const minorBlock = minor.length
-    ? `<details class="more"><summary>${h(t.morePieces(minor.length))}</summary>${minor.map(p => pieceRow(p, colorOf.get(p.id), report, t, lang)).join('')}</details>`
-    : '';
-
-  const othersHeader = `<div class="thead"><span></span><span>${h(t.table.squares)}</span><span>${h(t.table.mainThread)}</span><span>${h(t.table.transfer)}</span><span>${h(t.table.requests)}</span></div>`;
-  const othersRows = others
-    .map(
-      p => `<details class="row"><summary><span class="c-name"><span class="sw" style="${swatchStyle(colorOf.get(p.id) ?? KIND_COLORS[p.kind as keyof typeof KIND_COLORS] ?? '#e6e9ee')}"></span><span><b>${h(ownerLabel(p, report, t))}</b></span></span><span class="c-num" data-label="${h(t.table.squares)}">${p.squares}</span><span class="c-num" data-label="${h(t.table.mainThread)}">${h(formatMs(p.mainThreadMs, lang))}</span><span class="c-num" data-label="${h(t.table.transfer)}">${h(formatKB(p.transferBytes, lang))}</span><span class="c-num" data-label="${h(t.table.requests)}">${p.requests}</span></summary><div class="detail">${urlRows(p, t, lang)}</div></details>`,
-    )
-    .join('');
-
-  const warnings = report.warnings
-    .filter(w => t.warnings[w])
-    .map(w => `<p class="notice">${ICON.warn}${h(t.warnings[w]!)}</p>`)
-    .join('');
-
-  const tested = pieces.filter(p => p.impact).sort((a, b) => b.impact!.mainThreadMs - a.impact!.mainThreadMs);
-  const ms = (v: number | null) => (v === null ? '·' : signed(v, x => formatMs(x, lang)));
-  const impactRows = tested
-    .map(p => {
-      const i = p.impact!;
-      const score = i.scorePoints === null ? '·' : `${i.scorePoints >= 0 ? '+' : '−'}${Math.abs(Math.round(i.scorePoints))}`;
-      return `<tr${i.withinNoise ? ' class="noise"' : ''}><th scope="row">${h(ownerLabel(p, report, t))}${i.withinNoise ? `<small>${h(t.impactWithinNoise)}</small>` : ''}</th><td>${h(ms(i.mainThreadMs))}</td><td>${h(ms(i.tbtMs))}</td><td>${h(ms(i.lcpMs))}</td><td>${h(score)}</td><td>${h(signed(i.transferBytes, x => formatKB(x, lang)))}</td></tr>`;
-    })
-    .join('');
-  const impactTable = tested.length
-    ? `<div class="iwrap"><table class="itable"><thead><tr><th scope="col">${h(t.table.piece)}</th><th scope="col">${h(t.impactColumns.mainThread)}</th><th scope="col">${h(t.impactColumns.tbt)}</th><th scope="col">${h(t.impactColumns.lcp)}</th><th scope="col">${h(t.impactColumns.score)}</th><th scope="col">${h(t.impactColumns.transfer)}</th></tr></thead><tbody>${impactRows}</tbody></table></div>`
-    : '';
-  const impactSection = report.impact
-    ? `<section class="block"><h2>${h(t.impactTitle)}</h2><p class="lead">${h(t.impactIntro(report.impact.runs))}</p>${impactTable}<p class="notice">${ICON.warn}${h(t.impactNoise)}</p></section>`
-    : `<section class="block"><h2>${h(t.impactTitle)}</h2><p class="muted">${h(t.impactNotRun)}</p></section>`;
-
-  const leftovers = report.leftovers.length
-    ? report.leftovers.map(l => leftoverCard(l, report, t)).join('')
-    : `<p class="muted">${h(t.noLeftovers)}</p>`;
-
-  const first = main.find(p => p.grade && p.grade !== 'good');
+  const first = main.find(p => p.grade && p.grade !== 'light');
   const nextStep = first
-    ? `<p class="next">${h(
+    ? `<p class="next">${icon('arrow')}<span>${h(
         t.startWith(
           ownerLabel(first, report, t),
           first.gradeReason === 'transfer' ? t.amountBytes(formatKB(first.transferBytes, lang)) : t.amountTime(formatMs(first.mainThreadMs, lang)),
         ),
-      )}</p>`
+      )}</span></p>`
     : '';
-  const thresholdLines = t.thresholds({
-    inaccuracy: THRESHOLDS.mainThreadMs.inaccuracy,
-    mistake: THRESHOLDS.mainThreadMs.mistake,
-    blunder: THRESHOLDS.mainThreadMs.blunder,
-    kbI: THRESHOLDS.transferKB.inaccuracy,
-    kbM: THRESHOLDS.transferKB.mistake,
-    kbB: THRESHOLDS.transferKB.blunder,
-    check: THRESHOLDS.boardSquares.check,
-    mate: THRESHOLDS.boardSquares.checkmate,
-  });
+
+  const warnings = report.warnings
+    .filter(w => t.warnings[w])
+    .map(w => `<p class="notice">${icon('warn')}<span>${h(t.warnings[w]!)}</span></p>`)
+    .join('');
+
+  const segmentName = (s: (typeof share.segments)[number]) => (s.id === 'pieces' ? t.shareApps : ownerLabel(s.piece!, report, t));
+  const bar = share.segments.map(s => `<span style="flex:${s.ms.toFixed(1)} 1 0;background:${s.color}"></span>`).join('');
+  const shareList = share.segments
+    .map(
+      s =>
+        `<li${s.id === 'pieces' ? ' class="apps"' : ''}><span class="sw" style="background:${s.color}"></span><span class="sname">${h(segmentName(s))}</span><span class="spct">${h(formatPercent(s.percent, lang))}</span><span class="sms">${h(formatMs(s.ms, lang))}</span></li>`,
+    )
+    .join('');
+
+  const piecesSection = pieces.length
+    ? `${piecesTable(main, ctx, t.piecesTitle)}${
+        minor.length ? `<details class="more"><summary>${h(t.morePieces(minor.length))}</summary>${piecesTable(minor, ctx, t.morePieces(minor.length))}</details>` : ''
+      }`
+    : '';
+
+  const othersRows = others
+    .map(p => {
+      const id = `files-${ctx.next()}`;
+      const pct = share.segments.find(s => s.piece === p)?.percent ?? 0;
+      return `<tr><th scope="row"><span class="pname">${h(ownerLabel(p, report, t))}</span>${filesButton(id, p.urls.length, t)}</th><td class="num" data-label="${h(t.table.mainThread)}"><span>${h(formatMs(p.mainThreadMs, lang))} <span class="muted">(${h(formatPercent(pct, lang))})</span></span></td><td class="num" data-label="${h(t.table.transfer)}">${h(formatKB(p.transferBytes, lang))}</td><td class="num" data-label="${h(t.table.requests)}">${p.requests}</td></tr>${
+        p.urls.length ? `<tr class="files-row" id="${id}" hidden><td colspan="4">${urlList(p, t, lang)}</td></tr>` : ''
+      }`;
+    })
+    .join('');
+
+  const tested = pieces.filter(p => p.impact).sort((a, b) => b.impact!.mainThreadMs - a.impact!.mainThreadMs);
+  const ms = (v: number | null) => (v === null ? NONE : signed(v, x => formatMs(x, lang)));
+  const impactRows = tested
+    .map(p => {
+      const i = p.impact!;
+      const score = i.scorePoints === null ? NONE : `${i.scorePoints >= 0 ? '+' : '−'}${Math.abs(Math.round(i.scorePoints))}`;
+      return `<tr${i.withinNoise ? ' class="noise"' : ''}><th scope="row">${h(ownerLabel(p, report, t))}${i.withinNoise ? `<small>${h(t.impactWithinNoise)}</small>` : ''}</th><td class="num" data-label="${h(t.impactColumns.mainThread)}">${h(ms(i.mainThreadMs))}</td><td class="num" data-label="${h(t.impactColumns.tbt)}">${h(ms(i.tbtMs))}</td><td class="num" data-label="${h(t.impactColumns.lcp)}">${h(ms(i.lcpMs))}</td><td class="num" data-label="${h(t.impactColumns.score)}">${h(score)}</td><td class="num" data-label="${h(t.impactColumns.transfer)}">${h(signed(i.transferBytes, x => formatKB(x, lang)))}</td></tr>`;
+    })
+    .join('');
+  const impactTable = tested.length
+    ? `<div class="tablewrap"><table class="data itable"><caption class="sr">${h(t.impactTitle)}</caption><thead><tr><th scope="col">${h(t.table.piece)}</th><th scope="col" class="num">${h(t.impactColumns.mainThread)}</th><th scope="col" class="num">${h(t.impactColumns.tbt)}</th><th scope="col" class="num">${h(t.impactColumns.lcp)}</th><th scope="col" class="num">${h(t.impactColumns.score)}</th><th scope="col" class="num">${h(t.impactColumns.transfer)}</th></tr></thead><tbody>${impactRows}</tbody></table></div>`
+    : '';
+  const impactSection = report.impact
+    ? `<section class="block" aria-labelledby="impact-title"><h2 id="impact-title">${h(t.impactTitle)}</h2><p class="intro">${h(t.impactIntro(report.impact.runs))}</p>${impactTable}<p class="notice">${icon('warn')}<span>${h(t.impactNoise)}</span></p></section>`
+    : `<section class="block" aria-labelledby="impact-title"><h2 id="impact-title">${h(t.impactTitle)}</h2><p class="intro">${h(t.impactNotRun)}</p></section>`;
+
+  const leftovers = report.leftovers.length
+    ? `<div class="leftovers">${report.leftovers.map(l => leftoverCard(l, report, t)).join('')}</div>`
+    : `<p class="intro">${h(t.noLeftovers)}</p>`;
+
+  const glossary = t
+    .glossary(glossaryNumbers())
+    .map(g => `<div><dt>${h(g.term)}</dt><dd>${h(g.text)}</dd></div>`)
+    .join('');
 
   return `<!doctype html>
 <html lang="${lang}">
@@ -261,188 +280,171 @@ export function renderHtml(report: Report): string {
 ${fontFace(400)}
 ${fontFace(500)}
 ${fontFace(600)}
-:root{--surface:#e6e9ee;--sunken:#dde1e7;--ink:#0e0f12;--ink-2:#2b2e35;--ink-3:#565d69;--line:#c9cfd8;--red:#c8102e;--red-text:#a80d27;--good:#1a6b43;--warn:#8a5300;--bad:#b3261e;
---relief-1:3px 3px 6px #a3aebfa6,-3px -3px 6px #ffffff;--relief-3:10px 10px 22px #a3aebf99,-10px -10px 22px #ffffffe6;--sunk-2:inset 5px 5px 10px #a3aebf99,inset -5px -5px 10px #ffffffe6;color-scheme:light}
+:root{--bg:#e6e9ee;--card:#eceef2;--sunken:#dde1e7;--ink:#111317;--ink-2:#2b2e35;--ink-3:#4f5663;--line:#c2c9d3;--line-strong:#9aa3b0;--red:#c8102e;--red-text:#a20c24;
+--good:#17603c;--good-bg:#d4e9dc;--warn:#6b4100;--warn-bg:#f3e2c2;--bad:#9c1b16;--bad-bg:#f6d8d5;
+--raise:6px 6px 16px #a3aebf66,-6px -6px 16px #ffffffd9;--r:16px;--r-sm:8px;color-scheme:light}
 *{box-sizing:border-box}
-html{background:var(--surface)}
-body{margin:0;background:var(--surface);color:var(--ink-2);font:16px/1.55 "Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
-a{color:var(--red-text)}a:hover{color:var(--red)}
-a:focus-visible,summary:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:3px;border-radius:6px}
-h1,h2,h3{color:var(--ink);font-weight:600;margin:0}
-.wrap{max-width:1180px;margin:0 auto;padding:32px 24px 64px}
-header.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:40px}
-.brand{display:flex;align-items:center;gap:12px;text-decoration:none}
-.brand span{font-weight:600;font-size:20px;letter-spacing:.24em;color:var(--ink)}
-.eyebrow{margin:0;font-size:12px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
-.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:40px;align-items:start;margin-bottom:48px}
-.hero h1{font-size:clamp(40px,7vw,64px);line-height:1;font-weight:500;letter-spacing:-.01em;margin:16px 0 12px}
-.hero .site{font-size:18px;color:var(--ink);font-weight:500;word-break:break-all}
-.lead{font-size:17px;max-width:60ch;margin:0 0 12px}
-.chip{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:500;line-height:1}
-.chip b{font-weight:600}
-.tone-good{background:#d5eadd;color:var(--good)}.tone-warn{background:#f5e3c0;color:var(--warn)}.tone-bad{background:#f6d9d6;color:var(--bad)}
-.verdict{font-size:15px;padding:10px 16px}
-.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.metric{padding:14px 16px;border-radius:14px;background:var(--surface);box-shadow:var(--relief-1);border:1px solid #f7f8fa;display:flex;flex-direction:column;gap:4px}
-.metric span{font-size:12px;color:var(--ink-3);line-height:1.3}
-.metric b{font-size:20px;font-weight:600;color:var(--ink)}
-.card{padding:28px;border-radius:20px;background:var(--surface);border:1px solid #f7f8fa;box-shadow:var(--relief-3)}
-.boardwrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:32px;align-items:start}
-.board{padding:16px;border-radius:20px;background:var(--sunken);box-shadow:var(--sunk-2);display:grid;grid-template-columns:repeat(8,34px);gap:8px}
-.sq{width:34px;height:34px;border-radius:8px;transition:opacity .15s ease,transform .15s ease}
-.board.focus .sq{opacity:.18}.board.focus .sq.on{opacity:1;transform:scale(1.06)}
-.legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.legend li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
-.legend li:last-child{border-bottom:0}
-.legend li:hover,.legend li.on{background:#dde1e7aa}
-.legend .lname{font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.legend li.quiet .lname{font-weight:400;color:var(--ink-2)}
-.legend .lsq{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:500}
-.sym{font-weight:700;margin-left:6px}.sym span{font-weight:500;margin-left:6px}.sym-blunder,.sym-mistake{color:var(--bad)}.sym-inaccuracy{color:var(--warn)}
-.key{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:3px;font-size:13px;color:var(--ink-3)}
-.next{font-size:16px;font-weight:500;color:var(--ink);margin:0 0 14px;max-width:60ch}
-.sw{display:inline-block;width:14px;height:14px;border-radius:4px;flex:none}.sw.empty{background:transparent}
-.boardnote{font-size:13px;color:var(--ink-3);margin:16px 0 0;max-width:70ch}
-.block{margin-top:56px}
-.block h2{font-size:28px;font-weight:500;margin-bottom:8px}
-.block>.lead{color:var(--ink-2)}
+[hidden]{display:none!important}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink-2);font:16px/1.6 "Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--red-text);text-underline-offset:3px}a:hover{color:var(--red)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px;border-radius:3px}
+h1,h2,h3{color:var(--ink);font-weight:600;margin:0;line-height:1.2}
+.skip{position:absolute;left:16px;top:-60px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:var(--r-sm);z-index:2}.skip:focus{top:12px;color:#fff}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+header.top{display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;padding-top:28px;padding-bottom:28px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand span{font-weight:600;font-size:18px;letter-spacing:.2em;color:var(--ink)}
+.measured{margin:0;font-size:14px;color:var(--ink-3)}
+.summary{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:36px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--raise);padding:32px}
+.site{margin:0 0 10px;font-size:16px;color:var(--ink-3)}.site strong{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.summary h1{display:flex;align-items:center;gap:12px;font-size:clamp(30px,4.6vw,44px);margin:0 0 14px}
+.summary h1 svg{flex:none}
+.tone-good{color:var(--good)}.tone-warn{color:var(--warn)}.tone-bad{color:var(--bad)}
+.summary h1 span{color:var(--ink)}
+.lead{font-size:19px;line-height:1.5;color:var(--ink);margin:0 0 8px;max-width:52ch}
+.why{font-size:15px;color:var(--ink-3);margin:0 0 16px;max-width:60ch}
+.next{display:flex;gap:8px;align-items:flex-start;margin:0;font-weight:500;color:var(--ink)}.next svg{flex:none;color:var(--red);margin-top:4px}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm)}
+.metric{padding:16px 18px}.metric:nth-child(odd){border-right:1px solid var(--line)}.metric:nth-child(n+3){border-top:1px solid var(--line)}
+.metric dt{font-size:14px;color:var(--ink-2);line-height:1.35}.metric .hint{color:var(--ink-3);white-space:nowrap}
+.metric dd{margin:6px 0 0;display:flex;flex-direction:column;gap:4px}
+.metric b{font-size:26px;font-weight:600;color:var(--ink);line-height:1.1;font-variant-numeric:tabular-nums}.metric b small{font-size:15px;font-weight:500;color:var(--ink-3)}
+.rate{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:500}.rate-good{color:var(--good)}.rate-average{color:var(--warn)}.rate-poor{color:var(--bad)}
+.notice{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-sm);background:var(--warn-bg);border:1px solid #d9b27a;color:var(--warn);font-size:15px;margin:14px 0 0}.notice svg{flex:none;margin-top:2px}
+section.block{margin-top:56px}
+h2{font-size:26px;margin-bottom:6px}
+.intro{margin:0 0 18px;max-width:70ch;color:var(--ink-2)}
 .muted{color:var(--ink-3)}
-.table{margin-top:20px;border-radius:20px;background:var(--surface);box-shadow:var(--relief-3);border:1px solid #f7f8fa;overflow:hidden}
-.thead,.row>summary{display:grid;grid-template-columns:minmax(0,3fr) repeat(4,minmax(0,.72fr)) minmax(0,1.15fr) var(--impact-col,0);gap:12px;align-items:center;padding:12px 20px}
-.simple .thead,.simple .row>summary{grid-template-columns:minmax(0,3fr) repeat(4,minmax(0,.72fr))}
-.has-impact .thead,.has-impact .row>summary{--impact-col:minmax(0,1fr)}
-.thead{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);border-bottom:1px solid var(--line)}
-.thead span:not(:first-child){text-align:right}
-.row{border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
-.row>summary{cursor:pointer;list-style:none}.row>summary::-webkit-details-marker{display:none}
-.row>summary:hover{background:#dde1e766}
-.row[open]>summary{background:var(--sunken)}
-.c-name{display:flex;gap:12px;align-items:flex-start;min-width:0}.c-name .sw{margin-top:5px}
-.c-name b{display:block;color:var(--ink);overflow-wrap:anywhere}
-.c-name small{display:block;font-size:12px;color:var(--ink-3);margin-top:2px}
-.c-num,.c-grade,.c-impact{text-align:right;font-variant-numeric:tabular-nums}
-.grade{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;height:26px;padding:0 10px;border-radius:999px;font-weight:500;font-size:13px;white-space:nowrap}.grade b{font-weight:700}
-.grade-blunder{background:#f6d9d6;color:var(--bad)}.grade-mistake{color:var(--bad);box-shadow:inset 0 0 0 1.5px #b3261e66}.grade-inaccuracy{color:var(--warn);box-shadow:inset 0 0 0 1.5px #8a530066}.grade-good{color:var(--good)}
-.impact{display:inline-flex;flex-direction:column;align-items:flex-end;font-weight:600;color:var(--good)}.impact.noise{color:var(--ink-3);font-weight:500}.impact small{font-size:11px;font-weight:400}
-.detail{padding:4px 20px 18px 46px;background:var(--sunken)}
-.urls{list-style:none;margin:0;padding:0;font-size:13px}
-.urls li{display:flex;flex-direction:column;padding:6px 0;border-bottom:1px dashed var(--line)}.urls li b{color:var(--ink);font-weight:600}.urls li:last-child{border-bottom:0}
-.urls .u{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);overflow-wrap:anywhere}
-.urls .meta{color:var(--ink-3)}
-.status{font-family:ui-monospace,Consolas,monospace}.status.bad{color:var(--bad);font-weight:600}
-.how{font-size:13px;margin:10px 0 6px;color:var(--ink-2)}.how b{color:var(--ink);font-weight:600}
-.patterns{font-size:13px;margin:8px 0 10px;color:var(--ink-2)}.patterns code{font-size:12px;color:var(--ink-3);overflow-wrap:anywhere}
-.more>summary{padding:14px 20px;cursor:pointer;color:var(--red-text);font-weight:500;border-top:1px solid var(--line)}
-.notice{display:flex;gap:10px;align-items:flex-start;padding:14px 16px;border-radius:14px;background:var(--sunken);box-shadow:var(--sunk-2);color:var(--warn);font-size:14px;margin:12px 0}.notice svg{flex:none;margin-top:3px}
-.leftovers{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;margin-top:20px;align-items:start}
-.iwrap{margin:20px 0 4px;border-radius:20px;background:var(--surface);box-shadow:var(--relief-3);border:1px solid #f7f8fa;overflow-x:auto}
-.itable{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
-.itable th,.itable td{padding:12px 20px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;color:var(--ink)}
-.itable thead th{font-size:12px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
-.itable th:first-child{text-align:left}.itable tbody th{font-weight:600;white-space:normal}
-.itable td{font-weight:600;color:var(--good)}.itable .noise td{font-weight:500;color:var(--ink-3)}
-.itable small{display:block;font-size:12px;font-weight:400;color:var(--ink-3)}
-.itable tbody tr:last-child>*{border-bottom:0}
-.leftover{padding:22px}.leftover h3{font-size:16px;display:flex;gap:8px;align-items:flex-start;color:var(--ink)}.leftover h3 svg{color:var(--warn);flex:none;margin-top:4px}
-.leftover p{font-size:14px;margin:8px 0 12px}
-.method{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;margin-top:20px;align-items:start}
-.method p,.method li{font-size:14px}
-.method ul{padding-left:18px;margin:0}
-footer{margin-top:64px;padding-top:24px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-3)}
+.bar{display:flex;gap:3px;height:28px;border-radius:var(--r-sm);overflow:hidden;margin:4px 0 18px}
+.bar span{min-width:4px}
+.share{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}
+.share li{display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:7px 0}
+.share .apps .sname{font-weight:600;color:var(--ink)}
+.sw{width:14px;height:14px;border-radius:3px;border:1px solid #00000026}
+.spct{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}.sms{color:var(--ink-3);font-variant-numeric:tabular-nums;min-width:4.5em;text-align:right}
+.tablewrap{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.data{width:100%;border-collapse:collapse;font-size:15px}
+.data th,.data td{padding:14px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.data tbody tr:last-child>*{border-bottom:0}
+.data thead th{font-size:14px;font-weight:600;color:var(--ink-2);background:var(--sunken);vertical-align:bottom}
+.data .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.data tbody th{font-weight:400;min-width:200px}
+.pname{display:block;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.data small{display:block;font-size:13px;color:var(--ink-3)}
+.files{margin-top:6px;padding:2px 0;border:0;background:none;font:inherit;font-size:14px;color:var(--red-text);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.files:hover{color:var(--red)}
+.weight{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:999px;font-size:14px;font-weight:500;white-space:nowrap;border:1px solid transparent}
+.meter{display:inline-flex;gap:2px}.meter i{display:block;width:5px;height:12px;border-radius:1px;background:currentColor;opacity:.22}.meter i.on{opacity:1}
+.w-very-heavy{background:var(--bad-bg);color:var(--bad);border-color:#e0a7a2}.w-heavy{color:var(--bad);border-color:#d68d87}.w-a-bit-heavy{color:var(--warn);border-color:#d9b27a}.w-light{color:var(--good);border-color:#a9cdb8}
+.gain{font-weight:600;color:var(--good)}.gain.noise{font-weight:500;color:var(--ink-3)}
+.files-row td{background:var(--sunken);padding:4px 16px 16px}
+.how{font-size:14px;margin:10px 0 6px}.how b{color:var(--ink)}
+.patterns{font-size:13px;margin:6px 0 8px}.patterns code{color:var(--ink-3);overflow-wrap:anywhere}
+.urls{list-style:none;margin:0;padding:0;font-size:14px}
+.urls li{display:flex;flex-direction:column;padding:7px 0;border-bottom:1px dashed var(--line-strong)}.urls li:last-child{border-bottom:0}.urls li b{color:var(--ink)}
+.u{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--ink-3);font-size:13px}
+.status.bad{color:var(--bad);font-weight:600}
+.more{margin-top:12px}
+.more>summary{display:inline-block;padding:10px 0;cursor:pointer;color:var(--red-text);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.more>summary::marker{color:var(--red-text)}
+.more .tablewrap{margin-top:8px}
+.itable .noise td{color:var(--ink-3)}.itable tbody td{color:var(--good);font-weight:600}.itable .noise td{font-weight:500;color:var(--ink-3)}
+.leftovers{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;align-items:start}
+.leftover{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px}.leftover h3{font-size:17px;display:flex;gap:10px;align-items:flex-start}.leftover h3 svg{color:var(--warn);flex:none;margin-top:3px}
+.leftover p{font-size:15px;margin:8px 0 12px}
+.glossary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 48px;margin:8px 0 0;max-width:1000px}
+.glossary dt{font-weight:600;color:var(--ink)}.glossary dd{margin:4px 0 0;font-size:15px}
+.method p{max-width:75ch;font-size:15px;margin:0 0 12px}
+.foot{margin-top:56px;padding:24px 0 48px;border-top:1px solid var(--line);display:grid;gap:8px;font-size:14px;color:var(--ink-3)}
+.foot p{margin:0;max-width:90ch}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:900px){.hero,.method{grid-template-columns:1fr}.boardwrap{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.wrap{padding:20px 16px 48px}.board{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;padding:10px;width:100%}.sq{width:auto;height:auto;aspect-ratio:1}
-.thead{display:none}.row>summary,.has-impact .row>summary,.simple .row>summary{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:10px}
-.c-num::before,.c-grade::before,.c-impact::before{content:attr(data-label);display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);margin-bottom:2px}
-.c-impact .impact{align-items:flex-start}.c-impact.none{display:none}.itable{font-size:14px}.itable th,.itable td{padding:10px 14px}.c-name{grid-column:1/-1}.c-num,.c-grade,.c-impact{text-align:left}.detail{padding:4px 16px 16px}.card{padding:20px}}
-@media (prefers-reduced-motion:reduce){.sq{transition:none}}
-@media print{.card,.table,.metric{box-shadow:none;border:1px solid var(--line)}}
+@media (max-width:900px){.summary{grid-template-columns:1fr}.share,.glossary{grid-template-columns:1fr}}
+@media (max-width:760px){.wrap{padding:0 16px}.summary{padding:20px}h2{font-size:23px}.lead{font-size:18px}
+.metric b{font-size:22px}
+.data thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.data,.data tbody,.data tr,.data th,.data td{display:block;width:100%}
+.data tbody tr{padding:12px 16px;border-bottom:1px solid var(--line)}.data tbody tr:last-child{border-bottom:0}
+.data tbody th,.data td{border:0;padding:4px 0;min-width:0}
+.data td{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:right}
+.data td::before{content:attr(data-label);color:var(--ink-3);font-size:14px;text-align:left;white-space:normal}
+.data .files-row{padding:0 16px 12px}.data .files-row td{display:block;text-align:left;padding:4px 12px 12px;border-radius:var(--r-sm)}.data .files-row td::before{content:none}
+}
+@media print{.summary{box-shadow:none}.files,.skip{display:none}body{background:#fff}html{background:#fff}}
 </style>
+<noscript><style>.files{display:none}tr.files-row[hidden]{display:table-row!important}</style></noscript>
 </head>
 <body>
-<div class="wrap">
-<header class="top">
+<a class="skip" href="#main">${h(t.skipLink)}</a>
+<header class="top wrap">
 <a class="brand" href="${REPO_URL}">${CROWN}<span>GAMBIT</span></a>
-<p class="eyebrow">${h(t.measured(formatDate(report.fetchTime, lang), report.tool.lighthouseVersion))} · ${h(t.mobile)}</p>
+<p class="measured">${h(t.measured(formatDate(report.fetchTime, lang), report.tool.lighthouseVersion))}</p>
 </header>
+<main id="main" class="wrap">
 
-<section class="hero">
+<section class="summary" aria-labelledby="verdict">
 <div>
-<p class="eyebrow">${h(t.reportFor)}</p>
-<p class="site">${h(site)}</p>
-<h1>${h(t.verdict[report.verdict])}</h1>
-<p class="lead">${h(t.verdictLine[report.verdict])}</p>
+<p class="site">${h(t.reportFor)} <strong>${h(site)}</strong></p>
+<h1 id="verdict" class="tone-${tone}">${icon(tone, 32)}<span>${h(t.verdict[report.verdict])}</span></h1>
+<p class="lead">${h(t.shareSummary(share.piecesCount, formatPercent(share.piecesPercent, lang)))}</p>
+<p class="why">${h(t.verdictLine[report.verdict])}</p>
 ${nextStep}
-<span class="chip verdict tone-${tone}">${ICON[tone]}${h(t.boardSummary(board.piecesOnBoard, board.pieceSquares))}</span>
 ${warnings}
 </div>
-<div class="metrics">
-${metric(t.metrics.score, m.performanceScore === null ? '·' : String(m.performanceScore))}
-${metric(t.metrics.lcp, m.lcp === null ? '·' : formatMs(m.lcp, lang))}
-${metric(t.metrics.tbt, m.tbt === null ? '·' : formatMs(m.tbt, lang))}
-${metric(t.metrics.mainThread, formatMs(report.totals.mainThreadMs, lang))}
-${metric(t.metrics.transfer, formatKB(report.totals.transferBytes, lang))}
-${metric(t.metrics.requests, String(report.totals.requests))}
-</div>
+<dl class="metrics">${metrics}</dl>
 </section>
 
-<section class="card">
-<h2 style="font-size:30px;font-weight:500;margin:0 0 20px">${h(t.boardTitle)}</h2>
-<div class="boardwrap">
-<div class="board" id="board" role="img" aria-label="${h(t.boardSummary(board.piecesOnBoard, board.pieceSquares))}">${squares}${emptySquares}</div>
-<div>
-<ul class="legend" id="legend">${legend}</ul>
-<ul class="key">${thresholdLines.slice(0, 3).map(l => `<li>${h(l)}</li>`).join('')}<li>${h(t.goodMoveKey)}</li></ul>
-</div>
-</div>
-<p class="boardnote">${h(t.boardLegend)}</p>
+<section class="block" aria-labelledby="share-title">
+<h2 id="share-title">${h(t.shareTitle)}</h2>
+<p class="intro">${h(t.shareIntro(formatMs(share.totalMs, lang)))}</p>
+<div class="bar" aria-hidden="true">${bar}</div>
+<ul class="share">${shareList}</ul>
 </section>
 
-<section class="block">
-<h2>${h(t.piecesTitle)}</h2>
-<p class="lead">${h(pieces.length ? t.piecesIntro : t.noPieces)}</p>
-${pieces.length ? `<div class="table${report.impact ? ' has-impact' : ''}">${header}${main.map(p => pieceRow(p, colorOf.get(p.id), report, t, lang)).join('')}${minorBlock}</div>` : ''}
+<section class="block" aria-labelledby="pieces-title">
+<h2 id="pieces-title">${h(t.piecesTitle)}</h2>
+<p class="intro">${h(pieces.length ? t.piecesIntro : t.noPieces)}</p>
+${piecesSection}
 </section>
 
 ${impactSection}
 
-<section class="block">
-<h2>${h(t.leftoversTitle)}</h2>
-<p class="lead">${h(t.leftoversIntro)}</p>
-<div class="leftovers">${leftovers}</div>
+<section class="block" aria-labelledby="leftovers-title">
+<h2 id="leftovers-title">${h(t.leftoversTitle)}</h2>
+<p class="intro">${h(t.leftoversIntro)}</p>
+${leftovers}
 </section>
 
-<section class="block">
-<h2>${h(t.otherTitle)}</h2>
-<div class="table simple">${othersHeader}${othersRows}</div>
+<section class="block" aria-labelledby="other-title">
+<h2 id="other-title">${h(t.otherTitle)}</h2>
+<p class="intro">${h(t.otherIntro)}</p>
+<div class="tablewrap"><table class="data"><caption class="sr">${h(t.otherTitle)}</caption><thead><tr><th scope="col">${h(t.table.part)}</th><th scope="col" class="num">${h(t.table.mainThread)}</th><th scope="col" class="num">${h(t.table.transfer)}</th><th scope="col" class="num">${h(t.table.requests)}</th></tr></thead><tbody>${othersRows}</tbody></table></div>
 </section>
 
-<section class="block">
-<h2>${h(t.methodTitle)}</h2>
-<div class="method">
-<div>${t.method.map(p => `<p>${h(p)}</p>`).join('')}</div>
-<div class="card"><h3>${h(t.thresholdsTitle)}</h3><ul>${thresholdLines.map(l => `<li>${h(l)}</li>`).join('')}</ul></div>
-</div>
+<section class="block" aria-labelledby="glossary-title">
+<h2 id="glossary-title">${h(t.glossaryTitle)}</h2>
+<dl class="glossary">${glossary}</dl>
 </section>
 
-<footer>
-<span>${h(t.disclaimer)}</span>
-<span>${h(t.tagline)} ${h(t.madeBy)} <a href="${REPO_URL}">${h(REPO_URL.replace('https://', ''))}</a> · v${h(report.tool.version)}</span>
-</footer>
-</div>
+<section class="block method" aria-labelledby="method-title">
+<h2 id="method-title">${h(t.methodTitle)}</h2>
+${t.method.map(p => `<p>${h(p)}</p>`).join('')}
+</section>
+
+</main>
+<footer class="wrap"><div class="foot">
+<p>${h(t.madeBy(report.tool.version))} <a href="${REPO_URL}">${h(REPO_URL.replace('https://', ''))}</a></p>
+<p>${h(t.disclaimer)}</p>
+</div></footer>
 <script>
-(function(){
-var board=document.getElementById('board'),legend=document.getElementById('legend');if(!board||!legend)return;
-var active=null;
-function show(id){active=id;board.classList.toggle('focus',!!id);
-board.querySelectorAll('.sq').forEach(function(s){s.classList.toggle('on',s.getAttribute('data-owner')===id)});
-legend.querySelectorAll('li').forEach(function(l){l.classList.toggle('on',l.getAttribute('data-owner')===id)})}
-legend.querySelectorAll('li').forEach(function(li){var id=li.getAttribute('data-owner');li.tabIndex=0;li.setAttribute('role','button');
-li.addEventListener('mouseenter',function(){show(id)});li.addEventListener('mouseleave',function(){show(null)});
-li.addEventListener('click',function(){var row=document.querySelector('details[data-piece="'+id+'"]');if(row){var more=row.closest('details.more');if(more)more.open=true;row.open=true;row.scrollIntoView({behavior:'smooth',block:'center'})}});
-li.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();li.click()}});
-li.addEventListener('focus',function(){show(id)});li.addEventListener('blur',function(){show(null)})});
-})();
+document.querySelectorAll('button.files').forEach(function(b){
+b.addEventListener('click',function(){
+var row=document.getElementById(b.getAttribute('aria-controls'));if(!row)return;
+var open=b.getAttribute('aria-expanded')!=='true';
+b.setAttribute('aria-expanded',String(open));row.hidden=!open;b.textContent=open?b.getAttribute('data-close'):b.getAttribute('data-open');
+});
+});
 </script>
 </body>
 </html>

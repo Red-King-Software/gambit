@@ -1,24 +1,16 @@
-<p align="center">
-  <img src="docs/crown.svg" width="56" alt="">
-</p>
+# <img src="docs/crown.svg" width="30" alt=""> Gambit
 
-<h1 align="center">Gambit</h1>
+[![CI](https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg)](https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-c8102e)](LICENSE)
 
-<p align="center"><strong>Sacrifica la app correcta. Recupera tu velocidad.</strong></p>
-
-<p align="center">
-  <a href="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml"><img src="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-c8102e" alt="Licencia MIT"></a>
-</p>
-
-<p align="center"><a href="README.md">Read in English</a></p>
+Descubre qué apps hacen lenta tu tienda Shopify. [Read in English](README.md).
 
 Gambit mide qué apps y etiquetas de terceros ralentizan una tienda Shopify. Carga la tienda con
 Lighthouse en un móvil simulado, averigua quién ha puesto cada script y cada petición en la página
-(el tema, cada app, cada etiqueta, el propio Shopify) y enseña el resultado como un tablero de
-ajedrez: 64 casillas de tiempo del hilo principal, coloreadas por app.
+(el tema, cada app, cada etiqueta, el propio Shopify) y te dice, con palabras sencillas, cuánto
+tiempo de procesador del móvil se llevan las apps y por cuáles empezar.
 
-![El tablero: 64 casillas de tiempo del hilo principal, coloreadas por app](docs/screenshots/report-board.es.png)
+![La parte de arriba del informe: un veredicto claro, las cifras de la página valoradas como Bien, Mejorable o Mal, y una barra que reparte el tiempo de procesador entre apps y etiquetas y el resto de la página](docs/screenshots/report-summary.es.png)
 
 ## Empezar
 
@@ -39,41 +31,55 @@ Cada análisis tarda alrededor de un minuto. Los informes salen en inglés salvo
 
 ## Cómo leer el informe
 
-**El tablero.** Cada casilla es 1/64 del tiempo del hilo principal que necesita la página para
-cargar en un móvil de gama media (perfil móvil de Lighthouse: CPU simulada 4 veces más lenta y 4G
-lento). Las casillas de color son apps y etiquetas de terceros. Las grises son el tema, la propia
-página (HTML, estilos, scripts en línea), el código de Shopify y el trabajo que el navegador no
-atribuye a ningún script.
+### ¿Quién se lleva el tiempo?
 
-**Valoración.** Cada app y cada etiqueta recibe una valoración según su tiempo de hilo principal o
-los datos que transfiere, lo que sea peor. El informe HTML siempre escribe la valoración junto a su
-signo de ajedrez:
+El tiempo de procesador es lo que el móvil dedica a ejecutar
+código, aplicar estilos y dibujar la página mientras carga en un móvil de gama media (perfil móvil
+de Lighthouse: procesador simulado 4 veces más lento y 4G lento). Lighthouse lo llama trabajo del
+hilo principal. Una barra lo reparte en porcentajes: apps y etiquetas juntas en rojo, y después
+Shopify, la propia página (HTML, estilos, scripts en línea), el tema y el trabajo que el navegador
+no asocia a ningún archivo, en grises.
 
-| Signo | Valoración | Hilo principal | o transferido |
-| --- | --- | --- | --- |
-| `??` | Error grave | 1000 ms o más | 1000 KB o más |
-| `?` | Error | desde 500 ms | desde 500 KB |
-| `?!` | Imprecisión | desde 150 ms | desde 200 KB |
-| | Buena jugada | menos | menos |
+### Cifras de la página
 
-**Veredicto.**
+La nota de velocidad, el tiempo hasta ver lo principal (LCP), el tiempo
+sin responder (TBT) y los datos descargados, cada una valorada como Bien, Mejorable o
+Mal con los límites que usa el propio Lighthouse.
 
-- **Jaque mate**: al menos un error grave, o apps y etiquetas ocupan 32 casillas o más (medio
-  tablero).
-- **Jaque**: al menos un error, o apps y etiquetas ocupan 16 casillas o más.
-- **Buena posición**: todo lo demás.
+### Peso de cada app o etiqueta
 
-El tema, Shopify y la página aparecen como contexto, pero nunca cuentan para el veredicto.
-En [docs/thresholds.md](docs/thresholds.md) se explica de dónde salen estas cifras (en inglés).
+Cada app y cada etiqueta recibe un peso según su tiempo de
+procesador o los datos que descarga, lo que sea peor:
 
-![Apps y etiquetas, de más a menos pesadas, con su valoración](docs/screenshots/report-pieces.es.png)
+| Peso | Tiempo de procesador | o datos |
+| --- | --- | --- |
+| Muy pesada | 1000 ms o más | 1000 KB o más |
+| Pesada | desde 500 ms | desde 500 KB |
+| Algo pesada | desde 150 ms | desde 200 KB |
+| Ligera | menos | menos |
 
-**Posibles restos.** Gambit señala código que a menudo se queda atrás al quitar una app:
+### Veredicto
+
+- Las apps pesan demasiado: al menos una app o etiqueta es muy pesada, o entre todas se llevan
+  la mitad del tiempo de procesador o más.
+- Las apps pesan bastante: al menos una es pesada, o entre todas se llevan una cuarta parte
+  del tiempo de procesador o más.
+- Las apps pesan poco: todo lo demás.
+
+El tema, Shopify y la página aparecen como contexto, pero nunca cuentan para el veredicto. El
+informe termina con un pequeño glosario, y en [docs/thresholds.md](docs/thresholds.md) se explica
+de dónde salen estas cifras (en inglés).
+
+![Apps y etiquetas, de más a menos pesadas, cada una con su peso en palabras](docs/screenshots/report-pieces.es.png)
+
+### Posibles restos
+
+Gambit señala código que a menudo se queda atrás al quitar una app:
 peticiones de apps que fallan (404, 500...), librerías cargadas más de una vez (dos copias de
 jQuery, por ejemplo) y ScriptTag antiguos. Son pistas, no certezas: compruébalas una a una antes
 de quitar nada.
 
-## Impacto: ¿qué ganarías sin cada app?
+## Lo que ganarías sin cada app
 
 ```sh
 npx @red-king-software/gambit tutienda.com --impact --runs 3 --impact-top 5 --lang es
@@ -87,7 +93,7 @@ Los resultados de Lighthouse varían de una medición a otra, incluso en la mism
 como *dentro del ruido* cualquier ganancia menor que esa variación. Con una medición por prueba
 supone un 10 % de ruido; con `--runs 3` o más usa la dispersión entre tus propias mediciones de
 referencia. Más mediciones dan cifras más estables pero tardan más: en total son unas
-`runs x (1 + piezas probadas)` ejecuciones de Lighthouse, y para eso existe `--impact-top`.
+`runs x (1 + apps y etiquetas probadas)` ejecuciones de Lighthouse, y para eso existe `--impact-top`.
 
 Bloquear una app es una simulación. La ganancia real al desinstalarla puede ser distinta, por
 ejemplo si otra app depende de ella o si la app deja código en el tema. Bloquear un gestor de
@@ -164,6 +170,13 @@ const report = await runGambit('tutienda.com', {lang: 'es'});
 console.log(report.verdict, report.pieces.slice(0, 5));
 ```
 
+El JSON usa códigos cortos en inglés que no cambian con el idioma. `verdict` es `too-heavy` (las
+apps pesan demasiado), `heavy` (pesan bastante) o `light` (pesan poco). Cada app y etiqueta de
+`pieces` tiene un `grade`: `very-heavy` (muy pesada), `heavy` (pesada), `a-bit-heavy` (algo
+pesada) o `light` (ligera). `totals.appsPercent` es el porcentaje entero del tiempo de procesador
+que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe y usa el
+veredicto.
+
 ## Desarrollo
 
 ```sh
@@ -183,7 +196,8 @@ MIT, consulta [LICENSE](LICENSE). Hecho por [Red King Software](https://github.c
 Shopify es una marca registrada de Shopify Inc. Gambit es un proyecto independiente de código
 abierto y no está afiliado, respaldado ni patrocinado por Shopify Inc. Lighthouse es un proyecto de
 Google que se usa aquí bajo la licencia Apache 2.0. Los nombres de apps y proveedores pertenecen a
-sus dueños y solo se muestran para identificar el código que sirven.
+sus dueños y solo se muestran para identificar el código que sirven. Los iconos del informe son de
+[Phosphor Icons](https://phosphoricons.com) (MIT).
 
 Las capturas de este README son de una tienda pública real medida el 4 de diciembre de 2026. No la
 nombramos: la idea es enseñar el informe, no juzgar una tienda.

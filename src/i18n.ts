@@ -1,34 +1,66 @@
 /**
  * Every visible string, in English (default) and Spanish.
+ *
+ * Plain language first: the report is read by store owners, not by performance engineers.
+ * Technical names (LCP, TBT, main thread) only appear next to a plain label or in the glossary.
  */
 import type {Evidence, Grade, Kind, Leftover, Verdict} from './types.js';
 
 export type Lang = 'en' | 'es';
 
+/** How a page-level number compares with Lighthouse's own scoring. */
+export type Rating = 'good' | 'average' | 'poor';
+
+/** Numbers the glossary quotes, so the text always matches the code. */
+export interface GlossaryNumbers {
+  /** Weight thresholds for one app or tag: main-thread ms and transferred KB. */
+  ms: {aBitHeavy: number; heavy: number; veryHeavy: number};
+  kb: {aBitHeavy: number; heavy: number; veryHeavy: number};
+  /** Share of processor time taken by all apps and tags together, in percent. */
+  share: {heavy: number; tooHeavy: number};
+}
+
 export interface Strings {
   tagline: string;
+  /** Verdict as a headline and the reason behind it. */
   verdict: Record<Verdict, string>;
   verdictLine: Record<Verdict, string>;
+  /** Weight of one app or tag. */
   grade: Record<Grade, string>;
-  /** Shown under the board for pieces under every threshold. */
-  goodMoveKey: string;
+  rating: Record<Rating, string>;
   kind: Record<Kind, string>;
   /** Name for non-app owners (theme, page...). */
   ownerName: (kind: Kind, themeName?: string, headless?: boolean) => string;
   evidence: Record<Evidence, string>;
-  boardTitle: string;
-  boardLegend: string;
-  boardSummary: (pieces: number, squares: number) => string;
-  squares: (n: number) => string;
+  /** "13 apps and tags take 45% of the processor time while the page loads." */
+  shareSummary: (pieces: number, percent: string) => string;
+  shareTitle: string;
+  shareIntro: (total: string) => string;
+  shareApps: string;
   metrics: {score: string; lcp: string; tbt: string; mainThread: string; transfer: string; requests: string; cls: string; fcp: string};
-  table: {piece: string; type: string; squares: string; mainThread: string; transfer: string; requests: string; grade: string; impact: string; how: string; urls: string; status: string};
+  /** Technical name shown next to the plain one. */
+  metricHint: {score: string; lcp: string; tbt: string; transfer: string};
+  table: {
+    piece: string;
+    /** First column of the table for the theme, the page, Shopify... */
+    part: string;
+    weight: string;
+    mainThread: string;
+    transfer: string;
+    requests: string;
+    impact: string;
+    how: string;
+    showFiles: (n: number) => string;
+    hideFiles: string;
+    notMeasured: string;
+  };
   piecesTitle: string;
   piecesIntro: string;
   otherTitle: string;
+  otherIntro: string;
   noPieces: string;
   moreUrls: (n: number) => string;
   morePieces: (n: number) => string;
-  otherPieces: (n: number) => string;
   leftoversTitle: string;
   leftoversIntro: string;
   noLeftovers: string;
@@ -37,20 +69,20 @@ export interface Strings {
   impactIntro: (runs: number) => string;
   impactNoise: string;
   impactWithinNoise: string;
-  impactGain: (ms: string) => string;
   impactNotRun: string;
   impactColumns: {mainThread: string; tbt: string; lcp: string; score: string; transfer: string};
   warnings: Record<string, string>;
+  glossaryTitle: string;
+  glossary: (n: GlossaryNumbers) => {term: string; text: string}[];
   methodTitle: string;
   method: string[];
-  thresholdsTitle: string;
-  thresholds: (t: {inaccuracy: number; mistake: number; blunder: number; kbI: number; kbM: number; kbB: number; check: number; mate: number}) => string[];
   disclaimer: string;
-  madeBy: string;
+  madeBy: (version: string) => string;
   reportFor: string;
+  skipLink: string;
   mobile: string;
   measured: (date: string, lighthouse: string) => string;
-  /** Hero hint: the heaviest app or tag, and why. */
+  /** Summary hint: the heaviest app or tag, and why. */
   startWith: (name: string, amount: string) => string;
   amountTime: (value: string) => string;
   amountBytes: (value: string) => string;
@@ -65,6 +97,7 @@ export interface Strings {
     impact: (name: string, index: number, of: number, run: number, runs: number) => string;
     saved: (path: string) => string;
     topPieces: string;
+    columns: {weight: string; piece: string; time: string; data: string; impact: string};
     leftovers: (n: number) => string;
     nothing: string;
     help: string;
@@ -73,15 +106,15 @@ export interface Strings {
 }
 
 const en: Strings = {
-  tagline: 'Sacrifice the right app. Win back your speed.',
-  verdict: {'good-position': 'Good position', check: 'Check', checkmate: 'Checkmate'},
+  tagline: 'Find out which apps slow down your Shopify store.',
+  verdict: {light: 'Apps are light', heavy: 'Apps are heavy', 'too-heavy': 'Apps are too heavy'},
   verdictLine: {
-    'good-position': 'No app or tag takes an unusual share of the work this page does while it loads.',
-    check: 'Some apps or tags weigh on this page. They are worth a look.',
-    checkmate: 'At least one app or tag is a blunder, or apps and tags take half the board.',
+    light: 'No app or tag is heavy, and together they take less than a quarter of the processor time.',
+    heavy: 'At least one app or tag is heavy, or together they take a quarter of the processor time or more.',
+    'too-heavy': 'At least one app or tag is very heavy, or together they take half of the processor time or more.',
   },
-  grade: {blunder: 'Blunder', mistake: 'Mistake', inaccuracy: 'Inaccuracy', good: 'Good move'},
-  goodMoveKey: 'No mark: good move, under all of these.',
+  grade: {'very-heavy': 'Very heavy', heavy: 'Heavy', 'a-bit-heavy': 'A bit heavy', light: 'Light'},
+  rating: {good: 'Good', average: 'Needs work', poor: 'Poor'},
   kind: {
     app: 'App',
     tag: 'Third-party tag',
@@ -115,44 +148,44 @@ const en: Strings = {
     shopify: 'Shopify',
     document: 'HTML document',
   },
-  boardTitle: 'The board',
-  boardLegend:
-    'Each square is 1/64 of the main-thread time while the page loads on a mobile phone (Lighthouse mobile). Coloured squares are apps and third-party tags; grey ones are the theme, the page itself, Shopify and the browser.',
-  boardSummary: (pieces, squares) =>
+  shareSummary: (pieces, percent) =>
     pieces === 0
-      ? 'No app or tag takes a square.'
-      : `${pieces} ${pieces === 1 ? 'app or tag takes' : 'apps and tags take'} ${squares} of 64 squares`,
-  squares: n => `${n} ${n === 1 ? 'square' : 'squares'}`,
+      ? 'No app or tag uses processor time while the page loads.'
+      : `${pieces} ${pieces === 1 ? 'app or tag takes' : 'apps and tags take'} ${percent} of the processor time while the page loads.`,
+  shareTitle: 'Who takes the time?',
+  shareIntro: total => `Processor time on a mid-range phone while the page loads: ${total} in all.`,
+  shareApps: 'Apps and tags',
   metrics: {
-    score: 'Performance score',
-    lcp: 'Largest Contentful Paint',
-    tbt: 'Total Blocking Time',
-    mainThread: 'Main-thread time',
-    transfer: 'Transferred',
+    score: 'Speed score',
+    lcp: 'Until the main content shows',
+    tbt: 'Time the page cannot respond',
+    mainThread: 'Processor time',
+    transfer: 'Data downloaded',
     requests: 'Requests',
-    cls: 'Cumulative Layout Shift',
-    fcp: 'First Contentful Paint',
+    cls: 'Layout shift',
+    fcp: 'Until something shows',
   },
+  metricHint: {score: 'Lighthouse', lcp: 'LCP', tbt: 'TBT', transfer: 'whole page'},
   table: {
     piece: 'App or tag',
-    type: 'Type',
-    squares: 'Squares',
-    mainThread: 'Main thread',
-    transfer: 'Transferred',
+    part: 'Part of the page',
+    weight: 'Weight',
+    mainThread: 'Processor time',
+    transfer: 'Data',
     requests: 'Requests',
-    grade: 'Rating',
-    impact: 'Without it',
+    impact: 'If you remove it',
     how: 'How Gambit knows',
-    urls: 'Files and requests',
-    status: 'Status',
+    showFiles: n => `Show files (${n})`,
+    hideFiles: 'Hide files',
+    notMeasured: 'not measured',
   },
   piecesTitle: 'Apps and tags',
-  piecesIntro: 'Heaviest first. Open a row to see its files, its requests and how Gambit attributed them.',
+  piecesIntro: 'Heaviest first. “Show files” lists what each one loads and how Gambit knew it was theirs.',
   otherTitle: 'The rest of the page',
+  otherIntro: 'Code that is not an app or a tag: the theme, the page itself, Shopify and work the browser does not tie to any file.',
   noPieces: 'Gambit found no apps or third-party tags on this page.',
   moreUrls: n => `and ${n} more`,
   morePieces: n => `Show ${n} lighter apps and tags`,
-  otherPieces: n => `${n} other apps and tags`,
   leftoversTitle: 'Possible leftovers',
   leftoversIntro:
     'Code that often stays behind when an app is uninstalled or replaced. These are hints, not certainties: check each one before removing anything.',
@@ -172,44 +205,70 @@ const en: Strings = {
       body: 'ScriptTag is the legacy way apps add code to a store. Apps you still use may rely on it; if you no longer use one of these apps, its script may have been left behind.',
     },
   },
-  impactTitle: 'What you would win',
+  impactTitle: 'What you would gain',
   impactIntro: runs =>
-    `Gambit loaded the page again with each piece blocked (${runs} ${runs === 1 ? 'run' : 'runs'} each) and compared medians. These are estimates.`,
+    `Gambit loaded the page again with each app or tag blocked (${runs} ${runs === 1 ? 'run' : 'runs'} each) and compared medians. These are estimates.`,
   impactNoise:
-    'Lighthouse results change from run to run, even on the same page. Gains marked "within noise" are smaller than that variation. Use --runs 3 or more for steadier estimates.',
+    'Lighthouse results change from run to run, even on the same page. Gains marked “within noise” are smaller than that variation. Use --runs 3 or more for steadier estimates.',
   impactWithinNoise: 'within noise',
-  impactGain: ms => `${ms} less main-thread time`,
-  impactNotRun: 'Run with --impact to estimate what you would win without each app.',
-  impactColumns: {mainThread: 'Main thread', tbt: 'TBT', lcp: 'LCP', score: 'Score', transfer: 'Transferred'},
+  impactNotRun: 'Run Gambit with --impact to estimate what you would win without each app.',
+  impactColumns: {mainThread: 'Processor time', tbt: 'Time not responding', lcp: 'Until main content', score: 'Speed score', transfer: 'Data'},
   warnings: {
     'not-shopify': 'This page does not look like a Shopify store. Gambit can still group third-party code, but it cannot recognise apps.',
     headless:
       'This looks like a headless Shopify storefront (Hydrogen or similar): there is no Liquid theme or app blocks in the HTML, so apps can only be recognised by their domains.',
     'no-html': 'Lighthouse did not return the HTML of the page, so app blocks and ScriptTags could not be read.',
   },
+  glossaryTitle: 'What each number means',
+  glossary: n => [
+    {
+      term: 'Speed score',
+      text: 'The Lighthouse performance score, from 0 to 100. Lighthouse is the tool from Google that Gambit uses to load the page. 90 or more is good; under 50 is poor.',
+    },
+    {
+      term: 'Until the main content shows (LCP)',
+      text: 'How long the largest thing on the screen takes to appear, usually the main image or headline. Good up to 2.5 s; poor above 4 s.',
+    },
+    {
+      term: 'Time the page cannot respond (TBT)',
+      text: 'How long, in total, the page is too busy running code to react if you tap something. Good up to 200 ms; poor above 600 ms.',
+    },
+    {
+      term: 'Processor time',
+      text: 'What the phone spends running code, applying styles and drawing the page while it loads. Lighthouse calls it main-thread work. It is the time Gambit shares out between apps, tags, the theme, the page and Shopify.',
+    },
+    {term: 'Data downloaded', text: 'The compressed size of every file the page downloads.'},
+    {term: 'Requests', text: 'How many files and calls the page makes: scripts, images, styles, data...'},
+    {
+      term: 'Weight of an app or tag',
+      text: `Very heavy: ${n.ms.veryHeavy} ms of processor time or ${n.kb.veryHeavy} KB of data, or more. Heavy: from ${n.ms.heavy} ms or ${n.kb.heavy} KB. A bit heavy: from ${n.ms.aBitHeavy} ms or ${n.kb.aBitHeavy} KB. Light: under all of these. Gambit uses whichever is worse.`,
+    },
+    {
+      term: 'Verdict',
+      text: `“Too heavy” when any app or tag is very heavy, or when together they take ${n.share.tooHeavy}% of the processor time or more. “Heavy” when any is heavy, or they take ${n.share.heavy}% or more. “Light” otherwise.`,
+    },
+    {
+      term: 'If you remove it',
+      text: 'With --impact, Gambit loads the page again with that app or tag blocked and measures the difference. Nothing changes in the store.',
+    },
+  ],
   methodTitle: 'How Gambit measures',
   method: [
-    'Gambit loads the page once with Lighthouse in its mobile profile (simulated mid-range phone and slow 4G) and reads every request and the main-thread work recorded in the trace.',
+    'Gambit loads the page once with Lighthouse in its mobile profile (a simulated mid-range phone on slow 4G) and reads every request and the processor work recorded in the trace.',
     'Each request is attributed to its source: app blocks and app embeds in the HTML, theme app extensions (cdn.shopify.com/extensions), web pixels, legacy ScriptTags, app proxies, the theme (/cdn/shop/t/), Shopify, and known vendors from the open third-party-web dataset. A request from an unknown domain belongs to the app whose script loaded it, or otherwise to a tag named after that domain.',
-    'Main-thread time is the Lighthouse mobile figure: what the browser spent parsing and running code, styling and laying out, multiplied by the simulated 4x slower CPU. Inline scripts inside an app block count for that app.',
-    'Web pixels run in sandboxes (workers or isolated iframes), so they use little main-thread time on the page; their requests still count.',
-  ],
-  thresholdsTitle: 'Thresholds',
-  thresholds: t => [
-    `?? Blunder: ${t.blunder} ms of main thread or more, or ${t.kbB} KB transferred or more.`,
-    `? Mistake: from ${t.mistake} ms, or from ${t.kbM} KB.`,
-    `?! Inaccuracy: from ${t.inaccuracy} ms, or from ${t.kbI} KB.`,
-    `Check: any mistake, or apps and tags take ${t.check} squares or more. Checkmate: any blunder, or ${t.mate} squares or more.`,
+    'Processor time is the Lighthouse mobile figure for main-thread work, multiplied by the simulated 4x slower processor. Inline scripts inside an app block count for that app.',
+    'Web pixels run in sandboxes (workers or isolated iframes), so they use little processor time on the page; their requests still count.',
   ],
   disclaimer:
     'Shopify is a trademark of Shopify Inc. Gambit is an independent open-source project and is not affiliated with, endorsed by or sponsored by Shopify Inc. App names come from the store HTML and may not match their App Store listing.',
-  madeBy: 'Gambit is open source (MIT) by Red King Software.',
-  reportFor: 'Report for',
+  madeBy: version => `Gambit ${version} is open source (MIT), made by Red King Software:`,
+  reportFor: 'Speed report for',
+  skipLink: 'Skip to the report',
   mobile: 'mobile',
-  measured: (date, lighthouse) => `Measured ${date} with Lighthouse ${lighthouse}`,
+  measured: (date, lighthouse) => `Measured ${date} on a simulated phone with Lighthouse ${lighthouse}`,
   startWith: (name, amount) => `Start with ${name}: ${amount} on its own.`,
-  amountTime: value => `${value} of main-thread time`,
-  amountBytes: value => `${value} transferred`,
+  amountTime: value => `${value} of processor time`,
+  amountBytes: value => `${value} downloaded`,
   names: {
     appPixel: id => `App pixel ${id}`,
     customPixel: id => `Custom pixel ${id}`,
@@ -219,12 +278,13 @@ const en: Strings = {
   cli: {
     loading: url => `Analysing ${url}`,
     baseline: (run, of) => (of > 1 ? `Loading the store with Lighthouse (run ${run} of ${of})...` : 'Loading the store with Lighthouse...'),
-    analysed: 'Attributing requests and main-thread time...',
+    analysed: 'Attributing requests and processor time...',
     impactPlan: (pieces, runs, minutes) =>
-      `Impact: blocking ${pieces} ${pieces === 1 ? 'piece' : 'pieces'} one by one (${runs} Lighthouse runs, about ${minutes} min). Use --impact-top to test fewer.`,
+      `Impact: blocking ${pieces} ${pieces === 1 ? 'app or tag' : 'apps and tags'} one by one (${runs} Lighthouse runs, about ${minutes} min). Use --impact-top to test fewer.`,
     impact: (name, index, of, run, runs) => `  [${index}/${of}] without ${name}${runs > 1 ? ` (run ${run} of ${runs})` : ''}`,
     saved: path => `Saved ${path}`,
     topPieces: 'Heaviest apps and tags',
+    columns: {weight: 'Weight', piece: 'App or tag', time: 'Time', data: 'Data', impact: 'Without it'},
     leftovers: n => `${n} possible ${n === 1 ? 'leftover' : 'leftovers'} (see the report)`,
     nothing: 'none',
     help: `Usage: gambit <store-url> [options]
@@ -250,15 +310,15 @@ Example:
 };
 
 const es: Strings = {
-  tagline: 'Sacrifica la app adecuada. Recupera tu velocidad.',
-  verdict: {'good-position': 'Buena posición', check: 'Jaque', checkmate: 'Jaque mate'},
+  tagline: 'Descubre qué apps hacen lenta tu tienda Shopify.',
+  verdict: {light: 'Las apps pesan poco', heavy: 'Las apps pesan bastante', 'too-heavy': 'Las apps pesan demasiado'},
   verdictLine: {
-    'good-position': 'Ninguna app ni etiqueta se lleva una parte fuera de lo normal del trabajo que hace la página al cargar.',
-    check: 'Algunas apps o etiquetas pesan en esta página. Merece la pena revisarlas.',
-    checkmate: 'Al menos una app o etiqueta es un error grave, o las apps y etiquetas ocupan medio tablero.',
+    light: 'Ninguna app ni etiqueta es pesada y entre todas se llevan menos de una cuarta parte del tiempo de procesador.',
+    heavy: 'Al menos una app o etiqueta es pesada, o entre todas se llevan una cuarta parte del tiempo de procesador o más.',
+    'too-heavy': 'Al menos una app o etiqueta es muy pesada, o entre todas se llevan la mitad del tiempo de procesador o más.',
   },
-  grade: {blunder: 'Error grave', mistake: 'Error', inaccuracy: 'Imprecisión', good: 'Buena jugada'},
-  goodMoveKey: 'Sin marca: buena jugada, por debajo de todo esto.',
+  grade: {'very-heavy': 'Muy pesada', heavy: 'Pesada', 'a-bit-heavy': 'Algo pesada', light: 'Ligera'},
+  rating: {good: 'Bien', average: 'Mejorable', poor: 'Mal'},
   kind: {
     app: 'App',
     tag: 'Etiqueta de terceros',
@@ -292,44 +352,44 @@ const es: Strings = {
     shopify: 'Shopify',
     document: 'documento HTML',
   },
-  boardTitle: 'El tablero',
-  boardLegend:
-    'Cada casilla es 1/64 del tiempo de hilo principal mientras la página carga en un móvil (perfil móvil de Lighthouse). Las casillas de color son apps y etiquetas de terceros; las grises, el tema, la propia página, Shopify y el navegador.',
-  boardSummary: (pieces, squares) =>
+  shareSummary: (pieces, percent) =>
     pieces === 0
-      ? 'Ninguna app ni etiqueta ocupa casillas.'
-      : `${pieces} ${pieces === 1 ? 'app o etiqueta ocupa' : 'apps y etiquetas ocupan'} ${squares} de 64 casillas`,
-  squares: n => `${n} ${n === 1 ? 'casilla' : 'casillas'}`,
+      ? 'Ninguna app ni etiqueta usa tiempo de procesador mientras carga la página.'
+      : `${pieces} ${pieces === 1 ? 'app o etiqueta se lleva' : 'apps y etiquetas se llevan'} el ${percent} del tiempo de procesador mientras carga la página.`,
+  shareTitle: '¿Quién se lleva el tiempo?',
+  shareIntro: total => `Tiempo de procesador de un móvil de gama media mientras carga la página: ${total} en total.`,
+  shareApps: 'Apps y etiquetas',
   metrics: {
-    score: 'Puntuación de rendimiento',
-    lcp: 'Largest Contentful Paint',
-    tbt: 'Total Blocking Time',
-    mainThread: 'Tiempo de hilo principal',
-    transfer: 'Transferido',
+    score: 'Nota de velocidad',
+    lcp: 'Hasta ver lo principal',
+    tbt: 'Tiempo sin responder',
+    mainThread: 'Tiempo de procesador',
+    transfer: 'Datos descargados',
     requests: 'Peticiones',
-    cls: 'Cumulative Layout Shift',
-    fcp: 'First Contentful Paint',
+    cls: 'Saltos de diseño',
+    fcp: 'Hasta ver algo',
   },
+  metricHint: {score: 'Lighthouse', lcp: 'LCP', tbt: 'TBT', transfer: 'toda la página'},
   table: {
     piece: 'App o etiqueta',
-    type: 'Tipo',
-    squares: 'Casillas',
-    mainThread: 'Hilo principal',
-    transfer: 'Transferido',
+    part: 'Parte de la página',
+    weight: 'Peso',
+    mainThread: 'Tiempo de procesador',
+    transfer: 'Datos',
     requests: 'Peticiones',
-    grade: 'Valoración',
-    impact: 'Sin ella',
+    impact: 'Si la quitas',
     how: 'Cómo lo sabe Gambit',
-    urls: 'Archivos y peticiones',
-    status: 'Estado',
+    showFiles: n => `Ver archivos (${n})`,
+    hideFiles: 'Ocultar archivos',
+    notMeasured: 'sin medir',
   },
   piecesTitle: 'Apps y etiquetas',
-  piecesIntro: 'De más a menos pesada. Abre una fila para ver sus archivos, sus peticiones y cómo las atribuyó Gambit.',
+  piecesIntro: 'De más a menos pesada. «Ver archivos» muestra lo que carga cada una y cómo supo Gambit que era suya.',
   otherTitle: 'El resto de la página',
+  otherIntro: 'Código que no es de ninguna app ni etiqueta: el tema, la propia página, Shopify y el trabajo que el navegador no asocia a ningún archivo.',
   noPieces: 'Gambit no encontró apps ni etiquetas de terceros en esta página.',
   moreUrls: n => `y ${n} más`,
   morePieces: n => `Ver otras ${n} apps y etiquetas más ligeras`,
-  otherPieces: n => `Otras ${n} apps y etiquetas`,
   leftoversTitle: 'Posibles restos',
   leftoversIntro:
     'Código que suele quedarse cuando se desinstala o se cambia una app. Son pistas, no certezas: compruébalas antes de quitar nada.',
@@ -351,42 +411,68 @@ const es: Strings = {
   },
   impactTitle: 'Lo que ganarías',
   impactIntro: runs =>
-    `Gambit volvió a cargar la página bloqueando cada pieza (${runs} ${runs === 1 ? 'medición' : 'mediciones'} por pieza) y comparó medianas. Son estimaciones.`,
+    `Gambit volvió a cargar la página bloqueando cada app o etiqueta (${runs} ${runs === 1 ? 'medición' : 'mediciones'} por cada una) y comparó medianas. Son estimaciones.`,
   impactNoise:
-    'Los resultados de Lighthouse cambian de una medición a otra, incluso en la misma página. Las ganancias marcadas "dentro del ruido" son menores que esa variación. Usa --runs 3 o más para estimaciones más estables.',
+    'Los resultados de Lighthouse cambian de una medición a otra, incluso en la misma página. Las ganancias marcadas «dentro del ruido» son menores que esa variación. Usa --runs 3 o más para estimaciones más estables.',
   impactWithinNoise: 'dentro del ruido',
-  impactGain: ms => `${ms} menos de hilo principal`,
-  impactNotRun: 'Ejecuta con --impact para estimar lo que ganarías sin cada app.',
-  impactColumns: {mainThread: 'Hilo principal', tbt: 'TBT', lcp: 'LCP', score: 'Puntuación', transfer: 'Transferido'},
+  impactNotRun: 'Ejecuta Gambit con --impact para estimar lo que ganarías sin cada app.',
+  impactColumns: {mainThread: 'Tiempo de procesador', tbt: 'Tiempo sin responder', lcp: 'Hasta ver lo principal', score: 'Nota', transfer: 'Datos'},
   warnings: {
     'not-shopify': 'Esta página no parece una tienda Shopify. Gambit puede agrupar el código de terceros, pero no reconocer apps.',
     headless:
       'Parece una tienda Shopify headless (Hydrogen o similar): el HTML no tiene tema Liquid ni bloques de app, así que las apps solo se reconocen por su dominio.',
     'no-html': 'Lighthouse no devolvió el HTML de la página, así que no se pudieron leer los bloques de app ni los ScriptTag.',
   },
+  glossaryTitle: 'Qué significa cada cifra',
+  glossary: n => [
+    {
+      term: 'Nota de velocidad',
+      text: 'La puntuación de rendimiento de Lighthouse, de 0 a 100. Lighthouse es la herramienta de Google con la que Gambit carga la página. 90 o más está bien; menos de 50, mal.',
+    },
+    {
+      term: 'Hasta ver lo principal (LCP)',
+      text: 'Lo que tarda en aparecer lo más grande de la pantalla, normalmente la imagen o el titular principal. Bien hasta 2,5 s; mal por encima de 4 s.',
+    },
+    {
+      term: 'Tiempo sin responder (TBT)',
+      text: 'Cuánto tiempo, en total, la página está tan ocupada ejecutando código que no reaccionaría si tocaras algo. Bien hasta 200 ms; mal por encima de 600 ms.',
+    },
+    {
+      term: 'Tiempo de procesador',
+      text: 'Lo que el móvil dedica a ejecutar código, aplicar estilos y dibujar la página mientras carga. Lighthouse lo llama trabajo del hilo principal. Es el tiempo que Gambit reparte entre apps, etiquetas, el tema, la página y Shopify.',
+    },
+    {term: 'Datos descargados', text: 'Lo que pesan, comprimidos, todos los archivos que descarga la página.'},
+    {term: 'Peticiones', text: 'Cuántos archivos y llamadas hace la página: scripts, imágenes, estilos, datos...'},
+    {
+      term: 'Peso de una app o etiqueta',
+      text: `Muy pesada: ${n.ms.veryHeavy} ms de procesador o ${n.kb.veryHeavy} KB de datos, o más. Pesada: desde ${n.ms.heavy} ms o ${n.kb.heavy} KB. Algo pesada: desde ${n.ms.aBitHeavy} ms o ${n.kb.aBitHeavy} KB. Ligera: por debajo de todo esto. Gambit usa lo que sea peor.`,
+    },
+    {
+      term: 'Veredicto',
+      text: `«Pesan demasiado» si alguna app o etiqueta es muy pesada, o si entre todas se llevan el ${n.share.tooHeavy} % del tiempo de procesador o más. «Pesan bastante» si alguna es pesada, o si se llevan el ${n.share.heavy} % o más. «Pesan poco» en los demás casos.`,
+    },
+    {
+      term: 'Si la quitas',
+      text: 'Con --impact, Gambit vuelve a cargar la página bloqueando esa app o etiqueta y mide la diferencia. En la tienda no cambia nada.',
+    },
+  ],
   methodTitle: 'Cómo mide Gambit',
   method: [
-    'Gambit carga la página una vez con Lighthouse en su perfil móvil (un móvil de gama media simulado y 4G lenta) y lee todas las peticiones y el trabajo del hilo principal que registra la traza.',
+    'Gambit carga la página una vez con Lighthouse en su perfil móvil (un móvil de gama media simulado con 4G lenta) y lee todas las peticiones y el trabajo del procesador que registra la traza.',
     'Cada petición se atribuye a su origen: bloques de app y app embeds del HTML, extensiones de tema (cdn.shopify.com/extensions), píxeles web, ScriptTag antiguos, proxies de app, el tema (/cdn/shop/t/), Shopify y proveedores conocidos del conjunto abierto third-party-web. Una petición a un dominio desconocido es de la app cuyo script la cargó o, si no, de una etiqueta con el nombre de ese dominio.',
-    'El tiempo de hilo principal es la cifra móvil de Lighthouse: lo que el navegador dedicó a analizar y ejecutar código, aplicar estilos y maquetar, multiplicado por la CPU 4 veces más lenta que simula. Los scripts en línea dentro de un bloque de app cuentan para esa app.',
-    'Los píxeles web se ejecutan aislados (workers o iframes aparte), así que apenas usan el hilo principal de la página; sus peticiones sí cuentan.',
-  ],
-  thresholdsTitle: 'Umbrales',
-  thresholds: t => [
-    `?? Error grave: ${t.blunder} ms de hilo principal o más, o ${t.kbB} KB transferidos o más.`,
-    `? Error: desde ${t.mistake} ms, o desde ${t.kbM} KB.`,
-    `?! Imprecisión: desde ${t.inaccuracy} ms, o desde ${t.kbI} KB.`,
-    `Jaque: algún error, o apps y etiquetas ocupan ${t.check} casillas o más. Jaque mate: algún error grave, o ${t.mate} casillas o más.`,
+    'El tiempo de procesador es la cifra móvil de Lighthouse para el trabajo del hilo principal, multiplicada por el procesador 4 veces más lento que simula. Los scripts en línea dentro de un bloque de app cuentan para esa app.',
+    'Los píxeles web se ejecutan aislados (workers o iframes aparte), así que apenas usan tiempo de procesador en la página; sus peticiones sí cuentan.',
   ],
   disclaimer:
     'Shopify es una marca registrada de Shopify Inc. Gambit es un proyecto de código abierto independiente, sin relación con Shopify Inc. ni respaldado o patrocinado por ella. Los nombres de las apps salen del HTML de la tienda y pueden no coincidir con su ficha en la App Store.',
-  madeBy: 'Gambit es código abierto (MIT) de Red King Software.',
-  reportFor: 'Informe de',
+  madeBy: version => `Gambit ${version} es código abierto (MIT), hecho por Red King Software:`,
+  reportFor: 'Informe de velocidad de',
+  skipLink: 'Saltar al informe',
   mobile: 'móvil',
-  measured: (date, lighthouse) => `Medido el ${date} con Lighthouse ${lighthouse}`,
+  measured: (date, lighthouse) => `Medido el ${date} en un móvil simulado con Lighthouse ${lighthouse}`,
   startWith: (name, amount) => `Empieza por ${name}: ${amount} por sí sola.`,
-  amountTime: value => `${value} de hilo principal`,
-  amountBytes: value => `${value} transferidos`,
+  amountTime: value => `${value} de procesador`,
+  amountBytes: value => `${value} descargados`,
   names: {
     appPixel: id => `Píxel de app ${id}`,
     customPixel: id => `Píxel personalizado ${id}`,
@@ -396,12 +482,13 @@ const es: Strings = {
   cli: {
     loading: url => `Analizando ${url}`,
     baseline: (run, of) => (of > 1 ? `Cargando la tienda con Lighthouse (medición ${run} de ${of})...` : 'Cargando la tienda con Lighthouse...'),
-    analysed: 'Atribuyendo peticiones y tiempo de hilo principal...',
+    analysed: 'Atribuyendo peticiones y tiempo de procesador...',
     impactPlan: (pieces, runs, minutes) =>
-      `Impacto: bloqueando ${pieces} ${pieces === 1 ? 'pieza' : 'piezas'} de una en una (${runs} mediciones de Lighthouse, unos ${minutes} min). Usa --impact-top para probar menos.`,
+      `Impacto: bloqueando ${pieces} ${pieces === 1 ? 'app o etiqueta' : 'apps y etiquetas'} de una en una (${runs} mediciones de Lighthouse, unos ${minutes} min). Usa --impact-top para probar menos.`,
     impact: (name, index, of, run, runs) => `  [${index}/${of}] sin ${name}${runs > 1 ? ` (medición ${run} de ${runs})` : ''}`,
     saved: path => `Guardado ${path}`,
     topPieces: 'Apps y etiquetas más pesadas',
+    columns: {weight: 'Peso', piece: 'App o etiqueta', time: 'Tiempo', data: 'Datos', impact: 'Sin ella'},
     leftovers: n => `${n} ${n === 1 ? 'posible resto' : 'posibles restos'} (mira el informe)`,
     nothing: 'ninguna',
     help: `Uso: gambit <url-de-la-tienda> [opciones]
@@ -430,15 +517,24 @@ export function strings(lang: Lang): Strings {
   return lang === 'es' ? es : en;
 }
 
+const locale = (lang: Lang) => (lang === 'es' ? 'es-ES' : 'en-US');
+/** No-break space, so a number never wraps away from its unit. */
+const NBSP = ' ';
+
 export function formatMs(ms: number, lang: Lang): string {
-  if (ms >= 1000) return `${(ms / 1000).toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', {maximumFractionDigits: 1, minimumFractionDigits: 1})} s`;
-  return `${Math.round(ms).toLocaleString(lang === 'es' ? 'es-ES' : 'en-US')} ms`;
+  if (ms >= 1000) return `${(ms / 1000).toLocaleString(locale(lang), {maximumFractionDigits: 1, minimumFractionDigits: 1})}${NBSP}s`;
+  return `${Math.round(ms).toLocaleString(locale(lang))}${NBSP}ms`;
 }
 
 export function formatKB(bytes: number, lang: Lang): string {
   const kb = bytes / 1024;
-  if (kb >= 1024) return `${(kb / 1024).toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', {maximumFractionDigits: 1, minimumFractionDigits: 1})} MB`;
-  return `${Math.round(kb).toLocaleString(lang === 'es' ? 'es-ES' : 'en-US')} KB`;
+  if (kb >= 1024) return `${(kb / 1024).toLocaleString(locale(lang), {maximumFractionDigits: 1, minimumFractionDigits: 1})}${NBSP}MB`;
+  return `${Math.round(kb).toLocaleString(locale(lang))}${NBSP}KB`;
+}
+
+/** 45 → "45%" in English, "45 %" in Spanish. */
+export function formatPercent(value: number, lang: Lang): string {
+  return lang === 'es' ? `${Math.round(value)}${NBSP}%` : `${Math.round(value)}%`;
 }
 
 export function formatDate(iso: string, lang: Lang): string {

@@ -23,8 +23,9 @@ const analysis = analyze({
 const piece = (id: string) => analysis.pieces.find(p => p.id === id);
 
 describe('analyze', () => {
-  it('fills the board with exactly 64 squares', () => {
-    expect(analysis.pieces.reduce((a, p) => a + p.squares, 0)).toBe(64);
+  it('gives the share of processor time that apps and tags take together', () => {
+    const apps = analysis.pieces.filter(p => p.kind === 'app' || p.kind === 'tag').reduce((a, p) => a + p.mainThreadMs, 0);
+    expect(Math.abs(analysis.totals.appsPercent - (apps / analysis.totals.mainThreadMs) * 100)).toBeLessThan(1);
   });
 
   it('adds up main-thread time, without Lighthouse itself', () => {
@@ -37,7 +38,7 @@ describe('analyze', () => {
     const rebuy = piece('app:rebuy-personalization-engine')!;
     expect(rebuy.mainThreadMs).toBe(1100);
     expect(rebuy.requests).toBe(2);
-    expect(rebuy.grade).toBe('blunder');
+    expect(rebuy.grade).toBe('very-heavy');
     expect(piece('app:klaviyo-email-marketing-sms')!.mainThreadMs).toBe(600);
   });
 
@@ -61,7 +62,7 @@ describe('analyze', () => {
   });
 
   it('reaches a verdict', () => {
-    expect(analysis.verdict).toBe('checkmate');
+    expect(analysis.verdict).toBe('too-heavy');
   });
 });
 

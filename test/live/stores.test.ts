@@ -9,7 +9,7 @@
  */
 import {describe, expect, it} from 'vitest';
 import {runGambit} from '../../src/gambit.js';
-import {BOARD_SQUARES} from '../../src/grade.js';
+import {splitTime} from '../../src/grade.js';
 import type {Report} from '../../src/types.js';
 
 const DEFAULT_STORES = ['deathwishcoffee.com', 'colourpop.com', 'brooklinen.com'];
@@ -38,8 +38,10 @@ describe.each(stores)('%s', store => {
     }
   });
 
-  it('fills the board with 64 squares', () => {
-    expect(report.pieces.reduce((a, p) => a + p.squares, 0)).toBe(BOARD_SQUARES);
+  it('splits processor time into whole percents that add up to 100', () => {
+    const split = splitTime(report.pieces);
+    expect(split.appsPercent + split.others.reduce((a, o) => a + o.percent, 0)).toBe(100);
+    expect(report.totals.appsPercent).toBe(split.appsPercent);
   });
 
   it('gives theme files to the theme and app extension files to apps', () => {

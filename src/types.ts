@@ -109,8 +109,6 @@ export interface Piece {
   transferBytes: number;
   requests: number;
   failedRequests: number;
-  /** Share of the 64 squares. */
-  squares: number;
   grade?: Grade;
   /** Why this grade (which threshold was crossed). */
   gradeReason?: 'main-thread' | 'transfer';
@@ -128,10 +126,19 @@ export interface PieceUrl {
   evidence: Evidence;
 }
 
-/** Chess annotation for a piece. `good` has no symbol. */
-export type Grade = 'blunder' | 'mistake' | 'inaccuracy' | 'good';
+/** Weight of an app or tag. Stable codes for the JSON, the same in every language. */
+export type Grade = 'light' | 'a-bit-heavy' | 'heavy' | 'very-heavy';
 
-export type Verdict = 'good-position' | 'check' | 'checkmate';
+/** Whether apps and tags are light, heavy or too heavy for the page. Stable codes for the JSON. */
+export type Verdict = 'light' | 'heavy' | 'too-heavy';
+
+export interface Totals {
+  mainThreadMs: number;
+  transferBytes: number;
+  requests: number;
+  /** Whole percent of the processor time taken by all apps and tags together (the verdict uses it). */
+  appsPercent: number;
+}
 
 export interface Metrics {
   performanceScore: number | null;
@@ -172,7 +179,7 @@ export interface Report {
   formFactor: 'mobile';
   facts: Omit<PageFacts, 'appBlocks'> & {appBlocks: {handle: string; block: string}[]};
   metrics: Metrics;
-  totals: {mainThreadMs: number; transferBytes: number; requests: number};
+  totals: Totals;
   verdict: Verdict;
   pieces: Piece[];
   leftovers: Leftover[];

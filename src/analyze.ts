@@ -1,11 +1,12 @@
 /**
- * Turns one Lighthouse run into Gambit's pieces, board, grades, verdict and leftovers.
+ * Turns one Lighthouse run into Gambit's pieces (apps, tags and the rest of the page), their
+ * weights, the verdict and the leftovers.
  */
 import {appIdForHandle, createClassifier, prettifyHandle, unwrapProxy} from './attribute/classify.js';
 import {parsePage} from './attribute/html.js';
-import {allocateSquares, gradePiece, isPiece, verdict} from './grade.js';
+import {gradePiece, isPiece, splitTime, verdict} from './grade.js';
 import {findLeftovers} from './leftovers.js';
-import type {Attribution, Leftover, NetRecord, PageFacts, Piece, Verdict} from './types.js';
+import type {Attribution, Leftover, NetRecord, PageFacts, Piece, Totals, Verdict} from './types.js';
 
 /** What analyze() needs from a Lighthouse run (a subset of RunData, easy to build in tests). */
 export interface RunInput {
@@ -22,10 +23,10 @@ export interface Analysis {
   pieces: Piece[];
   leftovers: Leftover[];
   verdict: Verdict;
-  totals: {mainThreadMs: number; transferBytes: number; requests: number};
+  totals: Totals;
 }
 
-/** Board order: pieces by weight, then the theme, the page, Shopify, content and the browser. */
+/** Report order: apps and tags first, then the theme, the page, Shopify, content and the browser. */
 const KIND_ORDER: Record<Piece['kind'], number> = {app: 0, tag: 0, theme: 1, page: 2, shopify: 3, content: 4, browser: 5};
 
 function lineStarts(text: string): number[] {
@@ -76,7 +77,6 @@ export function analyze(run: RunInput): Analysis {
         transferBytes: 0,
         requests: 0,
         failedRequests: 0,
-        squares: 0,
         blockPatterns: [],
         urls: [],
       };
@@ -136,7 +136,7 @@ export function analyze(run: RunInput): Analysis {
     }
   }
 
-  // Apps found in the HTML but with nothing measured still count: they are on the board at zero.
+  // Apps found in the HTML but with nothing measured are still listed, at zero.
   for (const block of facts.appBlocks) {
     pieceFor({id: appIdForHandle(block.handle), kind: 'app', name: prettifyHandle(block.handle), evidence: 'app-block'});
   }
@@ -144,16 +144,14 @@ export function analyze(run: RunInput): Analysis {
   const list = [...pieces.values()].sort(
     (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.mainThreadMs - a.mainThreadMs || b.transferBytes - a.transferBytes,
   );
-  const squares = allocateSquares(list);
-  list.forEach((p, i) => {
-    p.squares = squares[i] ?? 0;
+  for (const p of list) {
     p.urls.sort((a, b) => b.mainThreadMs - a.mainThreadMs || b.transferBytes - a.transferBytes);
     if (isPiece(p)) {
       const g = gradePiece(p);
       p.grade = g.grade;
       if (g.reason) p.gradeReason = g.reason;
     }
-  });
+  }
 
   const leftovers = findLeftovers(run.records, url => {
     const a = classifier.classify(url);
@@ -169,6 +167,7 @@ export function analyze(run: RunInput): Analysis {
       mainThreadMs: list.reduce((a, p) => a + p.mainThreadMs, 0),
       transferBytes: totalBytes,
       requests: run.records.length,
+      appsPercent: splitTime(list).appsPercent,
     },
   };
 }

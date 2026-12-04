@@ -20,22 +20,23 @@ You need Node.js 22.19 or later and Chrome or Chromium.
 | `src/lighthouse.ts` | Runs Lighthouse and collects requests, main-thread time per URL and the HTML |
 | `src/attribute/html.ts` | Reads app blocks, ScriptTags, web pixels and the theme from the HTML |
 | `src/attribute/classify.ts` | Decides who owns each URL ([rules](docs/attribution.md)) |
-| `src/analyze.ts` | Groups everything into pieces and fills the board |
-| `src/grade.ts` | Annotations and verdict ([thresholds](docs/thresholds.md)) |
+| `src/analyze.ts` | Groups every request and its processor time by owner |
+| `src/grade.ts` | Weight of each app or tag and the verdict ([thresholds](docs/thresholds.md)) |
 | `src/leftovers.ts` | Possible leftovers |
 | `src/impact.ts` | `--impact` estimates |
-| `src/report/` | HTML and terminal reports |
+| `src/report/` | HTML and terminal reports (icons from Phosphor, in `icons.ts`) |
 | `src/i18n.ts` | Every visible text, in English and Spanish |
 
 ## Rules of thumb
 
-- **Attribution changes need real examples.** Add the URL pattern to `test/fixtures/store.ts` or
+- Attribution changes need real examples. Add the URL pattern to `test/fixtures/store.ts` or
   `test/classify.test.ts`, and check it on a real store (`npm run test:live` or a manual run).
   Use `.test` domains or well-known public URLs in tests, never private store data.
-- **Leftovers are hints.** Phrase them as possible leftovers, never as certainties.
-- **Every visible text goes through `src/i18n.ts`** in both languages. No em dashes.
-- **The HTML report stays one self-contained file**: no external requests, no tracking.
-- **Thresholds** change only with data. Explain the measurements in the pull request and update
+- Leftovers are hints. Phrase them as possible leftovers, never as certainties.
+- Every visible text goes through `src/i18n.ts`, in both languages, in plain words. No em dashes.
+- The HTML report stays one self-contained file: no external requests, no tracking. Icons come
+  from Phosphor; do not draw new ones by hand.
+- Thresholds change only with data. Explain the measurements in the pull request and update
   `docs/thresholds.md`.
 - Update `CHANGELOG.md` when users will notice the change.
 

@@ -1,88 +1,109 @@
 # Thresholds
 
-Gambit gives every app and third-party tag a chess annotation and the whole page a verdict. This
-document explains the numbers behind them and where they come from. They live in
-[`src/grade.ts`](../src/grade.ts).
+Gambit gives every app and third-party tag a weight (very heavy, heavy, a bit heavy or light) and
+the whole page a verdict (apps are too heavy, heavy or light). It also rates the page numbers as
+good, needs work or poor. This document explains the numbers behind them and where they come from.
+They live in [`src/grade.ts`](../src/grade.ts) and [`src/report/summary.ts`](../src/report/summary.ts).
 
 ## What is measured
 
-- **Main-thread time**: for each piece, the time the browser spent on its scripts (parsing,
-  compiling, running) and on the work they triggered, as Lighthouse reports it in its mobile
-  profile. Lighthouse simulates a mid-range phone with a CPU 4 times slower than the machine
-  running the test, so these are "phone milliseconds", not desktop ones.
-- **Transferred**: bytes over the network for the piece's requests, compressed, as they arrive.
+- **Processor time** (Lighthouse calls it main-thread time): for each app or tag, the time the
+  browser spent on its scripts (parsing, compiling, running) and on the work they triggered, as
+  Lighthouse reports it in its mobile profile. Lighthouse simulates a mid-range phone with a
+  processor 4 times slower than the machine running the test, so these are "phone milliseconds",
+  not desktop ones.
+- **Data**: bytes over the network for its requests, compressed, as they arrive.
 
-## Annotations
+## Weight of an app or tag
 
-The annotation is the worse of the two:
+The weight is the worse of the two:
 
-| Mark | Name | Main thread | Transferred |
+| Weight | JSON `grade` | Processor time | Data |
 | --- | --- | --- | --- |
-| `??` | Blunder | 1000 ms or more | 1000 KB or more |
-| `?` | Mistake | 500 ms or more | 500 KB or more |
-| `?!` | Inaccuracy | 150 ms or more | 200 KB or more |
-| | Good move | less | less |
+| Very heavy | `very-heavy` | 1000 ms or more | 1000 KB or more |
+| Heavy | `heavy` | 500 ms or more | 500 KB or more |
+| A bit heavy | `a-bit-heavy` | 150 ms or more | 200 KB or more |
+| Light | `light` | less | less |
 
 ### Why these numbers
 
-**Lighthouse's own budgets for the whole page.** Lighthouse 13 scores "Minimize main-thread work"
+Lighthouse 13 scores "Minimize main-thread work"
 as good when the *whole page* needs about 2 s (2017 ms) and as poor from 4 s, and "Avoid enormous
 network payloads" as good up to about 2.6 MB (2667 KiB) and poor from about 3.9 MB (4000 KiB).
-One app or tag is only one of many pieces on a page, so:
+One app or tag is only one of many things on a page, so:
 
-- **1000 ms** is half of the whole page's good main-thread budget, spent by one piece: a blunder.
-- **500 ms** is a quarter of it: a mistake.
-- **150 ms** is three of the 50 ms tasks that browsers already treat as "long": an inaccuracy, worth
+- **1000 ms** is half of the whole page's good processor budget, spent by one app or tag: very
+  heavy.
+- **500 ms** is a quarter of it: heavy.
+- **150 ms** is three of the 50 ms tasks that browsers already treat as "long": a bit heavy, worth
   a look but not alarming on its own.
 - **1000 KB**, **500 KB** and **200 KB** are roughly 37%, 19% and 7% of the good page payload.
 
-**What we measured on real stores.** On 4 December 2026 we ran Gambit on the home pages of
+### What we measured on real stores
+
+On 4 December 2026 we ran Gambit on the home pages of
 17 public, well-known Shopify stores with Liquid themes (Lighthouse 13.7, mobile profile,
 one run each). Across 799 apps and tags:
 
-| Main thread per piece (pieces with any) | Value |
+| Processor time per app or tag (those with any) | Value |
 | --- | --- |
 | Median | 34 ms |
 | 75th percentile | 182 ms |
 | 90th percentile | 668 ms |
 | 95th percentile | 1406 ms |
 
-| Transferred per piece (pieces with any) | Value |
+| Data per app or tag (those with any) | Value |
 | --- | --- |
 | Median | 17 KB |
 | 75th percentile | 58 KB |
 | 90th percentile | 198 KB |
 | 95th percentile | 334 KB |
 
-Of the pieces that used the main thread at all (481), 71% stayed under 150 ms, 12% reached 500 ms
-and 7% reached 1000 ms. Of the pieces that transferred anything (756), 90% stayed under 200 KB.
-That is the shape we wanted: the marks point at the few pieces that matter, not at everything on
-the page.
+Of the apps and tags that used any processor time (481), 71% stayed under 150 ms, 12% reached
+500 ms and 7% reached 1000 ms. Of those that downloaded anything (756), 90% stayed under 200 KB.
+That is the shape we wanted: the weights point at the few that matter, not at everything on the
+page.
 
-The resulting grades were: 641 good moves, 89 inaccuracies, 33 mistakes and 36 blunders.
+The resulting weights were: 641 light, 89 a bit heavy, 33 heavy and 36 very heavy.
 
 ## Verdict
 
-| Verdict | When |
-| --- | --- |
-| Checkmate | any blunder, or apps and tags take 32 squares or more (half the board) |
-| Check | any mistake, or apps and tags take 16 squares or more (a quarter of the board) |
-| Good position | anything else |
+| Verdict | JSON `verdict` | When |
+| --- | --- | --- |
+| Apps are too heavy | `too-heavy` | any very heavy app or tag, or apps and tags take 50% of the processor time or more |
+| Apps are heavy | `heavy` | any heavy one, or apps and tags take 25% of the processor time or more |
+| Apps are light | `light` | anything else |
 
-Only apps and tags count. The theme, the page, Shopify and the browser are on the board for
+Only apps and tags count. The theme, the page, Shopify and the browser are in the report for
 context, because they are not something you can uninstall.
 
-On the same stores the verdicts were 14 checkmates and 3 checks. These are large brands with many apps and
-marketing tags, and their Lighthouse mobile scores were between 25 and 76, so
-a heavy verdict is expected; a smaller store with a few well-built apps should land on check or a
-good position. The two headless storefronts in the same batch (where Gambit can only recognise
-vendors, not apps) were a check and a good position.
+The share is a whole percent: the processor time of all apps and tags together, rounded so that it
+and the rest of the page add up to 100. It is the number the report shows, and the JSON keeps it
+as `totals.appsPercent`, so the verdict never disagrees with what you read.
+
+On the same stores the verdicts were 14 "too heavy" and 3 "heavy". These are large brands with many
+apps and marketing tags, and their Lighthouse mobile scores were between 25 and 76, so a heavy
+verdict is expected; a smaller store with a few well-built apps should land on "heavy" or "light".
+The two headless storefronts in the same batch (where Gambit can only recognise vendors, not apps)
+were one "heavy" and one "light".
+
+## Page numbers
+
+The summary rates four page numbers with the limits Lighthouse uses in its own scoring: "good"
+where Lighthouse gives 0.9 or more, "poor" past its median (0.5).
+
+| Number | Good | Needs work | Poor |
+| --- | --- | --- | --- |
+| Speed score | 90 or more | 50 to 89 | under 50 |
+| Until the main content shows (LCP) | up to 2.5 s | up to 4 s | more than 4 s |
+| Time the page cannot respond (TBT) | up to 200 ms | up to 600 ms | more than 600 ms |
+| Data downloaded (whole page) | up to 2667 KB | up to 4000 KB | more than 4000 KB |
 
 ## Caveats
 
 - These figures describe one sample of well-known stores on one day. They are not a benchmark and
   we do not publish per-store results.
-- Lighthouse results vary between runs (network, CPU load of the machine running the test). A piece
-  near a threshold can change annotation from one run to the next.
+- Lighthouse results vary between runs (network, CPU load of the machine running the test). An app
+  near a threshold can change weight from one run to the next.
 - If you have better data, open an issue: the thresholds are meant to be tuned, and changes will be
   noted in the changelog.

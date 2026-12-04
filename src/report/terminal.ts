@@ -1,19 +1,31 @@
 /**
- * Terminal summary: verdict, a small coloured board, the heaviest pieces and where the reports are.
+ * Terminal summary: the verdict in a sentence, who takes the processor time, the page numbers
+ * and the heaviest apps and tags with their weight in words. Lines fit in 80 columns.
  */
-import {SYMBOL, isPiece} from '../grade.js';
-import {formatKB, formatMs, strings} from '../i18n.js';
-import type {Report} from '../types.js';
-import {buildBoard} from './board.js';
+import {isPiece} from '../grade.js';
+import {formatKB, formatMs, formatPercent, strings, type Rating} from '../i18n.js';
+import type {Grade, Report} from '../types.js';
 import {ownerLabel} from './html.js';
+import {METRIC_LIMITS, buildShare, rateBelow, rateScore} from './summary.js';
 
 export interface TerminalOptions {
   color: boolean;
+  /** Columns to wrap at (default 80). */
   width?: number;
 }
 
 const RESET = '\x1b[0m';
+const BAR_CELLS = 50;
+const NAME_WIDTH = 24;
+const GREEN = '#2f9e6a';
+const AMBER = '#c98a12';
+const RED = '#e0525a';
+const GRADE_COLOR: Record<Grade, string> = {'very-heavy': RED, heavy: RED, 'a-bit-heavy': AMBER, light: GREEN};
+const RATING_COLOR: Record<Rating, string> = {good: GREEN, average: AMBER, poor: RED};
+
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+/** Length as the terminal shows it, without colour codes. */
+const visible = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '').length;
 
 export function useColor(stream: NodeJS.WriteStream): boolean {
   if ('NO_COLOR' in process.env) return false;
@@ -21,9 +33,27 @@ export function useColor(stream: NodeJS.WriteStream): boolean {
   return Boolean(stream.isTTY);
 }
 
+/** Joins items with `sep`, starting a new line before one that would pass `width`. */
+function wrapItems(items: string[], sep: string, width: number, indent = '  '): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const item of items) {
+    const next = current ? `${current}${sep}${item}` : item;
+    if (current && visible(indent + next) > width) {
+      lines.push(indent + current);
+      current = item;
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(indent + current);
+  return lines;
+}
+
 export function renderTerminal(report: Report, opts: TerminalOptions): string {
   const t = strings(report.lang);
   const lang = report.lang;
+  const width = opts.width ?? 80;
   const c = (code: string, text: string) => (opts.color ? `\x1b[${code}m${text}${RESET}` : text);
   const bold = (s: string) => c('1', s);
   const dim = (s: string) => c('2', s);
@@ -32,16 +62,15 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
     const [r, g, b] = rgb(hex);
     return `\x1b[38;2;${r};${g};${b}m${s}${RESET}`;
   };
-  const square = (color: string) => {
-    if (!opts.color) return '';
-    // Terminal greys must read on light and dark backgrounds alike (no shadows to lean on here).
-    const hex = color === 'raised' ? '#a9b8cc' : color === 'sunken' ? '#d5dae1' : color === 'striped' ? '#e07a8b' : color;
+  const cells = (hex: string, n: number) => {
+    if (!opts.color || n <= 0) return '';
     const [r, g, b] = rgb(hex);
-    return `\x1b[48;2;${r};${g};${b}m  ${RESET}`;
+    return `\x1b[48;2;${r};${g};${b}m${' '.repeat(n)}${RESET}`;
   };
+  const text = (s: string) => wrapItems(s.split(' '), ' ', width);
 
-  const board = buildBoard(report.pieces, p => ownerLabel(p, report, t), t.otherPieces);
-  const tone = {'good-position': '#1a6b43', check: '#c98a12', checkmate: '#e0525a'}[report.verdict];
+  const share = buildShare(report.pieces);
+  const tone = {light: GREEN, heavy: AMBER, 'too-heavy': RED}[report.verdict];
   const lines: string[] = [];
   let host = report.finalUrl;
   try {
@@ -51,66 +80,77 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   }
 
   lines.push('');
-  lines.push(`  ${fg('#c8102e', '▲▲▲')} ${bold('G A M B I T')}  ${dim(t.tagline)}`);
+  lines.push(`  ${fg('#c8102e', '▲▲▲')} ${bold('GAMBIT')}  ${dim(t.tagline)}`);
   lines.push('');
-  lines.push(`  ${bold(host)} ${dim(`· ${t.mobile} · Lighthouse ${report.tool.lighthouseVersion}`)}`);
-  lines.push(`  ${bold(fg(tone, t.verdict[report.verdict]))}: ${t.boardSummary(board.piecesOnBoard, board.pieceSquares)}`);
-  for (const w of report.warnings) if (t.warnings[w]) lines.push(`  ${fg('#c98a12', '!')} ${t.warnings[w]}`);
+  lines.push(`  ${bold(host)}  ${dim(`(${t.mobile}, Lighthouse ${report.tool.lighthouseVersion})`)}`);
   lines.push('');
-
-  if (opts.color) {
-    const cells = [...board.squares.map(s => s.color)];
-    while (cells.length < 64) cells.push('sunken');
-    const legend = board.legend.slice(0, 8);
-    for (let row = 0; row < 8; row++) {
-      const squares = cells.slice(row * 8, row * 8 + 8).map(square).join('');
-      const e = legend[row];
-      const label = e
-        ? `  ${square(e.color)} ${e.name.length > 34 ? `${e.name.slice(0, 33)}…` : e.name} ${dim(String(e.squares))}${e.piece?.grade && SYMBOL[e.piece.grade] ? ` ${fg('#e0525a', SYMBOL[e.piece.grade])}` : ''}`
-        : '';
-      lines.push(`  ${squares}${label}`);
-    }
-    // The grey squares: theme, page, Shopify, store content and the browser.
-    const rest = board.legend.filter(e => e.piece && !isPiece(e.piece) && e.squares > 0);
-    if (rest.length) {
-      lines.push('');
-      lines.push(`  ${rest.map(e => `${square(e.color)} ${t.kind[e.piece!.kind]} ${dim(String(e.squares))}`).join('   ')}`);
-    }
-    lines.push('');
+  lines.push(`  ${bold(fg(tone, t.verdict[report.verdict]))}`);
+  lines.push(...text(t.shareSummary(share.piecesCount, formatPercent(share.piecesPercent, lang))));
+  const pieces = report.pieces.filter(isPiece);
+  const first = pieces.find(p => p.grade && p.grade !== 'light');
+  if (first) {
+    const amount = first.gradeReason === 'transfer' ? t.amountBytes(formatKB(first.transferBytes, lang)) : t.amountTime(formatMs(first.mainThreadMs, lang));
+    lines.push(...text(t.startWith(ownerLabel(first, report, t), amount)));
   }
-
-  const m = report.metrics;
-  const parts = [
-    m.performanceScore !== null ? `${t.metrics.score} ${bold(String(m.performanceScore))}` : '',
-    m.lcp !== null ? `LCP ${bold(formatMs(m.lcp, lang))}` : '',
-    m.tbt !== null ? `TBT ${bold(formatMs(m.tbt, lang))}` : '',
-    `${t.metrics.mainThread} ${bold(formatMs(report.totals.mainThreadMs, lang))}`,
-    `${bold(formatKB(report.totals.transferBytes, lang))}`,
-    `${bold(String(report.totals.requests))} ${t.metrics.requests.toLowerCase()}`,
-  ].filter(Boolean);
-  lines.push(`  ${parts.join(dim(' · '))}`);
+  for (const w of report.warnings) if (t.warnings[w]) lines.push(...wrapItems([fg(AMBER, '!'), ...t.warnings[w]!.split(' ')], ' ', width));
   lines.push('');
 
-  const pieces = report.pieces.filter(isPiece).filter(p => p.mainThreadMs > 0 || p.transferBytes > 0).slice(0, 10);
+  // Who takes the time: one bar, and its legend in words.
+  lines.push(`  ${bold(t.shareTitle)} ${dim(`(${formatMs(share.totalMs, lang)})`)}`);
+  if (opts.color && share.segments.length) {
+    const widths = share.segments.map(s => Math.max(1, Math.round((s.ms / share.totalMs) * BAR_CELLS)));
+    lines.push(`  ${share.segments.map((s, i) => cells(s.color, widths[i]!)).join('')}`);
+  }
+  const legend = share.segments.map(s => {
+    const name = s.id === 'pieces' ? t.shareApps : t.kind[s.id];
+    return `${opts.color ? `${cells(s.color, 2)} ` : ''}${name} ${bold(formatPercent(s.percent, lang))}`;
+  });
+  lines.push(...wrapItems(legend, '   ', width));
+  lines.push('');
+
+  // Page numbers in columns, each with a plain rating.
+  const m = report.metrics;
+  const numbers: [string, string, Rating][] = [];
+  if (m.performanceScore !== null) numbers.push([t.metrics.score, `${m.performanceScore}/100`, rateScore(m.performanceScore)]);
+  if (m.lcp !== null) numbers.push([t.metrics.lcp, formatMs(m.lcp, lang), rateBelow(m.lcp, METRIC_LIMITS.lcpMs)]);
+  if (m.tbt !== null) numbers.push([t.metrics.tbt, formatMs(m.tbt, lang), rateBelow(m.tbt, METRIC_LIMITS.tbtMs)]);
+  numbers.push([t.metrics.transfer, formatKB(report.totals.transferBytes, lang), rateBelow(report.totals.transferBytes / 1024, METRIC_LIMITS.transferKB)]);
+  const labelWidth = Math.max(...numbers.map(([label]) => label.length));
+  const valueWidth = Math.max(...numbers.map(([, value]) => value.length));
+  for (const [label, value, rating] of numbers) {
+    lines.push(`  ${label.padEnd(labelWidth)}  ${bold(value.padStart(valueWidth))}  ${fg(RATING_COLOR[rating], t.rating[rating])}`);
+  }
+  lines.push('');
+
+  // Heaviest apps and tags, with their weight in words.
+  const top = pieces.filter(p => p.mainThreadMs > 0 || p.transferBytes > 0).slice(0, 10);
   lines.push(`  ${bold(t.cli.topPieces)}`);
-  if (!pieces.length) lines.push(`  ${dim(t.cli.nothing)}`);
-  const label = (p: (typeof pieces)[number]) => ownerLabel(p, report, t);
-  const nameWidth = Math.min(36, Math.max(...pieces.map(p => label(p).length), 10));
-  for (const p of pieces) {
-    const sym = p.grade ? SYMBOL[p.grade] : '';
-    const symColor = p.grade === 'inaccuracy' ? '#c98a12' : '#e0525a';
-    const full = label(p);
-    const name = full.length > nameWidth ? `${full.slice(0, nameWidth - 1)}…` : full.padEnd(nameWidth);
-    const impact = p.impact
-      ? `  ${p.impact.withinNoise ? dim(`(${t.impactWithinNoise})`) : fg('#2f9e6a', `-${formatMs(Math.max(0, p.impact.mainThreadMs), lang)}`)}`
-      : '';
+  if (!top.length) lines.push(`  ${dim(t.cli.nothing)}`);
+  else {
+    const label = (p: (typeof top)[number]) => ownerLabel(p, report, t);
+    const weightWidth = Math.max(...Object.values(t.grade).map(g => g.length), t.cli.columns.weight.length);
+    const nameWidth = Math.min(NAME_WIDTH, Math.max(...top.map(p => label(p).length), t.cli.columns.piece.length));
+    const cols = t.cli.columns;
     lines.push(
-      `  ${fg(symColor, sym.padEnd(3))}${name}  ${String(p.squares).padStart(2)} ${dim('sq')}  ${formatMs(p.mainThreadMs, lang).padStart(8)}  ${formatKB(p.transferBytes, lang).padStart(8)}${impact}`,
+      dim(`  ${cols.weight.padEnd(weightWidth)}  ${cols.piece.padEnd(nameWidth)}  ${cols.time.padStart(7)}  ${cols.data.padStart(8)}${report.impact ? `  ${cols.impact}` : ''}`),
     );
+    for (const p of top) {
+      const grade = p.grade ?? 'light';
+      const full = label(p);
+      const name = full.length > nameWidth ? `${full.slice(0, nameWidth - 1)}…` : full.padEnd(nameWidth);
+      const impact = p.impact
+        ? `  ${p.impact.withinNoise ? dim(`(${t.impactWithinNoise})`) : fg(GREEN, `-${formatMs(Math.max(0, p.impact.mainThreadMs), lang)}`)}`
+        : report.impact
+          ? `  ${dim('-')}`
+          : '';
+      lines.push(
+        `  ${fg(GRADE_COLOR[grade], t.grade[grade].padEnd(weightWidth))}  ${name}  ${formatMs(p.mainThreadMs, lang).padStart(7)}  ${formatKB(p.transferBytes, lang).padStart(8)}${impact}`,
+      );
+    }
   }
   if (report.leftovers.length) {
     lines.push('');
-    lines.push(`  ${fg('#c98a12', '!')} ${t.cli.leftovers(report.leftovers.length)}`);
+    lines.push(`  ${fg(AMBER, '!')} ${t.cli.leftovers(report.leftovers.length)}`);
   }
   lines.push('');
   return lines.join('\n');
