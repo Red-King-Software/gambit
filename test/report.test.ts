@@ -81,5 +81,17 @@ describe('terminal report', () => {
     const out = renderTerminal(report('es'), {color: true});
     expect(out).toContain('\x1b[48;2;');
     expect(out).toContain('Jaque mate');
+    // The grey squares get their own legend line.
+    expect(out).toMatch(/Tema.*Página/);
+  });
+
+  it('uses terminal greys that show on light and dark backgrounds', () => {
+    const out = renderTerminal(report('en'), {color: true});
+    const backgrounds = [...out.matchAll(/\x1b\[48;2;(\d+);(\d+);(\d+)m/g)].map(m => m.slice(1, 4).map(Number));
+    for (const [r, g, b] of backgrounds) {
+      const luminance = (0.2126 * r! + 0.7152 * g! + 0.0722 * b!) / 255;
+      expect(luminance).toBeLessThan(0.88);
+      expect(luminance).toBeGreaterThan(0.12);
+    }
   });
 });

@@ -143,7 +143,7 @@ function leftoverCard(l: Leftover, report: Report, t: Strings): string {
 export function renderHtml(report: Report): string {
   const lang = report.lang;
   const t = strings(lang);
-  const board = buildBoard(report.pieces, p => ownerLabel(p, report, t), n => (lang === 'es' ? `Otras ${n} apps y etiquetas` : `${n} other apps and tags`));
+  const board = buildBoard(report.pieces, p => ownerLabel(p, report, t), t.otherPieces);
   const colorOf = new Map<string, string>();
   for (const e of board.legend) if (e.piece) colorOf.set(e.piece.id, e.color);
   const pieces = report.pieces.filter(isPiece);
