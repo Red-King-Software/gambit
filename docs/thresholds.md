@@ -138,6 +138,9 @@ For each app or tag that loaded in both reports, the margin is 50 ms or 30% of i
 before, whichever is larger. Of the 311 apps and tags found in both loads, 303 (97%) stayed within
 it.
 
+`--impact` with one run per measurement uses the same 25% of processor time to decide whether a
+gain is within noise. With `--runs 3` or more it uses the spread between the baseline runs instead.
+
 A change is shown as "within noise" when it is no bigger than the margin. That does not mean
 nothing changed: it means one load of each is not enough to tell. Make both reports on the same
 machine and network, and repeat them if the result matters.

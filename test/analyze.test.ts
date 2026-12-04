@@ -144,9 +144,9 @@ describe('impact estimates', () => {
     expect(e.withinNoise).toBe(true);
   });
 
-  it('assumes 10% noise with a single run', () => {
-    expect(estimate([run(10000)], [run(9500)], []).withinNoise).toBe(true);
-    expect(estimate([run(10000)], [run(8000)], []).withinNoise).toBe(false);
+  it('assumes the measured 25% noise with a single run', () => {
+    expect(estimate([run(10000)], [run(8000)], []).withinNoise).toBe(true);
+    expect(estimate([run(10000)], [run(7400)], []).withinNoise).toBe(false);
   });
 
   it('tests apps first-class and skips light tags', () => {

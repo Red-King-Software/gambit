@@ -91,7 +91,9 @@ de hilo principal, Total Blocking Time, Largest Contentful Paint, puntuación y 
 
 Los resultados de Lighthouse varían de una medición a otra, incluso en la misma página. Gambit marca
 como *dentro del ruido* cualquier ganancia menor que esa variación. Con una medición por prueba
-supone un 10 % de ruido; con `--runs 3` o más usa la dispersión entre tus propias mediciones de
+usa el 25 % del tiempo de procesador, lo que medimos entre dos cargas de la misma página sin cambios
+([docs/thresholds.md](docs/thresholds.md#comparing-two-reports)), así que solo destacan las ganancias
+grandes; con `--runs 3` o más usa la dispersión entre tus propias mediciones de
 referencia. Más mediciones dan cifras más estables pero tardan más: en total son unas
 `runs x (1 + apps y etiquetas probadas)` ejecuciones de Lighthouse, y para eso existe `--impact-top`.
 
