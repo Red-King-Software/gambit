@@ -323,7 +323,7 @@ h2{font-size:26px;margin-bottom:6px}
 .share .apps .sname{font-weight:600;color:var(--ink)}
 .sw{width:14px;height:14px;border-radius:3px;border:1px solid #00000026}
 .spct{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}.sms{color:var(--ink-3);font-variant-numeric:tabular-nums;min-width:4.5em;text-align:right}
-.tablewrap{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.tablewrap{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow-x:auto}
 .data{width:100%;border-collapse:collapse;font-size:15px}
 .data th,.data td{padding:14px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 .data tbody tr:last-child>*{border-bottom:0}
@@ -351,7 +351,7 @@ h2{font-size:26px;margin-bottom:6px}
 .more>summary::marker{color:var(--red-text)}
 .more .tablewrap{margin-top:8px}
 .itable .noise td{color:var(--ink-3)}.itable tbody td{color:var(--good);font-weight:600}.itable .noise td{font-weight:500;color:var(--ink-3)}
-.leftovers{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;align-items:start}
+.leftovers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:20px;align-items:start}
 .leftover{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px}.leftover h3{font-size:17px;display:flex;gap:10px;align-items:flex-start}.leftover h3 svg{color:var(--warn);flex:none;margin-top:3px}
 .leftover p{font-size:15px;margin:8px 0 12px}
 .glossary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 48px;margin:8px 0 0;max-width:1000px}
@@ -360,9 +360,9 @@ h2{font-size:26px;margin-bottom:6px}
 .foot{margin-top:56px;padding:24px 0 48px;border-top:1px solid var(--line);display:grid;gap:8px;font-size:14px;color:var(--ink-3)}
 .foot p{margin:0;max-width:90ch}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:1040px){.data th,.data td{padding:12px}}
 @media (max-width:900px){.summary{grid-template-columns:1fr}.share,.glossary{grid-template-columns:1fr}}
-@media (max-width:760px){.wrap{padding:0 16px}.summary{padding:20px}h2{font-size:23px}.lead{font-size:18px}
-.metric b{font-size:22px}
+@media screen and (max-width:900px){
 .data thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .data,.data tbody,.data tr,.data th,.data td{display:block;width:100%}
 .data tbody tr{padding:12px 16px;border-bottom:1px solid var(--line)}.data tbody tr:last-child{border-bottom:0}
@@ -371,7 +371,11 @@ h2{font-size:26px;margin-bottom:6px}
 .data td::before{content:attr(data-label);color:var(--ink-3);font-size:14px;text-align:left;white-space:normal}
 .data .files-row{padding:0 16px 12px}.data .files-row td{display:block;text-align:left;padding:4px 12px 12px;border-radius:var(--r-sm)}.data .files-row td::before{content:none}
 }
-@media print{.summary{box-shadow:none}.files,.skip{display:none}body{background:#fff}html{background:#fff}}
+@media (max-width:760px){.wrap{padding:0 16px}.summary{padding:20px}h2{font-size:23px}.lead{font-size:18px}.metric b{font-size:22px}}
+@media print{.summary{box-shadow:none}.files,.skip,.more{display:none}body{background:#fff}html{background:#fff}
+.summary,.tablewrap,.leftover{background:#fff}.tablewrap{overflow:visible}
+.data{font-size:12px}.data th,.data td{padding:6px 8px}.data thead th{font-size:11px}.data tbody th{min-width:0}.data small{font-size:11px}
+.data tr,.leftover,.metric{break-inside:avoid}h2,h3{break-after:avoid}}
 </style>
 <noscript><style>.files{display:none}tr.files-row[hidden]{display:table-row!important}</style></noscript>
 </head>

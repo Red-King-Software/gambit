@@ -50,6 +50,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.ts",
+    "test:a11y": "vitest run --config vitest.a11y.config.ts",
     "prepublishOnly": "npm run build && npm test"
   },
   "dependencies": {
@@ -60,6 +61,8 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
+    "axe-core": "^4.14.1",
+    "puppeteer-core": "^26.0.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },

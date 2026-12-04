@@ -175,6 +175,7 @@ together, the same number the report shows and the verdict uses.
 npm ci
 npm run build
 npm test            # unit tests, no network
+npm run test:a11y   # accessibility check of the HTML report with axe-core (needs Chrome)
 npm run test:live   # loads real public Shopify stores with Lighthouse (needs Chrome, a few minutes)
 ```
 

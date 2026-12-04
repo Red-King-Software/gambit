@@ -27,5 +27,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - name: Accessibility check (axe-core in Chrome)
+        run: npm run test:a11y
       - name: CLI starts
         run: node dist/cli.js --help
