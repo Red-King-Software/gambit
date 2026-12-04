@@ -45,10 +45,11 @@ lento). Las casillas de color son apps y etiquetas de terceros. Las grises son e
 página (HTML, estilos, scripts en línea), el código de Shopify y el trabajo que el navegador no
 atribuye a ningún script.
 
-**Anotaciones.** Cada app y cada etiqueta recibe una anotación de ajedrez según su tiempo de hilo
-principal o los datos que transfiere, lo que sea peor:
+**Valoración.** Cada app y cada etiqueta recibe una valoración según su tiempo de hilo principal o
+los datos que transfiere, lo que sea peor. El informe HTML siempre escribe la valoración junto a su
+signo de ajedrez:
 
-| Signo | Nombre | Hilo principal | o transferido |
+| Signo | Valoración | Hilo principal | o transferido |
 | --- | --- | --- | --- |
 | `??` | Error grave | 1000 ms o más | 1000 KB o más |
 | `?` | Error | desde 500 ms | desde 500 KB |
@@ -65,7 +66,7 @@ principal o los datos que transfiere, lo que sea peor:
 El tema, Shopify y la página aparecen como contexto, pero nunca cuentan para el veredicto.
 En [docs/thresholds.md](docs/thresholds.md) se explica de dónde salen estas cifras (en inglés).
 
-![Apps y etiquetas, de más a menos pesadas, con su anotación](docs/screenshots/report-pieces.es.png)
+![Apps y etiquetas, de más a menos pesadas, con su valoración](docs/screenshots/report-pieces.es.png)
 
 **Posibles restos.** Gambit señala código que a menudo se queda atrás al quitar una app:
 peticiones de apps que fallan (404, 500...), librerías cargadas más de una vez (dos copias de
@@ -134,8 +135,8 @@ en este orden:
    TikTok...).
 8. Lo demás es de la app que lo cargó o, si no, de una etiqueta con el nombre de su dominio.
 
-Cada fila del informe dice qué regla la colocó ("bloque de app en el HTML", "por
-nombre"...). En [docs/attribution.md](docs/attribution.md) están los detalles y lo que vimos al
+Cada fila del informe dice qué regla la colocó ("bloque de app en el HTML", "proveedor
+conocido"...) y, al abrirla, todas las reglas que encajaron. En [docs/attribution.md](docs/attribution.md) están los detalles y lo que vimos al
 comprobar estos patrones en tiendas reales (en inglés).
 
 ## Límites

@@ -43,10 +43,10 @@ mid-range phone (Lighthouse mobile profile: simulated 4x slower CPU and slow 4G)
 are apps and third-party tags. Grey squares are the theme, the page itself (HTML, styles, inline
 scripts), Shopify's own code and work the browser does not tie to any script.
 
-**Annotations.** Every app and tag gets a chess annotation, from its main-thread time or the data
-it transfers, whichever is worse:
+**Ratings.** Every app and tag gets a rating, from its main-thread time or the data it transfers,
+whichever is worse. The HTML report always writes the rating next to its chess mark:
 
-| Mark | Name | Main thread | or transferred |
+| Mark | Rating | Main thread | or transferred |
 | --- | --- | --- | --- |
 | `??` | Blunder | 1000 ms or more | 1000 KB or more |
 | `?` | Mistake | from 500 ms | from 500 KB |
@@ -62,7 +62,7 @@ it transfers, whichever is worse:
 The theme, Shopify and the page are shown for context but never count towards the verdict.
 [docs/thresholds.md](docs/thresholds.md) explains where these numbers come from.
 
-![Apps and tags, heaviest first, with their annotations](docs/screenshots/report-pieces.png)
+![Apps and tags, heaviest first, with their ratings](docs/screenshots/report-pieces.png)
 
 **Possible leftovers.** Gambit points out code that often stays behind after an app is removed:
 app requests that fail (404, 500...), libraries loaded more than once (two copies of jQuery, for
@@ -127,7 +127,8 @@ this order:
    dataset (Google Tag Manager, Meta, TikTok...).
 8. Anything else belongs to the app that loaded it, or becomes a tag named after its domain.
 
-Each row of the report says which rule placed it ("app block in the HTML", "matched by name"...).
+Each row of the report says which rule placed it ("app block in the HTML", "known vendor"...), and
+opening the row lists every rule that matched.
 [docs/attribution.md](docs/attribution.md) has the details and what we saw when we checked these
 patterns on real stores.
 
