@@ -14,10 +14,10 @@ export type Rating = 'good' | 'average' | 'poor';
 /** Numbers the glossary quotes, so the text always matches the code. */
 export interface GlossaryNumbers {
   /** Weight thresholds for one app or tag: main-thread ms and transferred KB. */
-  ms: {inaccuracy: number; mistake: number; blunder: number};
-  kb: {inaccuracy: number; mistake: number; blunder: number};
+  ms: {aBitHeavy: number; heavy: number; veryHeavy: number};
+  kb: {aBitHeavy: number; heavy: number; veryHeavy: number};
   /** Share of processor time taken by all apps and tags together, in percent. */
-  share: {check: number; checkmate: number};
+  share: {heavy: number; tooHeavy: number};
 }
 
 export interface Strings {
@@ -107,13 +107,13 @@ export interface Strings {
 
 const en: Strings = {
   tagline: 'Find out which apps slow down your Shopify store.',
-  verdict: {'good-position': 'Apps are light', check: 'Apps are heavy', checkmate: 'Apps are too heavy'},
+  verdict: {light: 'Apps are light', heavy: 'Apps are heavy', 'too-heavy': 'Apps are too heavy'},
   verdictLine: {
-    'good-position': 'No app or tag is heavy, and together they take less than a quarter of the processor time.',
-    check: 'At least one app or tag is heavy, or together they take a quarter of the processor time or more.',
-    checkmate: 'At least one app or tag is very heavy, or together they take half of the processor time or more.',
+    light: 'No app or tag is heavy, and together they take less than a quarter of the processor time.',
+    heavy: 'At least one app or tag is heavy, or together they take a quarter of the processor time or more.',
+    'too-heavy': 'At least one app or tag is very heavy, or together they take half of the processor time or more.',
   },
-  grade: {blunder: 'Very heavy', mistake: 'Heavy', inaccuracy: 'A bit heavy', good: 'Light'},
+  grade: {'very-heavy': 'Very heavy', heavy: 'Heavy', 'a-bit-heavy': 'A bit heavy', light: 'Light'},
   rating: {good: 'Good', average: 'Needs work', poor: 'Poor'},
   kind: {
     app: 'App',
@@ -241,11 +241,11 @@ const en: Strings = {
     {term: 'Requests', text: 'How many files and calls the page makes: scripts, images, styles, data...'},
     {
       term: 'Weight of an app or tag',
-      text: `Very heavy: ${n.ms.blunder} ms of processor time or ${n.kb.blunder} KB of data, or more. Heavy: from ${n.ms.mistake} ms or ${n.kb.mistake} KB. A bit heavy: from ${n.ms.inaccuracy} ms or ${n.kb.inaccuracy} KB. Light: under all of these. Gambit uses whichever is worse.`,
+      text: `Very heavy: ${n.ms.veryHeavy} ms of processor time or ${n.kb.veryHeavy} KB of data, or more. Heavy: from ${n.ms.heavy} ms or ${n.kb.heavy} KB. A bit heavy: from ${n.ms.aBitHeavy} ms or ${n.kb.aBitHeavy} KB. Light: under all of these. Gambit uses whichever is worse.`,
     },
     {
       term: 'Verdict',
-      text: `“Too heavy” when any app or tag is very heavy, or when together they take ${n.share.checkmate}% of the processor time or more. “Heavy” when any is heavy, or they take ${n.share.check}% or more. “Light” otherwise.`,
+      text: `“Too heavy” when any app or tag is very heavy, or when together they take ${n.share.tooHeavy}% of the processor time or more. “Heavy” when any is heavy, or they take ${n.share.heavy}% or more. “Light” otherwise.`,
     },
     {
       term: 'If you remove it',
@@ -311,13 +311,13 @@ Example:
 
 const es: Strings = {
   tagline: 'Descubre qué apps hacen lenta tu tienda Shopify.',
-  verdict: {'good-position': 'Las apps pesan poco', check: 'Las apps pesan bastante', checkmate: 'Las apps pesan demasiado'},
+  verdict: {light: 'Las apps pesan poco', heavy: 'Las apps pesan bastante', 'too-heavy': 'Las apps pesan demasiado'},
   verdictLine: {
-    'good-position': 'Ninguna app ni etiqueta es pesada y entre todas se llevan menos de una cuarta parte del tiempo de procesador.',
-    check: 'Al menos una app o etiqueta es pesada, o entre todas se llevan una cuarta parte del tiempo de procesador o más.',
-    checkmate: 'Al menos una app o etiqueta es muy pesada, o entre todas se llevan la mitad del tiempo de procesador o más.',
+    light: 'Ninguna app ni etiqueta es pesada y entre todas se llevan menos de una cuarta parte del tiempo de procesador.',
+    heavy: 'Al menos una app o etiqueta es pesada, o entre todas se llevan una cuarta parte del tiempo de procesador o más.',
+    'too-heavy': 'Al menos una app o etiqueta es muy pesada, o entre todas se llevan la mitad del tiempo de procesador o más.',
   },
-  grade: {blunder: 'Muy pesada', mistake: 'Pesada', inaccuracy: 'Algo pesada', good: 'Ligera'},
+  grade: {'very-heavy': 'Muy pesada', heavy: 'Pesada', 'a-bit-heavy': 'Algo pesada', light: 'Ligera'},
   rating: {good: 'Bien', average: 'Mejorable', poor: 'Mal'},
   kind: {
     app: 'App',
@@ -445,11 +445,11 @@ const es: Strings = {
     {term: 'Peticiones', text: 'Cuántos archivos y llamadas hace la página: scripts, imágenes, estilos, datos...'},
     {
       term: 'Peso de una app o etiqueta',
-      text: `Muy pesada: ${n.ms.blunder} ms de procesador o ${n.kb.blunder} KB de datos, o más. Pesada: desde ${n.ms.mistake} ms o ${n.kb.mistake} KB. Algo pesada: desde ${n.ms.inaccuracy} ms o ${n.kb.inaccuracy} KB. Ligera: por debajo de todo esto. Gambit usa lo que sea peor.`,
+      text: `Muy pesada: ${n.ms.veryHeavy} ms de procesador o ${n.kb.veryHeavy} KB de datos, o más. Pesada: desde ${n.ms.heavy} ms o ${n.kb.heavy} KB. Algo pesada: desde ${n.ms.aBitHeavy} ms o ${n.kb.aBitHeavy} KB. Ligera: por debajo de todo esto. Gambit usa lo que sea peor.`,
     },
     {
       term: 'Veredicto',
-      text: `«Pesan demasiado» si alguna app o etiqueta es muy pesada, o si entre todas se llevan el ${n.share.checkmate} % del tiempo de procesador o más. «Pesan bastante» si alguna es pesada, o si se llevan el ${n.share.check} % o más. «Pesan poco» en los demás casos.`,
+      text: `«Pesan demasiado» si alguna app o etiqueta es muy pesada, o si entre todas se llevan el ${n.share.tooHeavy} % del tiempo de procesador o más. «Pesan bastante» si alguna es pesada, o si se llevan el ${n.share.heavy} % o más. «Pesan poco» en los demás casos.`,
     },
     {
       term: 'Si la quitas',

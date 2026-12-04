@@ -164,10 +164,10 @@ const report = await runGambit('yourstore.com', {lang: 'en'});
 console.log(report.verdict, report.pieces.slice(0, 5));
 ```
 
-The JSON uses short codes that do not change with the language. `verdict` is `checkmate` (apps are
-too heavy), `check` (heavy) or `good-position` (light). Each entry in `pieces` has a `grade`:
-`blunder` (very heavy), `mistake` (heavy), `inaccuracy` (a bit heavy) or `good` (light), and
-`squares`, its share of the processor time in 64ths.
+The JSON uses short codes that do not change with the language. `verdict` is `too-heavy`, `heavy`
+or `light`. Each app and tag in `pieces` has a `grade`: `very-heavy`, `heavy`, `a-bit-heavy` or
+`light`. `totals.appsPercent` is the whole percent of processor time that apps and tags take
+together, the same number the report shows and the verdict uses.
 
 ## Development
 

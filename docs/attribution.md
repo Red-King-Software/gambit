@@ -70,7 +70,7 @@ Requests made inside a pixel's sandbox iframe belong to that pixel.
 **Seen:** 276 app pixels and 127 custom pixels across the 18 stores. Strict pixels run in web
 workers (352 worker scripts) and lax ones in sandboxed iframes (101). In our traces, each of those
 iframes used about 1 ms of main-thread time on the page: Chrome runs them in a separate process. So
-pixels show up in KB and requests, and barely on the board. That is a property of Shopify's
+pixels show up in KB and requests, and barely in processor time. That is a property of Shopify's
 sandbox, not a gap in Gambit.
 
 Pixels are named by id ("App pixel 1234"): the page does not say which app owns a pixel.

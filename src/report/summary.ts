@@ -2,7 +2,7 @@
  * Shared summary model for the HTML and terminal reports: how processor time splits between
  * apps and tags and the rest of the page, and how the page-level numbers rate.
  */
-import {BOARD_SQUARES, THRESHOLDS, allocateSquares, isPiece} from '../grade.js';
+import {THRESHOLDS, isPiece, splitTime} from '../grade.js';
 import type {GlossaryNumbers, Rating} from '../i18n.js';
 import type {Kind, Piece} from '../types.js';
 
@@ -36,20 +36,19 @@ export interface Share {
   piecesPercent: number;
 }
 
+/** Uses the same split as the verdict (splitTime), so the bar and the verdict always agree. */
 export function buildShare(pieces: Piece[]): Share {
-  const own = pieces.filter(isPiece);
-  const piecesMs = own.reduce((a, p) => a + Math.max(0, p.mainThreadMs), 0);
-  const parts: Omit<ShareSegment, 'percent'>[] = [];
-  if (piecesMs > 0) parts.push({id: 'pieces', ms: piecesMs, color: PIECES_COLOR});
-  const rest = pieces.filter(p => !isPiece(p) && p.mainThreadMs > 0).sort((a, b) => b.mainThreadMs - a.mainThreadMs);
-  for (const p of rest) parts.push({id: p.kind, ms: p.mainThreadMs, color: KIND_COLORS[p.kind as keyof typeof KIND_COLORS] ?? '#bcc3cd', piece: p});
-  const percents = allocateSquares(parts.map(s => ({mainThreadMs: s.ms})), 100);
-  const segments = parts.map((s, i) => ({...s, percent: percents[i]!}));
+  const split = splitTime(pieces);
+  const segments: ShareSegment[] = [];
+  if (split.appsMs > 0) segments.push({id: 'pieces', ms: split.appsMs, percent: split.appsPercent, color: PIECES_COLOR});
+  for (const o of split.others) {
+    segments.push({id: o.piece.kind, ms: o.ms, percent: o.percent, color: KIND_COLORS[o.piece.kind as keyof typeof KIND_COLORS] ?? '#bcc3cd', piece: o.piece});
+  }
   return {
-    totalMs: parts.reduce((a, s) => a + s.ms, 0),
+    totalMs: segments.reduce((a, s) => a + s.ms, 0),
     segments,
-    piecesCount: own.filter(p => p.mainThreadMs > 0).length,
-    piecesPercent: segments.find(s => s.id === 'pieces')?.percent ?? 0,
+    piecesCount: pieces.filter(p => isPiece(p) && p.mainThreadMs > 0).length,
+    piecesPercent: split.appsPercent,
   };
 }
 
@@ -79,9 +78,6 @@ export function glossaryNumbers(): GlossaryNumbers {
   return {
     ms: THRESHOLDS.mainThreadMs,
     kb: THRESHOLDS.transferKB,
-    share: {
-      check: Math.round((THRESHOLDS.boardSquares.check / BOARD_SQUARES) * 100),
-      checkmate: Math.round((THRESHOLDS.boardSquares.checkmate / BOARD_SQUARES) * 100),
-    },
+    share: THRESHOLDS.appsPercent,
   };
 }

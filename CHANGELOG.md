@@ -25,7 +25,8 @@ First public version.
 - Possible leftovers: failing app requests, duplicate libraries and legacy ScriptTags.
 - `--impact`: measures again with each app blocked and estimates the gain, flagging
   estimates that are within run-to-run noise. `--runs` and `--impact-top` control its cost.
-- Terminal summary, self-contained HTML report and JSON report.
+- Terminal summary, self-contained HTML report and JSON report. The JSON uses plain codes that do
+  not change with the language (`verdict`, `grade`, `totals.appsPercent`).
 - English and Spanish (`--lang es`).
 - Unit tests for attribution, grading, leftovers, impact and reports, and live tests against
   real public Shopify stores (`npm run test:live`).

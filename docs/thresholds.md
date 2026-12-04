@@ -20,10 +20,10 @@ The weight is the worse of the two:
 
 | Weight | JSON `grade` | Processor time | Data |
 | --- | --- | --- | --- |
-| Very heavy | `blunder` | 1000 ms or more | 1000 KB or more |
-| Heavy | `mistake` | 500 ms or more | 500 KB or more |
-| A bit heavy | `inaccuracy` | 150 ms or more | 200 KB or more |
-| Light | `good` | less | less |
+| Very heavy | `very-heavy` | 1000 ms or more | 1000 KB or more |
+| Heavy | `heavy` | 500 ms or more | 500 KB or more |
+| A bit heavy | `a-bit-heavy` | 150 ms or more | 200 KB or more |
+| Light | `light` | less | less |
 
 ### Why these numbers
 
@@ -70,15 +70,16 @@ The resulting weights were: 641 light, 89 a bit heavy, 33 heavy and 36 very heav
 
 | Verdict | JSON `verdict` | When |
 | --- | --- | --- |
-| Apps are too heavy | `checkmate` | any very heavy app or tag, or apps and tags take 50% of the processor time or more |
-| Apps are heavy | `check` | any heavy one, or apps and tags take 25% of the processor time or more |
-| Apps are light | `good-position` | anything else |
+| Apps are too heavy | `too-heavy` | any very heavy app or tag, or apps and tags take 50% of the processor time or more |
+| Apps are heavy | `heavy` | any heavy one, or apps and tags take 25% of the processor time or more |
+| Apps are light | `light` | anything else |
 
 Only apps and tags count. The theme, the page, Shopify and the browser are in the report for
 context, because they are not something you can uninstall.
 
-Internally the share is counted in 64ths of the processor time (the `squares` field in the JSON):
-the limits are 32 and 16 of 64, which is exactly 50% and 25%.
+The share is a whole percent: the processor time of all apps and tags together, rounded so that it
+and the rest of the page add up to 100. It is the number the report shows, and the JSON keeps it
+as `totals.appsPercent`, so the verdict never disagrees with what you read.
 
 On the same stores the verdicts were 14 "too heavy" and 3 "heavy". These are large brands with many
 apps and marketing tags, and their Lighthouse mobile scores were between 25 and 76, so a heavy

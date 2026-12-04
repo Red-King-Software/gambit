@@ -40,12 +40,14 @@ function fontFace(weight: number): string {
 
 const CROWN = `<svg class="crown" viewBox="0 0 74 70" width="28" height="26" aria-hidden="true"><path fill="#C8102E" d="M0 70V0L21.07 36.49L24 70Z"/><path fill="#C8102E" d="M29 70L24.73 21.24L37 0L49.27 21.24L45 70Z"/><path fill="#C8102E" d="M74 70V0L52.93 36.49L50 70Z"/></svg>`;
 
-const VERDICT_TONE = {'good-position': 'good', check: 'warn', checkmate: 'bad'} as const;
+const VERDICT_TONE = {light: 'good', heavy: 'warn', 'too-heavy': 'bad'} as const;
 const RATING_TONE: Record<Rating, IconName> = {good: 'good', average: 'warn', poor: 'bad'};
 /** Shown where a number is missing or was not measured. */
 const NONE = '-';
 /** How many of the three meter steps each weight fills. */
-const LEVEL: Record<Grade, number> = {blunder: 3, mistake: 2, inaccuracy: 1, good: 0};
+const LEVEL: Record<Grade, number> = {'very-heavy': 3, heavy: 2, 'a-bit-heavy': 1, light: 0};
+/** Light apps and tags under this share of the processor time go to the "lighter" list. */
+const MAIN_TABLE_SHARE = 0.01;
 
 /** `https://a.com/x.js?shop=...` → `a.com/x.js` (the full URL stays in the title). */
 function shortUrl(url: string): string {
@@ -184,7 +186,7 @@ export function renderHtml(report: Report): string {
   const t = strings(lang);
   const share = buildShare(report.pieces);
   const pieces = report.pieces.filter(isPiece);
-  const main = pieces.filter(p => p.squares > 0 || (p.grade && p.grade !== 'good'));
+  const main = pieces.filter(p => (p.grade && p.grade !== 'light') || (share.totalMs > 0 && p.mainThreadMs / share.totalMs >= MAIN_TABLE_SHARE));
   const minor = pieces.filter(p => !main.includes(p));
   const others = report.pieces.filter(p => !isPiece(p)).sort((a, b) => b.mainThreadMs - a.mainThreadMs || b.transferBytes - a.transferBytes);
   const tone = VERDICT_TONE[report.verdict];
@@ -202,7 +204,7 @@ export function renderHtml(report: Report): string {
     metric(t.metrics.transfer, t.metricHint.transfer, h(formatKB(report.totals.transferBytes, lang)), rateBelow(report.totals.transferBytes / 1024, METRIC_LIMITS.transferKB)),
   ].join('');
 
-  const first = main.find(p => p.grade && p.grade !== 'good');
+  const first = main.find(p => p.grade && p.grade !== 'light');
   const nextStep = first
     ? `<p class="next">${icon('arrow')}<span>${h(
         t.startWith(
@@ -334,7 +336,7 @@ h2{font-size:26px;margin-bottom:6px}
 .files:hover{color:var(--red)}
 .weight{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:999px;font-size:14px;font-weight:500;white-space:nowrap;border:1px solid transparent}
 .meter{display:inline-flex;gap:2px}.meter i{display:block;width:5px;height:12px;border-radius:1px;background:currentColor;opacity:.22}.meter i.on{opacity:1}
-.w-blunder{background:var(--bad-bg);color:var(--bad);border-color:#e0a7a2}.w-mistake{color:var(--bad);border-color:#d68d87}.w-inaccuracy{color:var(--warn);border-color:#d9b27a}.w-good{color:var(--good);border-color:#a9cdb8}
+.w-very-heavy{background:var(--bad-bg);color:var(--bad);border-color:#e0a7a2}.w-heavy{color:var(--bad);border-color:#d68d87}.w-a-bit-heavy{color:var(--warn);border-color:#d9b27a}.w-light{color:var(--good);border-color:#a9cdb8}
 .gain{font-weight:600;color:var(--good)}.gain.noise{font-weight:500;color:var(--ink-3)}
 .files-row td{background:var(--sunken);padding:4px 16px 16px}
 .how{font-size:14px;margin:10px 0 6px}.how b{color:var(--ink)}

@@ -20,7 +20,7 @@ const NAME_WIDTH = 24;
 const GREEN = '#2f9e6a';
 const AMBER = '#c98a12';
 const RED = '#e0525a';
-const GRADE_COLOR: Record<Grade, string> = {blunder: RED, mistake: RED, inaccuracy: AMBER, good: GREEN};
+const GRADE_COLOR: Record<Grade, string> = {'very-heavy': RED, heavy: RED, 'a-bit-heavy': AMBER, light: GREEN};
 const RATING_COLOR: Record<Rating, string> = {good: GREEN, average: AMBER, poor: RED};
 
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -70,7 +70,7 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   const text = (s: string) => wrapItems(s.split(' '), ' ', width);
 
   const share = buildShare(report.pieces);
-  const tone = {'good-position': GREEN, check: AMBER, checkmate: RED}[report.verdict];
+  const tone = {light: GREEN, heavy: AMBER, 'too-heavy': RED}[report.verdict];
   const lines: string[] = [];
   let host = report.finalUrl;
   try {
@@ -87,7 +87,7 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   lines.push(`  ${bold(fg(tone, t.verdict[report.verdict]))}`);
   lines.push(...text(t.shareSummary(share.piecesCount, formatPercent(share.piecesPercent, lang))));
   const pieces = report.pieces.filter(isPiece);
-  const first = pieces.find(p => p.grade && p.grade !== 'good');
+  const first = pieces.find(p => p.grade && p.grade !== 'light');
   if (first) {
     const amount = first.gradeReason === 'transfer' ? t.amountBytes(formatKB(first.transferBytes, lang)) : t.amountTime(formatMs(first.mainThreadMs, lang));
     lines.push(...text(t.startWith(ownerLabel(first, report, t), amount)));
@@ -95,7 +95,7 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
   for (const w of report.warnings) if (t.warnings[w]) lines.push(...wrapItems([fg(AMBER, '!'), ...t.warnings[w]!.split(' ')], ' ', width));
   lines.push('');
 
-  // Who takes the time: one bar instead of a board, and its legend in words.
+  // Who takes the time: one bar, and its legend in words.
   lines.push(`  ${bold(t.shareTitle)} ${dim(`(${formatMs(share.totalMs, lang)})`)}`);
   if (opts.color && share.segments.length) {
     const widths = share.segments.map(s => Math.max(1, Math.round((s.ms / share.totalMs) * BAR_CELLS)));
@@ -135,7 +135,7 @@ export function renderTerminal(report: Report, opts: TerminalOptions): string {
       dim(`  ${cols.weight.padEnd(weightWidth)}  ${cols.piece.padEnd(nameWidth)}  ${cols.time.padStart(7)}  ${cols.data.padStart(8)}${report.impact ? `  ${cols.impact}` : ''}`),
     );
     for (const p of top) {
-      const grade = p.grade ?? 'good';
+      const grade = p.grade ?? 'light';
       const full = label(p);
       const name = full.length > nameWidth ? `${full.slice(0, nameWidth - 1)}…` : full.padEnd(nameWidth);
       const impact = p.impact

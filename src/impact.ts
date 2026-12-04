@@ -85,7 +85,7 @@ export function estimate(baseline: RunSummary[], blocked: RunSummary[], patterns
 export function impactCandidates(pieces: Piece[], top?: number): Piece[] {
   const list = pieces
     .filter(p => isPiece(p) && p.blockPatterns.length > 0)
-    .filter(p => p.kind === 'app' ? p.mainThreadMs > 0 || p.transferBytes > 0 : p.grade !== 'good')
+    .filter(p => p.kind === 'app' ? p.mainThreadMs > 0 || p.transferBytes > 0 : p.grade !== 'light')
     .sort((a, b) => b.mainThreadMs - a.mainThreadMs || b.transferBytes - a.transferBytes);
   return top && top > 0 ? list.slice(0, top) : list;
 }

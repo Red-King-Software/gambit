@@ -101,7 +101,7 @@ describe('HTML report', () => {
   });
 
   it('names the weight of each app in words, never with chess marks', () => {
-    expect(html).toContain('<span class="weight w-blunder"><span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></span>Very heavy</span>');
+    expect(html).toContain('<span class="weight w-very-heavy"><span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></span>Very heavy</span>');
     expect(es).toContain('</span>Muy pesada</span>');
     for (const out of [html, es]) {
       expect(out).not.toMatch(/>\?\??!?</);
@@ -187,8 +187,15 @@ describe('HTML report', () => {
     }
   });
 
-  it('keeps the JSON values', () => {
-    expect(report('en').verdict).toBe('checkmate');
+  it('uses plain codes in the JSON, the same in every language', () => {
+    const r = report('es');
+    expect(r.verdict).toBe('too-heavy');
+    expect(r.pieces.find(p => p.name === 'Google Tag Manager')!.grade).toBe('very-heavy');
+    expect(r.totals.appsPercent).toBe(buildShare(r.pieces).piecesPercent);
+    const OLD_CODES = ['checkmate', 'check', 'good-position', 'blunder', 'mistake', 'inaccuracy', 'good'];
+    expect(OLD_CODES).not.toContain(r.verdict);
+    for (const p of r.pieces) if (p.grade) expect(OLD_CODES).not.toContain(p.grade);
+    expect(JSON.stringify(r)).not.toMatch(/"(squares|boardSquares)"/);
   });
 });
 

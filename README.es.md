@@ -170,10 +170,12 @@ const report = await runGambit('tutienda.com', {lang: 'es'});
 console.log(report.verdict, report.pieces.slice(0, 5));
 ```
 
-El JSON usa códigos cortos que no cambian con el idioma. `verdict` es `checkmate` (las apps pesan
-demasiado), `check` (pesan bastante) o `good-position` (pesan poco). Cada elemento de `pieces`
-tiene un `grade`: `blunder` (muy pesada), `mistake` (pesada), `inaccuracy` (algo pesada) o `good`
-(ligera), y `squares`, su parte del tiempo de procesador en sesenta y cuatroavos.
+El JSON usa códigos cortos en inglés que no cambian con el idioma. `verdict` es `too-heavy` (las
+apps pesan demasiado), `heavy` (pesan bastante) o `light` (pesan poco). Cada app y etiqueta de
+`pieces` tiene un `grade`: `very-heavy` (muy pesada), `heavy` (pesada), `a-bit-heavy` (algo
+pesada) o `light` (ligera). `totals.appsPercent` es el porcentaje entero del tiempo de procesador
+que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe y usa el
+veredicto.
 
 ## Desarrollo
 
