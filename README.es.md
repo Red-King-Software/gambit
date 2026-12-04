@@ -1,0 +1,186 @@
+<p align="center">
+  <img src="docs/crown.svg" width="56" alt="">
+</p>
+
+<h1 align="center">Gambit</h1>
+
+<p align="center"><strong>Sacrifica la app correcta. Recupera tu velocidad.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml"><img src="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-c8102e" alt="Licencia MIT"></a>
+</p>
+
+<p align="center"><a href="README.md">Read in English</a></p>
+
+Gambit mide qué apps y etiquetas de terceros ralentizan una tienda Shopify. Carga la tienda con
+Lighthouse en un móvil simulado, averigua quién ha puesto cada script y cada petición en la página
+(el tema, cada app, cada etiqueta, el propio Shopify) y enseña el resultado como un tablero de
+ajedrez: 64 casillas de tiempo del hilo principal, coloreadas por app.
+
+![El tablero: 64 casillas de tiempo del hilo principal, coloreadas por app](docs/screenshots/report-board.es.png)
+
+## Empezar
+
+Necesitas Node.js 22.19 o posterior y Google Chrome (o Chromium) instalado.
+
+```sh
+npx @red-king-software/gambit tutienda.com --lang es
+```
+
+Gambit muestra un resumen en el terminal y guarda dos archivos en la carpeta actual:
+
+- `gambit-tutienda.com.html`: un informe en un solo archivo, que puedes abrir sin conexión o
+  mandar a quien quieras. Sin peticiones externas y sin rastreo.
+- `gambit-tutienda.com.json`: los mismos datos, para tus propios scripts.
+
+Cada análisis tarda alrededor de un minuto. Los informes salen en inglés salvo que añadas
+`--lang es`.
+
+## Cómo leer el informe
+
+**El tablero.** Cada casilla es 1/64 del tiempo del hilo principal que necesita la página para
+cargar en un móvil de gama media (perfil móvil de Lighthouse: CPU simulada 4 veces más lenta y 4G
+lento). Las casillas de color son apps y etiquetas de terceros. Las grises son el tema, la propia
+página (HTML, estilos, scripts en línea), el código de Shopify y el trabajo que el navegador no
+atribuye a ningún script.
+
+**Anotaciones.** Cada app y cada etiqueta recibe una anotación de ajedrez según su tiempo de hilo
+principal o los datos que transfiere, lo que sea peor:
+
+| Signo | Nombre | Hilo principal | o transferido |
+| --- | --- | --- | --- |
+| `??` | Error grave | 1000 ms o más | 1000 KB o más |
+| `?` | Error | desde 500 ms | desde 500 KB |
+| `?!` | Imprecisión | desde 150 ms | desde 200 KB |
+| | Buena jugada | menos | menos |
+
+**Veredicto.**
+
+- **Jaque mate**: al menos un error grave, o apps y etiquetas ocupan 32 casillas o más (medio
+  tablero).
+- **Jaque**: al menos un error, o apps y etiquetas ocupan 16 casillas o más.
+- **Buena posición**: todo lo demás.
+
+El tema, Shopify y la página aparecen como contexto, pero nunca cuentan para el veredicto.
+En [docs/thresholds.md](docs/thresholds.md) se explica de dónde salen estas cifras (en inglés).
+
+![Apps y etiquetas, de más a menos pesadas, con su anotación](docs/screenshots/report-pieces.es.png)
+
+**Posibles restos.** Gambit señala código que a menudo se queda atrás al quitar una app:
+peticiones de apps que fallan (404, 500...), librerías cargadas más de una vez (dos copias de
+jQuery, por ejemplo) y ScriptTag antiguos. Son pistas, no certezas: compruébalas una a una antes
+de quitar nada.
+
+## Impacto: ¿qué ganarías sin cada app?
+
+```sh
+npx @red-king-software/gambit tutienda.com --impact --runs 3 --impact-top 5 --lang es
+```
+
+Con `--impact`, Gambit vuelve a cargar la tienda bloqueando cada app o etiqueta pesada (con
+`blockedUrlPatterns` de Chrome, así que en tu tienda no cambia nada) y compara las medianas: tiempo
+de hilo principal, Total Blocking Time, Largest Contentful Paint, puntuación y bytes.
+
+Los resultados de Lighthouse varían de una medición a otra, incluso en la misma página. Gambit marca
+como *dentro del ruido* cualquier ganancia menor que esa variación. Con una medición por prueba
+supone un 10 % de ruido; con `--runs 3` o más usa la dispersión entre tus propias mediciones de
+referencia. Más mediciones dan cifras más estables pero tardan más: en total son unas
+`runs x (1 + piezas probadas)` ejecuciones de Lighthouse, y para eso existe `--impact-top`.
+
+Bloquear una app es una simulación. La ganancia real al desinstalarla puede ser distinta, por
+ejemplo si otra app depende de ella o si la app deja código en el tema.
+
+## Opciones
+
+```text
+gambit <url-de-la-tienda> [opciones]
+
+  --impact            Vuelve a medir bloqueando cada app y estima la ganancia
+  --impact-top <n>    Con --impact, prueba solo las n apps y etiquetas más pesadas
+  --runs <n>          Mediciones de Lighthouse por prueba con --impact (por defecto 1)
+  --lang <en|es>      Idioma del informe (por defecto en)
+  --out <carpeta>     Carpeta de los informes (por defecto, la actual)
+  --json              Escribe el JSON en la salida estándar en vez del resumen
+  --no-html           No genera el informe HTML
+  --chrome-path <r>   Chrome o Chromium que usar
+  -h, --help          Muestra esta ayuda
+  -v, --version       Muestra la versión
+```
+
+Códigos de salida: `0` si se guarda el informe, `1` si falla el análisis y `2` si los argumentos no
+son válidos. Con `NO_COLOR=1` el terminal sale sin colores, y con `GAMBIT_DEBUG=1` se muestran los
+errores completos.
+
+![Resumen en el terminal](docs/screenshots/terminal.es.png)
+
+## Cómo sabe Gambit qué app es cada cosa
+
+Shopify deja marcas claras en el HTML y en las URL de una tienda con tema Liquid, y Gambit las lee
+en este orden:
+
+1. **Bloques de app y app embeds**: los comentarios `<!-- BEGIN app block: shopify://apps/<handle>/... -->`.
+   Todas las URL de dentro son de esa app, igual que los scripts en línea del bloque.
+2. **Extensiones de tema de las apps**: archivos bajo `cdn.shopify.com/extensions/<id>/`.
+3. **Píxeles web** (`/web-pixels@.../web-pixel-<id>@...`) y todo lo que cargan en su espacio aislado.
+4. **ScriptTag antiguos**, que Shopify enumera en la propia página (`asyncLoad`).
+5. **Proxies de app**: `/apps/...` en el dominio de la tienda.
+6. **Tema** (`/cdn/shop/t/<n>/`), **contenido de la tienda** (imágenes y archivos) y el propio
+   **Shopify**.
+7. **Proveedores conocidos** del conjunto abierto
+   [third-party-web](https://github.com/patrickhulce/third-party-web) (Google Tag Manager, Meta,
+   TikTok...).
+8. Lo demás es de la app que lo cargó o, si no, de una etiqueta con el nombre de su dominio.
+
+Cada fila del informe dice qué regla la colocó ("bloque de app en el HTML", "por
+nombre"...). En [docs/attribution.md](docs/attribution.md) están los detalles y lo que vimos al
+comprobar estos patrones en tiendas reales (en inglés).
+
+## Límites
+
+- Gambit mide una carga de una página, la URL que le das, en un móvil simulado. Prueba también una
+  ficha de producto o una colección: muchas apps pesan más ahí.
+- Los resultados cambian de una medición a otra. Compara mediciones hechas en la misma máquina y la
+  misma red.
+- Los píxeles web se ejecutan aislados (web workers o iframes separados), así que apenas usan el
+  hilo principal de la página. Sus peticiones y sus bytes sí cuentan.
+- El código que una app o una agencia pegó directamente en los archivos del tema cuenta como tema,
+  salvo que cargue un proveedor que Gambit pueda asociar a una app.
+- Las tiendas headless (Hydrogen y similares) no tienen bloques de app, así que las apps solo se
+  reconocen por los dominios de sus proveedores. El informe lo avisa.
+- Los nombres de las apps salen del identificador del bloque en el HTML (`judge-me-reviews` pasa a
+  "Judge Me Reviews") y pueden no coincidir exactamente con la App Store. Los píxeles web aparecen
+  por su número, porque la página no dice de qué app son.
+
+## Usarlo desde código
+
+```js
+import {runGambit, renderHtml} from '@red-king-software/gambit';
+
+const report = await runGambit('tutienda.com', {lang: 'es'});
+console.log(report.verdict, report.pieces.slice(0, 5));
+```
+
+## Desarrollo
+
+```sh
+npm ci
+npm run build
+npm test            # pruebas unitarias, sin red
+npm run test:live   # carga tiendas Shopify públicas reales con Lighthouse (necesita Chrome, unos minutos)
+```
+
+`npm run test:live` comprueba las reglas de atribución en tiendas reales. Puedes elegir las tiendas
+con `GAMBIT_LIVE_STORES=una.com,otra.com`.
+
+## Licencia y marcas
+
+MIT, consulta [LICENSE](LICENSE). Hecho por [Red King Software](https://github.com/Red-King-Software).
+
+Shopify es una marca registrada de Shopify Inc. Gambit es un proyecto independiente de código
+abierto y no está afiliado, respaldado ni patrocinado por Shopify Inc. Lighthouse es un proyecto de
+Google que se usa aquí bajo la licencia Apache 2.0. Los nombres de apps y proveedores pertenecen a
+sus dueños y solo se muestran para identificar el código que sirven.
+
+Las capturas de este README son de una tienda pública real medida el 4 de diciembre de 2026. No la
+nombramos: la idea es enseñar el informe, no juzgar una tienda.

@@ -1,0 +1,188 @@
+/**
+ * Shared types for Gambit.
+ */
+
+/** What kind of thing a request or a slice of main-thread time belongs to. */
+export type Kind =
+  /** A Shopify app: app block, theme app extension, web pixel, ScriptTag or app proxy. */
+  | 'app'
+  /** A third-party tag that Gambit could not link to an installed app (analytics, ads, chat...). */
+  | 'tag'
+  /** The store theme (or, on a headless store, its own storefront code). */
+  | 'theme'
+  /** The HTML document itself: parsing, styles, layout and inline scripts. */
+  | 'page'
+  /** Images and files uploaded to the store. */
+  | 'content'
+  /** Shopify platform code (checkout, analytics, web pixels manager...). */
+  | 'shopify'
+  /** Browser work that Chrome does not attribute to any URL. */
+  | 'browser';
+
+/** How Gambit knows where a request comes from. */
+export type Evidence =
+  | 'app-block'
+  | 'extension'
+  | 'scripttag'
+  | 'web-pixel'
+  | 'app-proxy'
+  | 'third-party-web'
+  | 'initiator'
+  | 'name-match'
+  | 'host'
+  | 'theme-path'
+  | 'shopify'
+  | 'document';
+
+/** One network request, as Gambit needs it. */
+export interface NetRecord {
+  url: string;
+  resourceType: string;
+  statusCode: number;
+  failed: boolean;
+  /** Bytes over the network (compressed, with headers). */
+  transferSize: number;
+  /** URL of the request that triggered this one, if Chrome knows it. */
+  initiatorUrl?: string;
+  frameId?: string;
+  /** 'page' | 'iframe' | 'worker' */
+  target?: string;
+}
+
+/** What the store HTML tells us about apps and the theme. */
+export interface PageFacts {
+  isShopify: boolean;
+  /** A Shopify store whose HTML has no Liquid theme (Hydrogen or another headless front end). */
+  headless: boolean;
+  /** Theme name from `Shopify.theme`, if any. */
+  theme?: {name?: string; schemaName?: string; schemaVersion?: string; id?: number | string};
+  /** `x.myshopify.com` */
+  shop?: string;
+  /** App blocks and app embeds found in the HTML. */
+  appBlocks: AppBlock[];
+  /** Script URLs loaded by the legacy ScriptTag loader (`asyncLoad`). */
+  scriptTags: string[];
+  /** Web pixels configured on the store. */
+  pixels: PixelConfig[];
+}
+
+export interface AppBlock {
+  /** App handle from `shopify://apps/<handle>/blocks/...` */
+  handle: string;
+  /** Block or embed name. */
+  block: string;
+  /** Absolute URLs referenced inside the block. */
+  urls: string[];
+  /** Versioned theme app extension ids found in `cdn.shopify.com/extensions/<id>/`. */
+  extensionIds: string[];
+  /** Character offsets of the block inside the HTML. */
+  range: [number, number];
+}
+
+export interface PixelConfig {
+  id: string;
+  /** 'APP' | 'CUSTOM' | other */
+  type: string;
+  apiClientId?: number;
+  /** 'STRICT' (web worker) | 'LAX' (iframe) */
+  runtimeContext?: string;
+}
+
+/** Where one URL belongs. */
+export interface Attribution {
+  /** Stable id of the owner, e.g. `app:judge-me-reviews`, `tag:Google Tag Manager`, `theme`. */
+  id: string;
+  kind: Kind;
+  name: string;
+  evidence: Evidence;
+  /** For apps: how the user can block it in an impact run. */
+  blockPattern?: string;
+}
+
+/** Everything measured for one owner (an app, a tag, the theme...). */
+export interface Piece {
+  id: string;
+  kind: Kind;
+  name: string;
+  evidence: Evidence[];
+  mainThreadMs: number;
+  transferBytes: number;
+  requests: number;
+  failedRequests: number;
+  /** Share of the 64 squares. */
+  squares: number;
+  grade?: Grade;
+  /** Why this grade (which threshold was crossed). */
+  gradeReason?: 'main-thread' | 'transfer';
+  blockPatterns: string[];
+  urls: PieceUrl[];
+  impact?: ImpactResult;
+}
+
+export interface PieceUrl {
+  url: string;
+  resourceType: string;
+  statusCode: number;
+  transferBytes: number;
+  mainThreadMs: number;
+  evidence: Evidence;
+}
+
+/** Chess annotation for a piece. `good` has no symbol. */
+export type Grade = 'blunder' | 'mistake' | 'inaccuracy' | 'good';
+
+export type Verdict = 'good-position' | 'check' | 'checkmate';
+
+export interface Metrics {
+  performanceScore: number | null;
+  fcp: number | null;
+  lcp: number | null;
+  tbt: number | null;
+  cls: number | null;
+  speedIndex: number | null;
+}
+
+export interface Leftover {
+  type: 'failing-requests' | 'duplicate-library' | 'scripttag';
+  pieceIds: string[];
+  /** Library name for duplicate-library. */
+  library?: string;
+  urls: {url: string; statusCode?: number; pieceId?: string}[];
+}
+
+export interface ImpactResult {
+  runs: number;
+  /** Estimated savings (baseline minus blocked). Positive is good. */
+  mainThreadMs: number;
+  tbtMs: number | null;
+  lcpMs: number | null;
+  transferBytes: number;
+  scorePoints: number | null;
+  /** True if the estimate is smaller than the spread seen between baseline runs. */
+  withinNoise: boolean;
+  patterns: string[];
+}
+
+export interface Report {
+  tool: {name: 'gambit'; version: string; lighthouseVersion: string};
+  url: string;
+  finalUrl: string;
+  fetchTime: string;
+  lang: 'en' | 'es';
+  formFactor: 'mobile';
+  facts: Omit<PageFacts, 'appBlocks'> & {appBlocks: {handle: string; block: string}[]};
+  metrics: Metrics;
+  totals: {mainThreadMs: number; transferBytes: number; requests: number};
+  verdict: Verdict;
+  pieces: Piece[];
+  leftovers: Leftover[];
+  impact?: {runs: number; baseline: BaselineSpread};
+  warnings: string[];
+}
+
+export interface BaselineSpread {
+  mainThreadMs: [number, number];
+  tbtMs: [number, number] | null;
+  lcpMs: [number, number] | null;
+  scorePoints: [number, number] | null;
+}

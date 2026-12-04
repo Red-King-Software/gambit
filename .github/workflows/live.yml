@@ -1,0 +1,30 @@
+name: Live stores
+
+# Loads real public Shopify stores with Lighthouse. Run by hand: results depend on the network
+# and on the stores, so this is not part of every push.
+on:
+  workflow_dispatch:
+    inputs:
+      stores:
+        description: Stores to test, comma separated (empty for the defaults)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:live
+        env:
+          GAMBIT_LIVE_STORES: ${{ inputs.stores }}

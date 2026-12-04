@@ -1,0 +1,51 @@
+# Contributing to Gambit
+
+Thanks for helping. Issues and pull requests are welcome in English or Spanish.
+
+## Getting started
+
+```sh
+npm ci
+npm run build
+npm test
+node dist/cli.js yourstore.com
+```
+
+You need Node.js 22.19 or later and Chrome or Chromium.
+
+## Where things are
+
+| Path | What it does |
+| --- | --- |
+| `src/lighthouse.ts` | Runs Lighthouse and collects requests, main-thread time per URL and the HTML |
+| `src/attribute/html.ts` | Reads app blocks, ScriptTags, web pixels and the theme from the HTML |
+| `src/attribute/classify.ts` | Decides who owns each URL ([rules](docs/attribution.md)) |
+| `src/analyze.ts` | Groups everything into pieces and fills the board |
+| `src/grade.ts` | Annotations and verdict ([thresholds](docs/thresholds.md)) |
+| `src/leftovers.ts` | Possible leftovers |
+| `src/impact.ts` | `--impact` estimates |
+| `src/report/` | HTML and terminal reports |
+| `src/i18n.ts` | Every visible text, in English and Spanish |
+
+## Rules of thumb
+
+- **Attribution changes need real examples.** Add the URL pattern to `test/fixtures/store.ts` or
+  `test/classify.test.ts`, and check it on a real store (`npm run test:live` or a manual run).
+  Use `.test` domains or well-known public URLs in tests, never private store data.
+- **Leftovers are hints.** Phrase them as possible leftovers, never as certainties.
+- **Every visible text goes through `src/i18n.ts`** in both languages. No em dashes.
+- **The HTML report stays one self-contained file**: no external requests, no tracking.
+- **Thresholds** change only with data. Explain the measurements in the pull request and update
+  `docs/thresholds.md`.
+- Update `CHANGELOG.md` when users will notice the change.
+
+## Labels
+
+Issues use a `type`-style label (`bug`, `enhancement`, `documentation`...), an `area:` label for
+the part of the code, and sometimes a `priority:` or `status:` label. `good first issue` marks
+small, well-defined tasks.
+
+## Reporting a security problem
+
+Please do not open a public issue. Report it privately from the repository's Security tab
+("Report a vulnerability").

@@ -1,0 +1,39 @@
+name: Bug report
+description: Gambit crashed, or attributed something to the wrong app, tag or owner.
+labels: ["bug", "status: triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Please do not paste private data (customer details, API keys, admin URLs).
+  - type: input
+    id: url
+    attributes:
+      label: Store URL
+      description: A public URL where the problem happens. Leave it empty if you prefer not to share it.
+      placeholder: https://example-store.com/
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What Gambit did, and what you expected instead. For a wrong attribution, include the request URL and the owner Gambit gave it.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      description: The command you ran and the terminal output. Run with GAMBIT_DEBUG=1 for full errors.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Gambit version
+      description: Output of `gambit --version`
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Node.js, Chrome and operating system
+      placeholder: Node 24.19, Chrome 143, Windows 11

@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest an improvement or a new check.
+labels: ["enhancement", "status: triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to find out about a store that Gambit does not tell you today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How Gambit could help. Real examples (public URLs, request patterns) are very welcome.

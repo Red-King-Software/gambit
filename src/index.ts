@@ -1,0 +1,16 @@
+/**
+ * Gambit: find out which apps slow down a Shopify store.
+ *
+ *   import {runGambit, renderHtml} from '@red-king-software/gambit';
+ *   const report = await runGambit('yourstore.com', {lang: 'en'});
+ */
+export {runGambit, normalizeStoreUrl, VERSION} from './gambit.js';
+export type {GambitOptions, ProgressEvent} from './gambit.js';
+export {analyze} from './analyze.js';
+export type {RunInput, Analysis} from './analyze.js';
+export {createClassifier} from './attribute/classify.js';
+export {parsePage} from './attribute/html.js';
+export {THRESHOLDS, gradePiece, allocateSquares, verdict} from './grade.js';
+export {renderHtml} from './report/html.js';
+export {renderTerminal} from './report/terminal.js';
+export type * from './types.js';

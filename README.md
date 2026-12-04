@@ -1,0 +1,179 @@
+<p align="center">
+  <img src="docs/crown.svg" width="56" alt="">
+</p>
+
+<h1 align="center">Gambit</h1>
+
+<p align="center"><strong>Sacrifice the right app. Win back your speed.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml"><img src="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c8102e" alt="MIT license"></a>
+</p>
+
+<p align="center"><a href="README.es.md">Leer en español</a></p>
+
+Gambit measures which apps and third-party tags slow down a Shopify store. It loads the store with
+Lighthouse on a simulated mobile phone, works out who put every script and request on the page
+(the theme, each app, each tag, Shopify itself) and shows the result as a chess board: 64 squares
+of main-thread time, coloured by app.
+
+![The board: 64 squares of main-thread time, coloured by app](docs/screenshots/report-board.png)
+
+## Quick start
+
+You need Node.js 22.19 or later and Google Chrome (or Chromium) installed.
+
+```sh
+npx @red-king-software/gambit yourstore.com
+```
+
+Gambit prints a summary in the terminal and writes two files in the current folder:
+
+- `gambit-yourstore.com.html`: a single, self-contained report you can open offline or send to
+  someone. No external requests, no tracking.
+- `gambit-yourstore.com.json`: the same data for your own scripts.
+
+A run takes about a minute. Reports are in English by default; add `--lang es` for Spanish.
+
+## Reading the report
+
+**The board.** Each square is 1/64 of the main-thread time the page needs while it loads on a
+mid-range phone (Lighthouse mobile profile: simulated 4x slower CPU and slow 4G). Coloured squares
+are apps and third-party tags. Grey squares are the theme, the page itself (HTML, styles, inline
+scripts), Shopify's own code and work the browser does not tie to any script.
+
+**Annotations.** Every app and tag gets a chess annotation, from its main-thread time or the data
+it transfers, whichever is worse:
+
+| Mark | Name | Main thread | or transferred |
+| --- | --- | --- | --- |
+| `??` | Blunder | 1000 ms or more | 1000 KB or more |
+| `?` | Mistake | from 500 ms | from 500 KB |
+| `?!` | Inaccuracy | from 150 ms | from 200 KB |
+| | Good move | less than that | less than that |
+
+**Verdict.**
+
+- **Checkmate**: at least one blunder, or apps and tags take 32 squares or more (half the board).
+- **Check**: at least one mistake, or apps and tags take 16 squares or more.
+- **Good position**: anything else.
+
+The theme, Shopify and the page are shown for context but never count towards the verdict.
+[docs/thresholds.md](docs/thresholds.md) explains where these numbers come from.
+
+![Apps and tags, heaviest first, with their annotations](docs/screenshots/report-pieces.png)
+
+**Possible leftovers.** Gambit points out code that often stays behind after an app is removed:
+app requests that fail (404, 500...), libraries loaded more than once (two copies of jQuery, for
+example) and legacy ScriptTags. These are hints, not certainties: check each one before you
+remove anything.
+
+## Impact: what would you win without each app?
+
+```sh
+npx @red-king-software/gambit yourstore.com --impact --runs 3 --impact-top 5
+```
+
+With `--impact`, Gambit loads the store again with each app or heavy tag blocked (Chrome's
+`blockedUrlPatterns`, so nothing is changed in your store) and compares the median results:
+main-thread time, Total Blocking Time, Largest Contentful Paint, performance score and bytes.
+
+Lighthouse results vary from one run to the next, even on the same page. Gambit marks any gain
+smaller than that variation as *within noise*. With one run per measurement it assumes 10% noise;
+with `--runs 3` or more it uses the spread between your own baseline runs. More runs give steadier
+numbers but take longer: the total is about `runs x (1 + pieces tested)` Lighthouse runs, which is
+why `--impact-top` exists.
+
+Blocking an app is a simulation. The real gain after uninstalling it can be different, for example
+if another app depends on it or if the app leaves code in the theme.
+
+## Options
+
+```text
+gambit <store-url> [options]
+
+  --impact            Measure again with each app blocked and estimate the gain
+  --impact-top <n>    With --impact, only test the n heaviest apps and tags
+  --runs <n>          Lighthouse runs per measurement with --impact (default 1)
+  --lang <en|es>      Report language (default en)
+  --out <dir>         Folder for the reports (default: current folder)
+  --json              Print the JSON report to stdout instead of the summary
+  --no-html           Do not write the HTML report
+  --chrome-path <p>   Chrome or Chromium to use
+  -h, --help          Show this help
+  -v, --version       Show the version
+```
+
+Exit codes: `0` when the report is written, `1` if the analysis fails, `2` for invalid arguments.
+Set `NO_COLOR=1` to turn off colours in the terminal, or `GAMBIT_DEBUG=1` to print full errors.
+
+![Terminal summary](docs/screenshots/terminal.png)
+
+## How Gambit knows which app is which
+
+Shopify leaves clear marks in the HTML and in the URLs of a Liquid store, and Gambit reads them in
+this order:
+
+1. **App blocks and app embeds**: `<!-- BEGIN app block: shopify://apps/<handle>/... -->` comments.
+   Every URL inside belongs to that app, and so do inline scripts inside the block.
+2. **Theme app extensions**: files under `cdn.shopify.com/extensions/<id>/`.
+3. **Web pixels** (`/web-pixels@.../web-pixel-<id>@...`) and everything they load in their sandbox.
+4. **Legacy ScriptTags**, listed by Shopify in the page (`asyncLoad`).
+5. **App proxies**: `/apps/...` on the store's own domain.
+6. **Theme** (`/cdn/shop/t/<n>/`), **store content** (images and files) and **Shopify** itself.
+7. **Known vendors** from the open [third-party-web](https://github.com/patrickhulce/third-party-web)
+   dataset (Google Tag Manager, Meta, TikTok...).
+8. Anything else belongs to the app that loaded it, or becomes a tag named after its domain.
+
+Each row of the report says which rule placed it ("app block in the HTML", "matched by name"...).
+[docs/attribution.md](docs/attribution.md) has the details and what we saw when we checked these
+patterns on real stores.
+
+## Limits
+
+- Gambit measures one load of one page, the URL you give it, on a simulated phone. Try a product
+  page or a collection too: apps are often heavier there.
+- Results change from run to run. Compare runs made on the same machine and network.
+- Web pixels run in sandboxes (web workers or isolated iframes), so they barely use the page's main
+  thread. Their requests and bytes still count.
+- Code that an app or an agency pasted directly into theme files counts as theme, unless it loads a
+  vendor Gambit can tie to an app.
+- Headless storefronts (Hydrogen and similar) have no app blocks, so apps are recognised only by
+  their vendors' domains. Gambit says so in the report.
+- App names come from the block handle in the HTML (`judge-me-reviews` becomes "Judge Me Reviews")
+  and may not match the App Store listing exactly. Web pixels are shown by id, because the page
+  does not say which app owns them.
+
+## Use it from code
+
+```js
+import {runGambit, renderHtml} from '@red-king-software/gambit';
+
+const report = await runGambit('yourstore.com', {lang: 'en'});
+console.log(report.verdict, report.pieces.slice(0, 5));
+```
+
+## Development
+
+```sh
+npm ci
+npm run build
+npm test            # unit tests, no network
+npm run test:live   # loads real public Shopify stores with Lighthouse (needs Chrome, a few minutes)
+```
+
+`npm run test:live` checks the attribution rules on real stores. You can choose the stores with
+`GAMBIT_LIVE_STORES=one.com,two.com`.
+
+## License and trademarks
+
+MIT, see [LICENSE](LICENSE). Made by [Red King Software](https://github.com/Red-King-Software).
+
+Shopify is a trademark of Shopify Inc. Gambit is an independent open-source project and is not
+affiliated with, endorsed by or sponsored by Shopify Inc. Lighthouse is a Google project used here
+under the Apache 2.0 license. App and vendor names belong to their owners and are shown only to
+identify the code they serve.
+
+The screenshots in this README come from a real public store measured on 4 December 2026. We do
+not name it: the point is to show the report, not to judge a store.

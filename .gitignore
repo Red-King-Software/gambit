@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+gambit-*.html
+gambit-*.json
+!docs/**/gambit-*.json
+*.log
+.DS_Store

@@ -1,0 +1,69 @@
+{
+  "name": "@red-king-software/gambit",
+  "version": "0.1.0",
+  "description": "Find out which apps slow down a Shopify store. Sacrifice the right app. Win back your speed.",
+  "keywords": [
+    "shopify",
+    "performance",
+    "lighthouse",
+    "apps",
+    "web-performance",
+    "third-party",
+    "cli",
+    "ecommerce"
+  ],
+  "homepage": "https://github.com/Red-King-Software/gambit#readme",
+  "bugs": {
+    "url": "https://github.com/Red-King-Software/gambit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Red-King-Software/gambit.git"
+  },
+  "license": "MIT",
+  "author": "Red King Software",
+  "type": "module",
+  "bin": {
+    "gambit": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.es.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.ts",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@fontsource/instrument-sans": "^5.3.0",
+    "chrome-launcher": "^1.2.3",
+    "lighthouse": "~13.7.0",
+    "third-party-web": "^0.30.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

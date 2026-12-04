@@ -1,0 +1,122 @@
+# How Gambit attributes requests
+
+Gambit has to answer one question for every request and every slice of main-thread time:
+**who put this on the page?** This document lists the rules, in the order Gambit applies them,
+and what we saw on real stores when we checked each one.
+
+## What we checked
+
+On 4 December 2026 we loaded the home page of 27 public, well-known stores with Lighthouse 13.7
+(mobile profile) and kept every request, the main-thread trace and the HTML. Of those 27:
+
+- 18 use a Liquid (Online Store 2.0) theme,
+- 7 are headless Shopify storefronts (Hydrogen on Oxygen or similar),
+- 2 turned out not to be Shopify stores.
+
+The figures below come from the 18 Liquid stores. We do not publish store names or per-store
+results; the point is to know which patterns are reliable.
+
+## The rules
+
+### 1. Ignored
+
+`_lighthouse-eval.js` (Lighthouse's own code), `chrome-extension:`, `data:` and `blob:` URLs.
+
+### 2. Shopify's proxy is unwrapped
+
+Some ScriptTag scripts are served through `https://cdn.shopify.com/proxy/<hash>/<host>/<path>`.
+Gambit reads them as `https://<host>/<path>`. **Seen:** 9 of 117 ScriptTag URLs.
+
+### 3. App blocks and app embeds
+
+Shopify wraps every app block and app embed in comments:
+
+```html
+<!-- BEGIN app block: shopify://apps/<handle>/blocks/<block>/<uuid> -->
+...
+<!-- END app block -->
+```
+
+Every URL inside the block belongs to that app, and so does the rest of that vendor: the same
+third-party-web entity, root domain or host (shared hosting such as `cloudfront.net` is claimed by
+full host only). If two apps claim the same vendor, nobody gets it.
+
+Inline scripts inside a block also count for the app: Chrome records the line and column of every
+script it runs, and Gambit checks whether that position falls inside a block.
+
+**Seen:** all 18 Liquid stores have app blocks (115 in total). 15 blocks contain no URL at all,
+which is why the next rules exist.
+
+### 4. Theme app extensions
+
+App files are served from `https://cdn.shopify.com/extensions/<id>/<folder>/assets/<file>`.
+The `<id>` is a per-version id, **not** the uuid in the block comment.
+
+- If the id appears inside an app block, the file is that app's.
+- App embeds add their scripts **after** the blocks, outside any block. **Seen:** 25 of 49
+  extension ids in the HTML were outside every block. For those, Gambit looks at what the script
+  loads (an embed that loads `sdk.<vendor>.com` belongs to the app that claims that vendor), then at
+  names: folder (`gdpr-backpack-990`) and file name (`consentmo_cookie_consent.js`).
+- If nothing matches, the extension becomes its own piece, named after its folder, or
+  "App extension <id>" when the folder is only a version or a date.
+
+### 5. Web pixels
+
+`/web-pixels@<build>/web-pixel-<id>@<version>/...` (app pixels), `/web-pixels@<build>/custom/web-pixel-<id>@...`
+(custom pixels) and `web-pixel-shopify-*` (Shopify's own). The pixel list in the HTML
+(`webPixelsConfigList`) says which are app pixels (`type: APP`) and which are custom (`CUSTOM`).
+Requests made inside a pixel's sandbox iframe belong to that pixel.
+
+**Seen:** 276 app pixels and 127 custom pixels across the 18 stores. Strict pixels run in web
+workers (352 worker scripts) and lax ones in sandboxed iframes (101). In our traces, each of those
+iframes used about 1 ms of main-thread time on the page: Chrome runs them in a separate process. So
+pixels show up in KB and requests, and barely on the board. That is a property of Shopify's
+sandbox, not a gap in Gambit.
+
+Pixels are named by id ("App pixel 1234"): the page does not say which app owns a pixel.
+
+### 6. Legacy ScriptTags
+
+The `asyncLoad` function Shopify prints in the page lists the ScriptTag URLs (`var urls = [...]`).
+Each one is an app; if it matches an app with a block (same vendor or name), it joins that app.
+
+**Seen:** all 18 Liquid stores still load ScriptTags (117 in total).
+
+### 7. App proxies
+
+Requests to `/apps/<path>` on the store's own domain go through an app proxy. They join whoever
+loaded them; if nobody can be found, they become "App proxy /apps/<path>". **Seen:** 13 of 18 stores.
+
+### 8. Theme, content and Shopify
+
+| Pattern | Owner |
+| --- | --- |
+| `/cdn/shop/t/<n>/...`, `cdn.shopify.com/s/files/.../t/<n>/assets/` | Theme |
+| `cdn.shopify.com/oxygen-v2/...` | Storefront code (headless) |
+| `/cdn/shop/files/`, `/products/`, `/collections/`... and `cdn.shopify.com/s/files/` | Store content |
+| `/cdn/shopifycloud/`, `/cdn/wpm/`, `cdn.shopify.com/*`, `*.shopify.com`, `*.shopifysvc.com`, `shop.app`, store endpoints such as `/cart`, `/checkouts`, `/api` | Shopify |
+| The HTML document (parsing, style, layout, inline scripts outside blocks) | Page |
+| Work Chrome does not tie to any URL | Browser |
+
+### 9. Name matching
+
+A vendor whose domain or third-party-web name matches **exactly one** installed app is linked to
+it, for example `rebuyengine.com` and `rebuy-personalization-engine`. Common words (app, reviews,
+marketing, sms, google, facebook...) are ignored so they cannot link anything on their own. These
+links are labelled "matched by name" in the report.
+
+### 10. Everything else
+
+Known vendors from [third-party-web](https://github.com/patrickhulce/third-party-web) become
+third-party tags under their name. An unknown host loaded by an app's script belongs to that app
+(Gambit follows the initiator chain). Otherwise it becomes a tag named after its domain, even when
+a tag manager loaded it: the report should name the vendor, not the container.
+
+## Limits
+
+- Gambit sees one page load of one page (the URL you give it), on a simulated mobile device.
+- App names come from the block handle (`judge-me-reviews` becomes "Judge Me Reviews"), which may
+  differ from the App Store name.
+- Code that an app or an agency pasted into theme files is part of the theme, unless it loads a
+  vendor that an app claims.
+- Headless storefronts have no app blocks: apps are recognised only by their vendors.
