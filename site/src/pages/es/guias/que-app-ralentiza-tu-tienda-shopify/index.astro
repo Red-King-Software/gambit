@@ -1,0 +1,211 @@
+---
+import Command from '../../../../components/Command.astro';
+import {Picture} from 'astro:assets';
+import Article from '../../../../layouts/Article.astro';
+import {PAGES, href} from '../../../../site';
+import pieces from '../../../../assets/screenshots/report-pieces.es.png';
+
+const toc: [string, string][] = [
+  ['por-que', 'Por qué las apps hacen lenta una tienda'],
+  ['paginas', '1. Mide las páginas correctas'],
+  ['repartir', '2. Reparte el tiempo según quién lo puso'],
+  ['leer', '3. Lee las cifras'],
+  ['confirmar', '4. Confirma antes de desinstalar'],
+  ['restos', '5. Limpia lo que dejan las apps'],
+  ['no-apps', 'Lo que no es una app'],
+  ['resumen', 'Resumen'],
+];
+---
+
+<Article
+  lang="es"
+  page="guide"
+  title="Cómo saber qué app ralentiza tu tienda Shopify"
+  description="Paso a paso: encuentra las apps que hacen lenta tu tienda Shopify, qué páginas medir, qué significan las cifras y cómo confirmarlo antes de desinstalar."
+  lead="Cada app que instalas puede añadir scripts, estilos y peticiones a tu tienda. Esta guía explica cómo encontrar las que más cuestan, cómo comprobar que quitarlas ayudaría y cómo limpiar lo que dejan atrás."
+  toc={toc}
+>
+  <h2 id="por-que">Por qué las apps hacen lenta una tienda</h2>
+  <p>
+    Una app de Shopify que muestra algo en la tienda (reseñas, un botón de chat, una venta cruzada, un aviso de cookies,
+    un píxel de seguimiento) tiene que poner código en la página. El móvil que abre tu tienda descarga ese código, lo lee
+    y lo ejecuta, muchas veces antes de que el visitante pueda desplazarse o pulsar. Una app ligera no es un problema.
+    Diez, más las etiquetas que añade el equipo de marketing, pueden llevarse más tiempo del móvil que el tema y el
+    contenido de la tienda juntos.
+  </p>
+  <p>
+    El coste no es igual en todos los dispositivos. Un ordenador ejecuta los scripts varias veces más rápido que un móvil
+    de gama media con una conexión lenta, y por eso Lighthouse mide con un móvil simulado cuyo procesador es cuatro veces
+    más lento que la máquina que hace la prueba. Si la tienda va bien en tu portátil, mídela como un móvil.
+  </p>
+
+  <h2 id="paginas">1. Mide las páginas correctas</h2>
+  <p>
+    Muchas apps solo cargan donde se usan: las reseñas y las ventas cruzadas en las fichas de producto, los filtros en
+    las colecciones, un carrito lateral en todas partes. Si solo mides la portada, no aparecen. Mide al menos:
+  </p>
+  <ul>
+    <li>la portada,</li>
+    <li>una colección con productos,</li>
+    <li>una ficha de producto, mejor si tiene reseñas.</li>
+  </ul>
+  <p>
+    Mide cada página primero en móvil. Los resultados de Lighthouse cambian de una carga a otra, así que haz en la misma
+    máquina y la misma red todas las mediciones que quieras comparar.
+  </p>
+  <p>Con Gambit, <code>--pages</code> encuentra una colección y un producto de la tienda y mide las tres:</p>
+  <Command text="npx @red-king-software/gambit tutienda.com --pages --lang es" />
+
+  <h2 id="repartir">2. Reparte el tiempo según quién lo puso</h2>
+  <p>
+    Lighthouse y las DevTools de Chrome pueden agrupar el trabajo de una página por terceros, según el dominio del que
+    viene cada archivo. Es un buen comienzo, pero en Shopify esconde mucho. Muchas apps sirven sus archivos desde el
+    propio CDN de Shopify (<code>cdn.shopify.com/extensions/…</code>), así que al agrupar por dominio acaban todas juntas
+    como "Shopify". Los scripts que una app escribe dentro de la página ni siquiera tienen archivo propio. Y cuando una app
+    carga una librería desde un CDN público como jsDelivr, el tiempo se lo lleva el CDN, no la app que la eligió.
+  </p>
+  <p>Shopify sí deja marcas que dicen qué app puso cada cosa en la página:</p>
+  <ul>
+    <li>
+      <strong>Los bloques y las incrustaciones de app</strong> van entre comentarios como
+      <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code>, que llevan el nombre de la app.
+    </li>
+    <li>
+      <strong>Las extensiones de tema de las apps</strong> sirven sus archivos desde
+      <code>cdn.shopify.com/extensions/&lt;id&gt;/</code>.
+    </li>
+    <li><strong>Los píxeles web</strong> se ejecutan en entornos aislados que aparecen en la página, cada uno con su id.</li>
+    <li>
+      <strong>Los ScriptTag antiguos</strong> aparecen en una función de la página llamada <code>asyncLoad</code>.
+    </li>
+  </ul>
+  <p>
+    Se pueden leer a mano con el código fuente de la página y el panel Network de las DevTools, pero es lento. Gambit las
+    lee por ti, sigue qué script cargó a cuál y añade la lista abierta de proveedores conocidos de
+    <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a>. Así cada app y cada etiqueta se queda
+    con el tiempo de procesador y los datos de todo lo que trajo.
+  </p>
+  <figure class="shot">
+    <Picture
+      src={pieces}
+      alt="Apps y etiquetas, de más a menos pesadas, cada una con su peso en palabras"
+      formats={['avif', 'webp']}
+      widths={[640, 960, 1280]}
+      sizes="(min-width: 64rem) 42rem, calc(100vw - 2.5rem)"
+    />
+    <figcaption>Apps y etiquetas de una tienda real, de más a menos pesadas. Cada fila dice qué regla la colocó.</figcaption>
+  </figure>
+
+  <h2 id="leer">3. Lee las cifras</h2>
+  <p>De cada app o etiqueta importan dos cifras:</p>
+  <ul>
+    <li>
+      <strong>Tiempo de procesador</strong> (Lighthouse lo llama tiempo del hilo principal): lo que tarda el móvil en leer
+      y ejecutar sus scripts y el trabajo que provocan. Mientras el hilo principal está ocupado, la página no responde.
+    </li>
+    <li><strong>Datos</strong>: lo que descarga, comprimido, tal como llega.</li>
+  </ul>
+  <p>
+    Lighthouse considera bueno unos 2 segundos de trabajo del hilo principal para una página entera. Gambit usa ese
+    presupuesto para pesar cada app o etiqueta, por la peor de las dos cifras:
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Peso</th><th scope="col">Tiempo de procesador</th><th scope="col">o datos</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Muy pesada</th><td>1000 ms o más</td><td>1000 KB o más</td></tr>
+        <tr><th scope="row">Pesada</th><td>desde 500 ms</td><td>desde 500 KB</td></tr>
+        <tr><th scope="row">Algo pesada</th><td>desde 150 ms</td><td>desde 200 KB</td></tr>
+        <tr><th scope="row">Ligera</th><td>menos</td><td>menos</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Empieza por las muy pesadas y las pesadas. Mira también lo que se llevan todas las apps y etiquetas juntas: si es la
+    mitad del tiempo de procesador o más, la página dedica más tiempo a las apps que a todo lo demás, y ningún arreglo del
+    tema lo compensará.
+  </p>
+  <p>
+    Las cifras de la página dicen si el visitante lo nota: el tiempo hasta ver lo principal (Largest Contentful Paint) y
+    el tiempo sin responder (Total Blocking Time). Las apps que se ejecutan pronto suelen subir las dos.
+  </p>
+
+  <h2 id="confirmar">4. Confirma antes de desinstalar</h2>
+  <p>
+    Una app pesada no siempre se puede quitar: quizá vende más de lo que cuesta. Antes de decidir, calcula lo que ganarías
+    sin ella. Hay dos formas:
+  </p>
+  <ul>
+    <li>
+      <strong>Bloquearla en una prueba.</strong> Con <code>--impact</code>, Gambit vuelve a cargar la tienda bloqueando
+      cada app o etiqueta pesada en su propio Chrome, así que en tu tienda no cambia nada, y compara los resultados. Una
+      ganancia menor que la diferencia normal entre dos cargas sale como dentro del ruido. Usa <code>--runs 3</code> para
+      cifras más estables.
+    </li>
+    <li>
+      <strong>Desactivarla y volver a medir.</strong> Muchas apps se pueden desactivar en el editor de temas
+      (incrustaciones de app) o en una copia del tema. Mide antes y después, en la misma máquina, y compara los dos
+      informes con <code>gambit compare</code>.
+    </li>
+  </ul>
+  <Command text="npx @red-king-software/gambit tutienda.com --impact --runs 3 --impact-top 5 --lang es" />
+  <div class="callout">
+    <p>
+      Bloquear una app es una simulación. La ganancia real al desinstalarla puede ser distinta, por ejemplo si otra app
+      depende de ella o si dejó código en el tema. Bloquear un gestor de etiquetas bloquea también todas las que carga.
+    </p>
+  </div>
+
+  <h2 id="restos">5. Limpia lo que dejan las apps</h2>
+  <p>
+    Desinstalar una app no siempre quita su código. Las apps que se instalaron pegando código en los archivos del tema, o
+    que añadieron un ScriptTag antiguo, pueden seguir cargando cuando ya no están. Señales que buscar:
+  </p>
+  <ul>
+    <li>peticiones al servidor de una app que fallan (404, 500…), porque la app ya no responde para tu tienda,</li>
+    <li>la misma librería cargada más de una vez, como dos copias de jQuery,</li>
+    <li>ScriptTag antiguos de apps que ya no usas.</li>
+  </ul>
+  <p>
+    Gambit los señala como posibles restos. Son pistas, no certezas: compruébalos uno a uno en el código del tema, mejor
+    en una copia, antes de quitar nada.
+  </p>
+
+  <h2 id="no-apps">Lo que no es una app</h2>
+  <p>No todo lo lento de una tienda es una app, y parte de ello no se puede desinstalar:</p>
+  <ul>
+    <li>
+      <strong>Los scripts del propio Shopify</strong>, como el cargador del gestor de píxeles web o los botones de pago
+      dinámicos. En 40 páginas de 14 tiendas que medimos en diciembre de 2026, los scripts en línea fuera de los bloques de
+      app se llevaron 14,1 s de procesador, y 6,6 s eran del propio Shopify.
+    </li>
+    <li>
+      <strong>El tema</strong>: sus scripts, sus carruseles y las librerías que carga. El código que una agencia pegó en los
+      archivos del tema también cuenta como tema.
+    </li>
+    <li><strong>El contenido de la tienda</strong>: las imágenes y vídeos grandes pesan sobre todo en datos, no en procesador.</li>
+  </ul>
+  <p>
+    Gambit los muestra como contexto y los deja fuera del veredicto sobre las apps, para que el veredicto señale lo que de
+    verdad puedes cambiar quitando o sustituyendo una app.
+  </p>
+
+  <h2 id="resumen">Resumen</h2>
+  <ol>
+    <li>Mide la portada, una colección y un producto, en móvil.</li>
+    <li>Reparte el tiempo de procesador y los datos por app y etiqueta, no por dominio.</li>
+    <li>Empieza por las muy pesadas y las pesadas, y por lo que se llevan todas juntas.</li>
+    <li>Calcula la ganancia bloqueando cada una, o desactivándola y volviendo a medir.</li>
+    <li>Busca restos de apps que ya quitaste.</li>
+    <li>Vuelve a medir en la misma máquina después de cada cambio, y compara.</li>
+  </ol>
+  <Command text="npx @red-king-software/gambit tutienda.com --pages --lang es" />
+
+  <div class="next">
+    <p>
+      Siguiente: <a href={href(PAGES.method.es)}>cómo distingue Gambit unas apps de otras y de dónde salen sus límites</a>.
+    </p>
+  </div>
+</Article>

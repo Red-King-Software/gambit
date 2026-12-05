@@ -4,6 +4,7 @@
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-c8102e)](LICENSE)
 
 Descubre qué apps hacen lenta tu tienda Shopify. [Read in English](README.md).
+Guía y web: [red-king-software.github.io/gambit](https://red-king-software.github.io/gambit/es/).
 
 Gambit mide qué apps y etiquetas de terceros ralentizan una tienda Shopify. Carga la tienda con
 Lighthouse en un móvil y en un ordenador simulados, averigua quién ha puesto cada script y cada

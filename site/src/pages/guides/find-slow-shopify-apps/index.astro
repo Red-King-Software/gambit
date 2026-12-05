@@ -1,0 +1,206 @@
+---
+import Command from '../../../components/Command.astro';
+import {Picture} from 'astro:assets';
+import Article from '../../../layouts/Article.astro';
+import {PAGES, href} from '../../../site';
+import pieces from '../../../assets/screenshots/report-pieces.png';
+
+const toc: [string, string][] = [
+  ['why', 'Why apps slow a store down'],
+  ['pages', '1. Measure the right pages'],
+  ['split', '2. Split the time by who added it'],
+  ['read', '3. Read the numbers'],
+  ['confirm', '4. Confirm before you uninstall'],
+  ['leftovers', '5. Clean up what apps leave behind'],
+  ['not-apps', 'What is not an app'],
+  ['checklist', 'Checklist'],
+];
+---
+
+<Article
+  lang="en"
+  page="guide"
+  title="How to find which app is slowing down your Shopify store"
+  description="Step by step: find the Shopify apps and tags that slow your store, which pages to measure, what the numbers mean and how to confirm before you uninstall."
+  lead="Every app you install can add scripts, styles and requests to your storefront. This guide shows how to find the ones that cost the most, how to check that removing them would help, and how to clean up what they leave behind."
+  toc={toc}
+>
+  <h2 id="why">Why apps slow a store down</h2>
+  <p>
+    A Shopify app that shows something on the storefront (reviews, a chat button, an upsell, a cookie banner, a
+    tracking pixel) has to put code on the page. The phone that opens your store downloads that code, reads it and runs
+    it, often before the visitor can scroll or tap. One light app is not a problem. Ten of them, plus the tags a marketing
+    team adds, can take more of the phone's time than the theme and the store content together.
+  </p>
+  <p>
+    The cost is not the same on every device. A desktop computer runs scripts several times faster than a mid-range
+    phone on a slow connection, which is why Lighthouse measures with a simulated phone whose processor is four times
+    slower than the machine running the test. If a store feels fine on your laptop, measure it as a phone.
+  </p>
+
+  <h2 id="pages">1. Measure the right pages</h2>
+  <p>
+    Many apps only load where they are used: reviews and upsells on product pages, filters on collections, a cart drawer
+    everywhere. Measuring only the home page misses them. Measure at least:
+  </p>
+  <ul>
+    <li>the home page,</li>
+    <li>a collection page with products on it,</li>
+    <li>a product page, ideally one with reviews.</li>
+  </ul>
+  <p>
+    Measure each page on mobile first. Lighthouse results also change from one load to the next, so make every
+    measurement you want to compare on the same machine and network.
+  </p>
+  <p>With Gambit, <code>--pages</code> finds a collection and a product on the store and measures all three:</p>
+  <Command text="npx @red-king-software/gambit yourstore.com --pages" />
+
+  <h2 id="split">2. Split the time by who added it</h2>
+  <p>
+    Lighthouse and Chrome DevTools can group the work on a page by third party, using the domain each file comes from.
+    That is a good start, but on Shopify it hides a lot. Many apps serve their files from Shopify's own CDN
+    (<code>cdn.shopify.com/extensions/…</code>), so a grouping by domain lumps them together as "Shopify". Scripts an
+    app prints inside the page have no file of their own at all. And when an app loads a library from a public CDN such as
+    jsDelivr, the time goes to the CDN, not to the app that chose it.
+  </p>
+  <p>Shopify does leave marks that say which app put what on the page:</p>
+  <ul>
+    <li>
+      <strong>App blocks and app embeds</strong> are wrapped in comments like
+      <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code>, which name the app.
+    </li>
+    <li>
+      <strong>Theme app extensions</strong> serve their files from <code>cdn.shopify.com/extensions/&lt;id&gt;/</code>.
+    </li>
+    <li><strong>Web pixels</strong> run in sandboxes listed in the page, each with its own id.</li>
+    <li><strong>Legacy ScriptTags</strong> are listed by Shopify in a function in the page called <code>asyncLoad</code>.</li>
+  </ul>
+  <p>
+    Reading those marks by hand is possible with the page source and the DevTools Network panel, but slow. Gambit reads
+    them for you, follows which script loaded which, and adds the open
+    <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a> list of known vendors. Each app and tag
+    then gets the processor time and data of everything it brought in.
+  </p>
+  <figure class="shot">
+    <Picture
+      src={pieces}
+      alt="Apps and tags, heaviest first, each with its weight in words"
+      formats={['avif', 'webp']}
+      widths={[640, 960, 1280]}
+      sizes="(min-width: 64rem) 42rem, calc(100vw - 2.5rem)"
+    />
+    <figcaption>Apps and tags of a real store, heaviest first. Each row says which rule placed it.</figcaption>
+  </figure>
+
+  <h2 id="read">3. Read the numbers</h2>
+  <p>Two numbers matter for each app or tag:</p>
+  <ul>
+    <li>
+      <strong>Processor time</strong> (Lighthouse calls it main-thread time): how long the phone spends parsing and
+      running its scripts and the work they trigger. While the main thread is busy, the page cannot respond to taps.
+    </li>
+    <li><strong>Data</strong>: how much it downloads, compressed, as it arrives.</li>
+  </ul>
+  <p>
+    Lighthouse considers about 2 seconds of main-thread work good for a whole page. Gambit uses that budget to weigh each
+    app or tag, by whichever of the two is worse:
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Weight</th><th scope="col">Processor time</th><th scope="col">or data</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Very heavy</th><td>1000 ms or more</td><td>1000 KB or more</td></tr>
+        <tr><th scope="row">Heavy</th><td>from 500 ms</td><td>from 500 KB</td></tr>
+        <tr><th scope="row">A bit heavy</th><td>from 150 ms</td><td>from 200 KB</td></tr>
+        <tr><th scope="row">Light</th><td>less than that</td><td>less than that</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Start with the very heavy and heavy ones. Also look at the share of all apps and tags together: when they take half of
+    the processor time or more, the page spends more time on apps than on everything else, and no single fix to the theme
+    will make up for it.
+  </p>
+  <p>
+    The page numbers tell you whether visitors feel it: the time until the main content shows (Largest Contentful Paint)
+    and the time the page cannot respond (Total Blocking Time). Apps that run early tend to push both up.
+  </p>
+
+  <h2 id="confirm">4. Confirm before you uninstall</h2>
+  <p>
+    A heavy app is not always one you can remove: it may sell more than it costs. Before you decide, estimate what you
+    would gain without it. There are two ways:
+  </p>
+  <ul>
+    <li>
+      <strong>Block it in a test run.</strong> Gambit's <code>--impact</code> loads the store again with each heavy app or
+      tag blocked in its own Chrome, so nothing changes in your store, and compares the results. Any gain smaller than the
+      normal difference between two loads is marked as within noise. Use <code>--runs 3</code> for steadier numbers.
+    </li>
+    <li>
+      <strong>Turn it off and measure again.</strong> Many apps can be switched off in the theme editor (App embeds) or on
+      a duplicate of the theme. Measure before and after, on the same machine, and compare the two reports with
+      <code>gambit compare</code>.
+    </li>
+  </ul>
+  <Command text="npx @red-king-software/gambit yourstore.com --impact --runs 3 --impact-top 5" />
+  <div class="callout">
+    <p>
+      Blocking an app is a simulation. The real gain after uninstalling can be different, for example if another app
+      depends on it or if it left code in the theme. Blocking a tag manager also blocks every tag it loads.
+    </p>
+  </div>
+
+  <h2 id="leftovers">5. Clean up what apps leave behind</h2>
+  <p>
+    Uninstalling an app does not always remove its code. Apps that were installed by pasting code into theme files, or
+    that added a legacy ScriptTag, can keep loading after they are gone. Signs to look for:
+  </p>
+  <ul>
+    <li>requests to an app's server that fail (404, 500…), because the app no longer answers for your store,</li>
+    <li>the same library loaded more than once, such as two copies of jQuery,</li>
+    <li>legacy ScriptTags of apps you no longer use.</li>
+  </ul>
+  <p>
+    Gambit lists these as possible leftovers. They are hints, not certainties: check each one in the theme code, ideally
+    on a duplicate of the theme, before you remove anything.
+  </p>
+
+  <h2 id="not-apps">What is not an app</h2>
+  <p>Not everything slow on a store is an app, and some of it you cannot uninstall:</p>
+  <ul>
+    <li>
+      <strong>Shopify's own scripts</strong>, such as the loader of the web pixels manager or the dynamic checkout buttons.
+      Across 40 pages of 14 stores we measured in December 2026, inline scripts outside app blocks took 14.1 s of
+      processor time, and 6.6 s of that was Shopify's own.
+    </li>
+    <li>
+      <strong>The theme</strong>: its scripts, its sliders and the libraries it loads. Code that an agency pasted into theme
+      files also counts as theme.
+    </li>
+    <li><strong>The store content</strong>: large images and videos weigh mostly in data, not in processor time.</li>
+  </ul>
+  <p>
+    Gambit shows these for context and keeps them out of the verdict on apps, so the verdict points at what you can
+    actually change by removing or replacing an app.
+  </p>
+
+  <h2 id="checklist">Checklist</h2>
+  <ol>
+    <li>Measure the home page, a collection and a product, on mobile.</li>
+    <li>Split the processor time and data by app and tag, not by domain.</li>
+    <li>Start with the very heavy and heavy ones, and with the total share of apps.</li>
+    <li>Estimate the gain by blocking each one, or by turning it off and measuring again.</li>
+    <li>Look for leftovers of apps you already removed.</li>
+    <li>Measure again on the same machine after every change, and compare.</li>
+  </ol>
+  <Command text="npx @red-king-software/gambit yourstore.com --pages" />
+
+  <div class="next">
+    <p>
+      Next: <a href={href(PAGES.method.en)}>how Gambit tells apps apart and where its limits come from</a>.
+    </p>
+  </div>
+</Article>

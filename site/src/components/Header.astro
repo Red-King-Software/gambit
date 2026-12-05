@@ -1,0 +1,83 @@
+---
+import Crown from './Crown.astro';
+import {NAV, PAGES, SITE, href, type Lang, type PageKey} from '../site';
+
+interface Props {
+  lang: Lang;
+  page?: PageKey;
+}
+const {lang, page} = Astro.props;
+const t = NAV[lang];
+const other: Lang = lang === 'en' ? 'es' : 'en';
+const switchTo = href(PAGES[page ?? 'home'][other]);
+---
+
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="brand" href={href(PAGES.home[lang])}>
+      <Crown size={24} />
+      <span>Gambit</span>
+    </a>
+    <nav aria-label={t.menu}>
+      <ul>
+        <li>
+          <a href={href(PAGES.guide[lang])} aria-current={page === 'guide' ? 'page' : undefined}>{t.guide}</a>
+        </li>
+        <li>
+          <a href={href(PAGES.method[lang])} aria-current={page === 'method' ? 'page' : undefined}>{t.method}</a>
+        </li>
+        <li><a href={SITE.repo}>GitHub</a></li>
+        <li>
+          <a href={switchTo} hreflang={other} lang={other}>{t.other}</a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .site-header {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.9rem 0;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 1.15rem;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.95rem;
+  }
+
+  nav a {
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  nav a:hover,
+  nav a[aria-current='page'] {
+    color: var(--red-text);
+    text-decoration: underline;
+  }
+</style>

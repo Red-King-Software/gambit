@@ -4,6 +4,7 @@
 [![MIT license](https://img.shields.io/badge/license-MIT-c8102e)](LICENSE)
 
 Find out which apps slow down your Shopify store. [Leer en español](README.es.md).
+Guide and website: [red-king-software.github.io/gambit](https://red-king-software.github.io/gambit/).
 
 Gambit measures which apps and third-party tags slow down a Shopify store. It loads the store with
 Lighthouse on a simulated phone and on a desktop computer, works out who put every script and

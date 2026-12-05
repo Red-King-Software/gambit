@@ -19,6 +19,18 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
+  # The website in site/ has its own dependencies (Astro), apart from the package.
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      site:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

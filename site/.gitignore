@@ -1,0 +1,5 @@
+.astro/
+dist/
+# Copied from docs/ before each build (scripts/copy-assets.mjs).
+src/assets/screenshots/
+public/favicon.svg

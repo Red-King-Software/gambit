@@ -1,0 +1,17 @@
+{
+  "name": "gambit-site",
+  "private": true,
+  "type": "module",
+  "description": "The website of Gambit, published on GitHub Pages.",
+  "scripts": {
+    "assets": "node scripts/copy-assets.mjs",
+    "dev": "npm run assets && astro dev",
+    "build": "npm run assets && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.7",
+    "@fontsource/instrument-sans": "^5.3.0",
+    "astro": "^7.4.14"
+  }
+}
