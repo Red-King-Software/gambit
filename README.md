@@ -38,6 +38,18 @@ Folder (Enter = C:\Users\you): reports
 A run takes about two minutes, one per device. Add `--mobile` or `--desktop` to measure only one.
 Reports are in English by default; add `--lang es` for Spanish.
 
+While it measures, Gambit shows the step that is running with its time, and a bar with the time
+left once a run has finished:
+
+```text
+Analysing https://yourstore.com/ on mobile and desktop
+  ✓ Mobile · Store loaded with Lighthouse  58 s
+  ⠹ Desktop · Loading the store with Lighthouse  21 s
+    ━━━━━━━━━━━━━━━━━━━━━━────────  73%  about 40 s left
+```
+
+In CI, in a pipe, or with `NO_COLOR` or `TERM=dumb`, it prints one plain line per step instead.
+
 To save without being asked, in a script or in CI, say what and where:
 
 ```sh

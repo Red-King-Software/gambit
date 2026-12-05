@@ -8,17 +8,15 @@ import {join} from 'node:path';
 import {createInterface} from 'node:readline/promises';
 import {parseArgs} from 'node:util';
 import {compareReports, readReport} from './compare.js';
-import {normalizeStoreUrl, runGambit, VERSION, type ProgressEvent} from './gambit.js';
+import {normalizeStoreUrl, runGambit, VERSION} from './gambit.js';
 import {strings, type Lang} from './i18n.js';
+import {canAnimate, createReporter} from './progress.js';
 import {renderCompareTerminal} from './report/compare-terminal.js';
 import {renderTerminal, useColor} from './report/terminal.js';
 import {askFolder, askFormats, parseSaveOption, prepareOutDir, reportBaseName, saveReports, type Ask, type SaveFormat} from './save.js';
 import type {FormFactor, Report} from './types.js';
 
 export {reportBaseName};
-
-/** Rough Lighthouse run time, for the impact estimate shown before it starts. */
-const SECONDS_PER_RUN = 35;
 
 function compare(paths: string[], values: {lang?: string; json?: boolean; out?: string}): number {
   const lang: Lang = values.lang === 'es' ? 'es' : 'en';
@@ -141,22 +139,22 @@ async function main(argv: string[]): Promise<number> {
   // Questions only in a real terminal, and never when stdout carries the JSON.
   const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY) && !values.json;
 
-  // Progress goes to stderr so `--json > file` stays clean.
+  // Progress goes to stderr so `--json > file` stays clean: a spinner and a bar in a terminal,
+  // plain lines anywhere else.
   const log = (line: string) => process.stderr.write(`${line}\n`);
-  let profile = '';
-  const step = (line: string) => log(formFactors.length > 1 ? `[${profile}] ${line.trimStart()}` : line);
-  const onProgress = (e: ProgressEvent) => {
-    if (e.type === 'baseline') step(t.cli.baseline(e.run, e.of));
-    else if (e.type === 'analysed') step(t.cli.analysed);
-    else if (e.type === 'impact-plan') step(t.cli.impactPlan(e.pieces, e.runs, Math.max(1, Math.round((e.runs * SECONDS_PER_RUN) / 60))));
-    else if (e.type === 'impact') step(t.cli.impact(e.piece, e.index, e.of, e.run, e.runsPerPiece));
-  };
+  const progress = createReporter(process.stderr, {
+    t,
+    lang,
+    profiles: formFactors,
+    baselineRuns: values.impact ? (runs ?? 1) : 1,
+    impact: values.impact,
+    live: canAnimate(process.stderr),
+  });
 
-  log(t.cli.loading(url, formFactors));
+  progress.note(t.cli.loading(url, formFactors));
   const reports: Report[] = [];
   try {
-    for (const formFactor of formFactors) {
-      profile = t.profile[formFactor];
+    for (const [index, formFactor] of formFactors.entries()) {
       reports.push(
         await runGambit(url, {
           lang,
@@ -165,11 +163,13 @@ async function main(argv: string[]): Promise<number> {
           impactTop,
           chromePath: values['chrome-path'],
           formFactor,
-          onProgress,
+          onProgress: e => progress.gambit(e, index),
         }),
       );
     }
+    progress.finish();
   } catch (error) {
+    progress.fail();
     console.error(t.cli.failed((error as Error).message));
     if (process.env.GAMBIT_DEBUG) console.error(error);
     return 1;
@@ -201,10 +201,15 @@ async function main(argv: string[]): Promise<number> {
     if (!formats.length) return 0;
     outDir ??= (await askFolder(ask, t, log, process.cwd())) ?? undefined;
     if (!outDir) return 0;
-    const files = await saveReports(reports, formats, outDir, {chromePath: values['chrome-path'], onPdf: () => log(t.cli.makingPdf)});
+    const files = await saveReports(reports, formats, outDir, {
+      chromePath: values['chrome-path'],
+      onPdf: () => progress.step(t.cli.live.pdf, t.cli.makingPdf),
+    });
+    progress.finish();
     for (const file of files) log(t.cli.saved(file));
     return 0;
   } catch (error) {
+    progress.fail();
     console.error(t.cli.failed((error as Error).message));
     if (process.env.GAMBIT_DEBUG) console.error(error);
     return 1;

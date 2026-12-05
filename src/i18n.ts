@@ -7,6 +7,11 @@
 import type {Evidence, FormFactor, Grade, Kind, Leftover, Verdict} from './types.js';
 
 export type Lang = 'en' | 'es';
+/** A progress step, as it reads while it runs and once it is done. */
+export interface Step {
+  running: string;
+  done: string;
+}
 
 /** How a page-level number compares with Lighthouse's own scoring. */
 export type Rating = 'good' | 'average' | 'poor';
@@ -125,6 +130,14 @@ export interface Strings {
     analysed: string;
     impactPlan: (pieces: number, runs: number, minutes: number) => string;
     impact: (name: string, index: number, of: number, run: number, runs: number) => string;
+    /** Live progress in a terminal: each step while it runs and once it is done, and the time left. */
+    live: {
+      load: Step;
+      runOf: (run: number, of: number) => string;
+      impact: (name: string, index: number, of: number) => Step;
+      pdf: Step;
+      left: (time: string) => string;
+    };
     saved: (path: string) => string;
     topPieces: string;
     columns: {weight: string; piece: string; time: string; data: string; impact: string};
@@ -370,6 +383,13 @@ const en: Strings = {
     impactPlan: (pieces, runs, minutes) =>
       `Impact: blocking ${pieces} ${pieces === 1 ? 'app or tag' : 'apps and tags'} one by one (${runs} Lighthouse runs, about ${minutes} min). Use --impact-top to test fewer.`,
     impact: (name, index, of, run, runs) => `  [${index}/${of}] without ${name}${runs > 1 ? ` (run ${run} of ${runs})` : ''}`,
+    live: {
+      load: {running: 'Loading the store with Lighthouse', done: 'Store loaded with Lighthouse'},
+      runOf: (run, of) => ` (run ${run} of ${of})`,
+      impact: (name, index, of) => ({running: `Measuring without ${name} (${index} of ${of})`, done: `Measured without ${name} (${index} of ${of})`}),
+      pdf: {running: 'Making the PDF', done: 'PDF ready'},
+      left: time => `about ${time} left`,
+    },
     saved: path => `Saved ${path}`,
     topPieces: 'Heaviest apps and tags',
     columns: {weight: 'Weight', piece: 'App or tag', time: 'Time', data: 'Data', impact: 'Without it'},
@@ -637,6 +657,13 @@ const es: Strings = {
     impactPlan: (pieces, runs, minutes) =>
       `Impacto: bloqueando ${pieces} ${pieces === 1 ? 'app o etiqueta' : 'apps y etiquetas'} de una en una (${runs} mediciones de Lighthouse, unos ${minutes} min). Usa --impact-top para probar menos.`,
     impact: (name, index, of, run, runs) => `  [${index}/${of}] sin ${name}${runs > 1 ? ` (medición ${run} de ${runs})` : ''}`,
+    live: {
+      load: {running: 'Cargando la tienda con Lighthouse', done: 'Tienda cargada con Lighthouse'},
+      runOf: (run, of) => ` (medición ${run} de ${of})`,
+      impact: (name, index, of) => ({running: `Midiendo sin ${name} (${index} de ${of})`, done: `Medido sin ${name} (${index} de ${of})`}),
+      pdf: {running: 'Generando el PDF', done: 'PDF listo'},
+      left: time => `quedan unos ${time}`,
+    },
     saved: path => `Guardado ${path}`,
     topPieces: 'Apps y etiquetas más pesadas',
     columns: {weight: 'Peso', piece: 'App o etiqueta', time: 'Tiempo', data: 'Datos', impact: 'Sin ella'},

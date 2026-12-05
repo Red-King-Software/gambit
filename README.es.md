@@ -38,6 +38,18 @@ Carpeta (Intro = C:\Users\tu-usuario): informes
 Cada análisis tarda unos dos minutos, uno por dispositivo. Añade `--mobile` o `--desktop` para
 medir solo uno. Los informes salen en inglés salvo que añadas `--lang es`.
 
+Mientras mide, Gambit muestra el paso en marcha con su tiempo y, en cuanto termina una medición,
+una barra con lo que queda:
+
+```text
+Analizando https://tutienda.com/ en móvil y escritorio
+  ✓ Móvil · Tienda cargada con Lighthouse  58 s
+  ⠹ Escritorio · Cargando la tienda con Lighthouse  21 s
+    ━━━━━━━━━━━━━━━━━━━━━━────────  73 %  quedan unos 40 s
+```
+
+En CI, en una tubería o con `NO_COLOR` o `TERM=dumb`, escribe en su lugar una línea por paso.
+
 Para guardar sin que pregunte, en un script o en CI, dile qué y dónde:
 
 ```sh
