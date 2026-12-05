@@ -26,6 +26,6 @@ being measured is untrusted input. Examples of what we want to hear about:
 - A way for a page, a URL or a command line value to run commands or write files outside the
   report paths on the machine running Gambit.
 - A published package that does not match this repository (the npm package is published with
-  provenance from GitHub Actions).
+  provenance from GitHub Actions; `npm audit signatures` checks it).
 
 Problems in Lighthouse or Chrome themselves should go to those projects.
