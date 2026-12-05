@@ -104,6 +104,8 @@ describe('edge cases', () => {
   it('reads block markers with or without spaces and stays fast on padded ones', () => {
     const html = '<!--BEGIN app block: shopify://apps/a/blocks/b/1   --><script src="https://a.test/x.js"></script><!--END app block-->';
     expect(parseAppBlocks(html, 'https://s.test/').map(b => [b.handle, b.urls])).toEqual([['a', ['https://a.test/x.js']]]);
+    const notMarkers = '<!-- BEGIN app block: not a block --><!-- BEGIN app block: shopify://apps/c/blocks/d >x<!-- END app block -->';
+    expect(parseAppBlocks(notMarkers, 'https://s.test/')).toEqual([]);
     const padded = `<!--END app block: shopify://apps/a/blocks/b${' '.repeat(100_000)}<!--END app block${' '.repeat(100_000)}`;
     const start = performance.now();
     expect(parseAppBlocks(padded, 'https://s.test/')).toEqual([]);
