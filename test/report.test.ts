@@ -50,7 +50,7 @@ describe('HTML report', () => {
   });
 
   it('leads with a plain verdict and how much time apps take', () => {
-    expect(html).toMatch(/<h1 id="verdict" class="tone-bad">.*<span>Apps are too heavy<\/span><\/h1>/);
+    expect(html).toMatch(/<h1 id="verdict" class="vt tone-bad">.*<span>Apps are too heavy<\/span><\/h1>/);
     const share = buildShare(report('en').pieces);
     expect(html).toContain(`<p class="lead">${share.piecesCount} apps and tags take ${share.piecesPercent}% of the processor time`);
     expect(es).toContain('<span>Las apps pesan demasiado</span>');
@@ -281,5 +281,70 @@ describe('desktop profile', () => {
     expect(renderTerminal(desktop('en'), {color: false})).toContain('(desktop, Lighthouse 13.7.0)');
     expect(renderTerminal(desktop('es'), {color: false})).toContain('(escritorio, Lighthouse 13.7.0)');
     expect(renderTerminal(report('es'), {color: false})).toContain('(móvil, Lighthouse 13.7.0)');
+  });
+});
+
+describe('both profiles', () => {
+  const pair = (lang: 'en' | 'es', impact = false) => {
+    const mobile = report(lang);
+    const desktop = report(lang);
+    desktop.formFactor = 'desktop';
+    desktop.metrics = {...desktop.metrics, performanceScore: 77, lcp: 1000, tbt: 285};
+    return impact ? [withImpact(mobile), withImpact(desktop)] : [mobile, desktop];
+  };
+
+  it('shows each profile in the terminal, in 80 columns', () => {
+    for (const lang of ['en', 'es'] as const) {
+      for (const color of [false, true]) {
+        for (const impact of [false, true]) {
+          const out = stripAnsi(renderTerminal(pair(lang, impact), {color}));
+          expect(Math.max(...out.split('\n').map(l => [...l].length))).toBeLessThanOrEqual(80);
+          for (const word of CHESS_WORDS) expect(out).not.toContain(word);
+        }
+      }
+    }
+    const en = renderTerminal(pair('en'), {color: false});
+    expect(en).toMatch(/^ {2}Mobile {2,}Apps are too heavy/m);
+    expect(en).toMatch(/^ {2}Desktop {2,}Apps are too heavy/m);
+    expect(en).toMatch(/Speed score +41\/100 +Poor +77\/100 +Needs work/);
+    const es = renderTerminal(pair('es'), {color: false});
+    expect(es).toMatch(/^ {2}Móvil {2,}Las apps pesan demasiado/m);
+    expect(es).toMatch(/^ {2}Escritorio {2,}Las apps pesan demasiado/m);
+  });
+
+  it('puts mobile first whatever the order, and prints one profile as before', () => {
+    const [mobile, desktop] = pair('en');
+    expect(renderTerminal([desktop!, mobile!], {color: false})).toBe(renderTerminal([mobile!, desktop!], {color: false}));
+    expect(renderTerminal([mobile!], {color: false})).toBe(renderTerminal(mobile!, {color: false}));
+    expect(renderHtml([mobile!])).toBe(renderHtml(mobile!));
+  });
+
+  it('builds one HTML report with a tab per profile', () => {
+    const html = renderHtml(pair('en', true));
+    expect(html).toContain('<h1 class="title">');
+    expect(html).toMatch(/<div class="tabs" aria-label="Device" hidden>/);
+    expect(html).toContain('<button type="button" id="tab-mobile" aria-controls="panel-mobile">Mobile</button>');
+    expect(html).toContain('<button type="button" id="tab-desktop" aria-controls="panel-desktop">Desktop</button>');
+    expect(html).toContain('<section class="panel" id="panel-mobile" aria-labelledby="mobile-profile">');
+    expect(html).toContain('<section class="panel" id="panel-desktop" aria-labelledby="desktop-profile">');
+    expect(html).toContain('on a simulated phone and desktop computer with Lighthouse 13.7.0');
+    // Shared once, not per profile.
+    expect(html.match(/<h2[^>]*>What each number means<\/h2>/g)).toHaveLength(1);
+    expect(html).toMatch(/On mobile, good up to 2\.5\ss and poor above 4\ss; on desktop, good up to 1\.2\ss and poor above 2\.4\ss\./);
+    expect(renderHtml(pair('es'))).toMatch(/En móvil, bien hasta 200\sms y mal por encima de 600\sms; en escritorio, bien hasta 150\sms y mal por encima de 350\sms\./);
+  });
+
+  it('keeps every id unique and every reference pointing somewhere', () => {
+    for (const lang of ['en', 'es'] as const) {
+      const html = renderHtml(pair(lang, true));
+      const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]!);
+      expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+      const refs = [
+        ...[...html.matchAll(/\s(?:aria-controls|aria-labelledby|aria-describedby|for)="([^"]+)"/g)].flatMap(m => m[1]!.split(' ')),
+        ...[...html.matchAll(/\shref="#([^"]+)"/g)].map(m => m[1]!),
+      ];
+      expect(refs.length).toBeGreaterThan(0);
+      for (const ref of refs) expect(ids, ref).toContain(ref);
+    }
   });
 });

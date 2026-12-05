@@ -2,16 +2,29 @@
 /**
  * Accessibility check: opens the HTML report in headless Chrome and runs axe-core with the WCAG 2.2
  * A and AA rules plus axe's best practices, at phone, tablet and desktop widths, with every file
- * list open, and in print. It also checks that nothing scrolls sideways. It needs Chrome, so it
- * runs with `npm run test:a11y`, not `npm test`.
+ * list open, and in print, with one profile and with both. It also checks that nothing scrolls
+ * sideways and that the PDF export works. It needs Chrome, so it runs with `npm run test:a11y`,
+ * not `npm test`.
  */
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import * as chromeLauncher from 'chrome-launcher';
 import puppeteer, {type Browser} from 'puppeteer-core';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {renderHtml} from '../../src/report/html.js';
+import {writePdf} from '../../src/report/pdf.js';
+import {saveReports} from '../../src/save.js';
+import type {Report} from '../../src/types.js';
 import {report, withImpact} from '../fixtures/report.js';
+
+/** Mobile and desktop of the same store, as `gambit <url>` measures by default. */
+function both(lang: 'en' | 'es'): Report[] {
+  const desktop = withImpact(report(lang));
+  desktop.formFactor = 'desktop';
+  return [withImpact(report(lang)), desktop];
+}
 
 const require = createRequire(import.meta.url);
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -25,10 +38,12 @@ interface Found {
 }
 
 let browser: Browser;
+let executablePath: string;
 
 beforeAll(async () => {
-  const executablePath = process.env.CHROME_PATH || chromeLauncher.Launcher.getInstallations()[0];
-  if (!executablePath) throw new Error('Chrome not found: install it or set CHROME_PATH.');
+  const found = process.env.CHROME_PATH || chromeLauncher.Launcher.getInstallations()[0];
+  if (!found) throw new Error('Chrome not found: install it or set CHROME_PATH.');
+  executablePath = found;
   browser = await puppeteer.launch({executablePath, headless: true, args: ['--no-sandbox']});
 });
 
@@ -36,12 +51,16 @@ afterAll(async () => {
   await browser?.close();
 });
 
-async function audit(html: string, opts: {width: number; media?: 'screen' | 'print'; open?: boolean}): Promise<Found[]> {
+async function audit(html: string, opts: {width: number; media?: 'screen' | 'print'; open?: boolean; tab?: string}): Promise<Found[]> {
   const page = await browser.newPage();
   try {
     await page.setViewport({width: opts.width, height: 900});
     await page.emulateMediaType(opts.media ?? 'screen');
     await page.setContent(html, {waitUntil: 'load'});
+    if (opts.tab) {
+      await page.click(`#tab-${opts.tab}`);
+      expect(await page.$eval(`#panel-${opts.tab}`, p => (p as HTMLElement).hidden)).toBe(false);
+    }
     if (opts.open) {
       // Open every file list and every <details>, so the hidden parts are checked too.
       const stillClosed = await page.evaluate(() => {
@@ -68,6 +87,9 @@ describe('HTML report accessibility (axe-core)', () => {
     {name: 'Spanish on a phone, everything open', html: () => renderHtml(report('es')), width: 390, open: true},
     {name: 'English on a tablet, with --impact, everything open', html: () => renderHtml(withImpact(report('en'))), width: 768, open: true},
     {name: 'Spanish in print', html: () => renderHtml(withImpact(report('es'))), width: 1280, media: 'print' as const},
+    {name: 'both profiles in English, mobile tab', html: () => renderHtml(both('en')), width: 1280, open: true},
+    {name: 'both profiles in Spanish on a phone, desktop tab', html: () => renderHtml(both('es')), width: 390, open: true, tab: 'desktop'},
+    {name: 'both profiles in print', html: () => renderHtml(both('en')), width: 1280, media: 'print' as const},
   ];
 
   it('catches a known problem, so a clean result means something', async () => {
@@ -88,16 +110,57 @@ describe('HTML report layout', () => {
     const page = await browser.newPage();
     try {
       for (const lang of ['en', 'es'] as const) {
-        const html = renderHtml(withImpact(report(lang)));
-        for (const width of [320, 390, 768, 901, 1024, 1280]) {
-          await page.setViewport({width, height: 900});
-          await page.setContent(html, {waitUntil: 'load'});
-          const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-          expect(extra, `${lang} at ${width} px`).toBe(0);
+        const reports = {one: renderHtml(withImpact(report(lang))), both: renderHtml(both(lang))};
+        for (const [name, html] of Object.entries(reports)) {
+          for (const width of [320, 390, 768, 901, 1024, 1280]) {
+            await page.setViewport({width, height: 900});
+            await page.setContent(html, {waitUntil: 'load'});
+            const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+            expect(extra, `${name}, ${lang} at ${width} px`).toBe(0);
+          }
         }
       }
     } finally {
       await page.close();
+    }
+  });
+});
+
+describe('PDF export', () => {
+  const pages = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
+
+  it('prints every profile, the second on a new page', async () => {
+    const dir = fs.mkdtempSync(join(tmpdir(), 'gambit-pdf-'));
+    try {
+      const single = join(dir, 'single.pdf');
+      const combined = join(dir, 'both.pdf');
+      await writePdf(renderHtml(withImpact(report('en'))), single, {chromePath: executablePath, chromeFlags: ['--no-sandbox']});
+      await writePdf(renderHtml(both('es')), combined, {chromePath: executablePath, chromeFlags: ['--no-sandbox']});
+      const one = fs.readFileSync(single);
+      const two = fs.readFileSync(combined);
+      expect(one.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(two.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(pages(two)).toBeGreaterThan(pages(one));
+    } finally {
+      fs.rmSync(dir, {recursive: true, force: true});
+    }
+  });
+
+  it('saves HTML, PDF and JSON together', async () => {
+    const dir = fs.mkdtempSync(join(tmpdir(), 'gambit-save-'));
+    try {
+      let told = 0;
+      const files = await saveReports(both('en'), ['html', 'pdf', 'json'], dir, {chromePath: executablePath, chromeFlags: ['--no-sandbox'], onPdf: () => told++});
+      expect(files.map(f => f.slice(dir.length + 1))).toEqual([
+        'gambit-example-store.com.html',
+        'gambit-example-store.com.pdf',
+        'gambit-example-store.com.json',
+        'gambit-example-store.com-desktop.json',
+      ]);
+      expect(told).toBe(1);
+      for (const file of files) expect(fs.statSync(file).size).toBeGreaterThan(1000);
+    } finally {
+      fs.rmSync(dir, {recursive: true, force: true});
     }
   });
 });

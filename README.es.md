@@ -6,11 +6,11 @@
 Descubre qué apps hacen lenta tu tienda Shopify. [Read in English](README.md).
 
 Gambit mide qué apps y etiquetas de terceros ralentizan una tienda Shopify. Carga la tienda con
-Lighthouse en un móvil simulado, averigua quién ha puesto cada script y cada petición en la página
-(el tema, cada app, cada etiqueta, el propio Shopify) y te dice, con palabras sencillas, cuánto
-tiempo de procesador del móvil se llevan las apps y por cuáles empezar.
+Lighthouse en un móvil y en un ordenador simulados, averigua quién ha puesto cada script y cada
+petición en la página (el tema, cada app, cada etiqueta, el propio Shopify) y te dice, con
+palabras sencillas, cuánto tiempo de procesador se llevan las apps y por cuáles empezar.
 
-![La parte de arriba del informe: un veredicto claro, las cifras de la página valoradas como Bien, Mejorable o Mal, y una barra que reparte el tiempo de procesador entre apps y etiquetas y el resto de la página](docs/screenshots/report-summary.es.png)
+![La parte de arriba del informe: una pestaña para cada dispositivo, un veredicto claro, las cifras de la página valoradas como Bien, Mejorable o Mal, y una barra que reparte el tiempo de procesador entre apps y etiquetas y el resto de la página](docs/screenshots/report-summary.es.png)
 
 ## Empezar
 
@@ -20,14 +20,32 @@ Necesitas Node.js 22.19 o posterior y Google Chrome (o Chromium) instalado.
 npx @red-king-software/gambit tutienda.com --lang es
 ```
 
-Gambit muestra un resumen en el terminal y guarda dos archivos en la carpeta actual:
+Gambit carga la tienda dos veces, como un móvil de gama media y como un ordenador, y muestra los
+resultados en el terminal. Después pregunta si quieres guardar el informe, y dónde:
 
-- `gambit-tutienda.com.html`: un informe en un solo archivo, que puedes abrir sin conexión o
-  mandar a quien quieras. Sin peticiones externas y sin rastreo.
-- `gambit-tutienda.com.json`: los mismos datos, para tus propios scripts.
+```text
+¿Guardar el informe? h = HTML, p = PDF, j = JSON, varios a la vez (hp), Intro = no: hp
+Carpeta (Intro = C:\Users\tu-usuario): informes
+```
 
-Cada análisis tarda alrededor de un minuto. Los informes salen en inglés salvo que añadas
-`--lang es`.
+- **HTML**: un informe en un solo archivo, con una pestaña para cada dispositivo. Puedes abrirlo
+  sin conexión o mandarlo a quien quieras. Sin peticiones externas y sin rastreo.
+- **PDF**: el mismo informe, listo para imprimir o adjuntar a un correo, con cada dispositivo en
+  sus propias páginas. Lo genera Chrome.
+- **JSON**: los datos, para tus propios scripts y para `gambit compare`, un archivo por
+  dispositivo (`gambit-tutienda.com.json` y `gambit-tutienda.com-desktop.json`).
+
+Cada análisis tarda unos dos minutos, uno por dispositivo. Añade `--mobile` o `--desktop` para
+medir solo uno. Los informes salen en inglés salvo que añadas `--lang es`.
+
+Para guardar sin que pregunte, en un script o en CI, dile qué y dónde:
+
+```sh
+npx @red-king-software/gambit tutienda.com --lang es --save html,pdf --out informes
+```
+
+Gambit comprueba la carpeta antes de cargar la tienda, así que una errata no te cuesta una
+medición.
 
 ## Cómo leer el informe
 
@@ -105,11 +123,13 @@ tiempo de hilo principal.
 ## Antes y después
 
 ```sh
-npx @red-king-software/gambit tutienda.com --out antes --lang es
+npx @red-king-software/gambit tutienda.com --lang es --save json --out antes
 # desinstala una app, cambia el tema...
-npx @red-king-software/gambit tutienda.com --out despues --lang es
+npx @red-king-software/gambit tutienda.com --lang es --save json --out despues
 npx @red-king-software/gambit compare antes/gambit-tutienda.com.json despues/gambit-tutienda.com.json --lang es
 ```
+
+Cada JSON tiene un dispositivo. Para escritorio, compara los archivos `-desktop.json`.
 
 `gambit compare` pone dos informes JSON uno al lado del otro: las cifras de la página antes y
 después, las apps y etiquetas que dejaron de cargar, las nuevas y los mayores cambios. También
@@ -127,24 +147,29 @@ Lighthouse distintos.
 gambit <url-de-la-tienda> [opciones]
 gambit compare <antes.json> <después.json> [--lang en|es] [--json] [--out <carpeta>]
 
+  --mobile            Mide solo con el perfil móvil de Lighthouse
+  --desktop           Mide solo con el perfil de escritorio de Lighthouse
+  --save <formatos>   Guarda sin preguntar: html, pdf, json o all (--save html,pdf)
+  --out <carpeta>     Carpeta de los archivos (por defecto, la actual)
   --impact            Vuelve a medir bloqueando cada app y estima la ganancia
   --impact-top <n>    Con --impact, prueba solo las n apps y etiquetas más pesadas
   --runs <n>          Mediciones de Lighthouse por prueba con --impact (por defecto 1)
-  --desktop           Usa el perfil de escritorio de Lighthouse en vez del móvil
-  --lang <en|es>      Idioma del informe (por defecto en)
-  --out <carpeta>     Carpeta de los informes (por defecto, la actual)
+  --lang <en|es>      Idioma (por defecto en)
   --json              Escribe el JSON en la salida estándar en vez del resumen
-  --no-html           No genera el informe HTML
   --chrome-path <r>   Chrome o Chromium que usar
   -h, --help          Muestra esta ayuda
   -v, --version       Muestra la versión
 ```
 
-Códigos de salida: `0` si se guarda el informe, `1` si falla el análisis y `2` si los argumentos no
-son válidos. Con `NO_COLOR=1` el terminal sale sin colores, y con `GAMBIT_DEBUG=1` se muestran los
+Gambit solo pregunta cuando se ejecuta en un terminal. En un script, en CI o con `--json` guarda
+solo lo que diga `--save`. Con los dos dispositivos, `--json` escribe una lista con el informe del
+móvil primero.
+
+Códigos de salida: `0` si la medición termina, `1` si falla el análisis o el guardado y `2` si los
+argumentos no son válidos o Gambit no puede escribir en la carpeta. Con `NO_COLOR=1` el terminal sale sin colores, y con `GAMBIT_DEBUG=1` se muestran los
 errores completos.
 
-![Resumen en el terminal](docs/screenshots/terminal.es.png)
+![Resumen en el terminal, con el móvil y el escritorio uno al lado del otro](docs/screenshots/terminal.es.png)
 
 ## Cómo sabe Gambit qué app es cada cosa
 
@@ -170,13 +195,12 @@ comprobar estos patrones en tiendas reales (en inglés).
 
 ## Límites
 
-- Gambit mide una carga de una página, la URL que le das, en un móvil simulado. Prueba también una
-  ficha de producto o una colección: muchas apps pesan más ahí.
-- `--desktop` usa el perfil de escritorio de Lighthouse: conexión rápida y sin ralentizar el
+- Gambit mide una carga de una página, la URL que le das, en un móvil y un ordenador simulados.
+  Prueba también una ficha de producto o una colección: muchas apps pesan más ahí.
+- En escritorio se usa el perfil de escritorio de Lighthouse: conexión rápida y sin ralentizar el
   procesador. Las cifras de la página usan los límites de escritorio de Lighthouse, pero el peso de
-  cada app y el veredicto mantienen los del móvil, así que menos apps parecen pesadas. Compara
-  informes de escritorio con informes de escritorio. Los archivos acaban en `-desktop` y no
-  sustituyen a los del móvil.
+  cada app y el veredicto mantienen los del móvil, así que ahí menos apps parecen pesadas. Compara
+  escritorio con escritorio.
 - Los resultados cambian de una medición a otra. Compara mediciones hechas en la misma máquina y la
   misma red.
 - Los píxeles web se ejecutan aislados (web workers o iframes separados), así que apenas usan el
@@ -204,6 +228,16 @@ apps pesan demasiado), `heavy` (pesan bastante) o `light` (pesan poco). Cada app
 pesada) o `light` (ligera). `totals.appsPercent` es el porcentaje entero del tiempo de procesador
 que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe y usa el
 veredicto.
+
+`formFactor: 'desktop'` mide en escritorio. `renderHtml` y `renderTerminal` aceptan un informe o
+varios, y `saveReports` los guarda igual que la línea de comandos (el PDF necesita Chrome):
+
+```js
+import {runGambit, saveReports} from '@red-king-software/gambit';
+
+const reports = [await runGambit('tutienda.com', {lang: 'es'}), await runGambit('tutienda.com', {lang: 'es', formFactor: 'desktop'})];
+await saveReports(reports, ['html', 'pdf', 'json'], 'informes');
+```
 
 Para comparar dos informes guardados desde código:
 
@@ -237,5 +271,5 @@ Google que se usa aquí bajo la licencia Apache 2.0. Los nombres de apps y prove
 sus dueños y solo se muestran para identificar el código que sirven. Los iconos del informe son de
 [Phosphor Icons](https://phosphoricons.com) (MIT).
 
-Las capturas de este README son de una tienda pública real medida el 4 de diciembre de 2026. No la
+Las capturas de este README son de una tienda pública real medida el 4 y el 5 de diciembre de 2026. No la
 nombramos: la idea es enseñar el informe, no juzgar una tienda.
