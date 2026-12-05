@@ -5,8 +5,8 @@ export const SITE = {
   npm: 'https://www.npmjs.com/package/@red-king-software/gambit',
   org: 'https://github.com/Red-King-Software',
   docs: 'https://github.com/Red-King-Software/gambit/blob/main/docs',
-  /** The token of the Google Search Console HTML tag, once the site is added there. */
-  googleVerification: '',
+  /** The token of the Google Search Console HTML tag. Keep it: removing it ends the verification. */
+  googleVerification: '-QRLN-mupo_MwriX1dUcPiA21z08f6YtEF1qwi89_5Q',
 };
 
 export type Lang = 'en' | 'es';
