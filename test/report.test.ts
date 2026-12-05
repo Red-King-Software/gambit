@@ -179,7 +179,8 @@ describe('terminal report', () => {
     expect(out).toContain('Very heavy');
     // The gauge reads without colour too: thick for the score, thin for the rest.
     expect(out).toMatch(/Speed score +━{4}─{6} 41\/100 ✗ Poor/);
-    expect(out).not.toContain('·');
+    // No dot between figures; only the theme's own name has one.
+    expect(out.replaceAll('Theme · Dawn', '')).not.toContain('·');
     expect(out).not.toContain('\x1b[');
   });
 
@@ -214,7 +215,7 @@ describe('terminal report', () => {
   it('lists the possible leftovers by name', () => {
     const out = renderTerminal(report('en'), {color: false});
     expect(out).toContain('  ! Failing requests from oldreviews.test');
-    expect(out).toContain('  ! jQuery is loaded 2 times (Rebuy Personalization Engine, jQuery CDN)');
+    expect(out).toContain('  ! jQuery is loaded 2 times (Rebuy Personalization Engine, Theme · Dawn)');
     const many = report('en');
     many.leftovers = Array.from({length: 9}, (_, i) => ({...many.leftovers[0]!, pieceIds: [`app:gone-${i}`]}));
     expect(renderTerminal(many, {color: false})).toContain('    and 3 more in the HTML report');

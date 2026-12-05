@@ -95,17 +95,43 @@ loaded them; if nobody can be found, they become "App proxy /apps/<path>". **See
 | `cdn.shopify.com/oxygen-v2/...` | Storefront code (headless) |
 | `/cdn/shop/files/`, `/products/`, `/collections/`... and `cdn.shopify.com/s/files/` | Store content |
 | `/cdn/shopifycloud/`, `/cdn/wpm/`, `cdn.shopify.com/*`, `*.shopify.com`, `*.shopifysvc.com`, `shop.app`, store endpoints such as `/cart`, `/checkouts`, `/api` | Shopify |
-| The HTML document (parsing, style, layout, inline scripts outside blocks) | Page |
+| Inline scripts Shopify prints outside blocks: those marked `data-source-attribution="shopify.…"` (dynamic checkout buttons, the exit interstitial) and the loader of the web pixels manager (`var wpmLoader=`) | Shopify |
+| The HTML document (parsing, style, layout, the other inline scripts outside blocks) | Page |
 | Work Chrome does not tie to any URL | Browser |
 
-### 9. Name matching
+**Seen:** on 40 pages of 14 stores (December 2026), inline scripts outside app blocks took 14.1 s
+of processor time, and 6.6 s of it was Shopify's own: 5.2 s for the loader of the web pixels
+manager, 0.9 s for the dynamic checkout buttons and 0.4 s for the exit interstitial.
+
+### 9. Public CDNs for libraries and fonts
+
+Anyone can load a file from jsDelivr, cdnjs, unpkg, Google Hosted Libraries
+(`ajax.googleapis.com`), the jQuery, Bootstrap and Microsoft CDNs, esm.sh, JSPM, Google Fonts,
+Adobe Fonts (Typekit) or Font Awesome, so the CDN says nothing about who chose the file. Such a
+file belongs to whoever loaded it:
+
+- the app or tag whose script or stylesheet loaded it (a font follows the stylesheet that asked
+  for it);
+- the theme, when the page's own HTML or the theme's code loaded it;
+- the CDN's name ("JSDelivr CDN"), as a tag, when nothing says who loaded it.
+
+A file of these CDNs inside an app block belongs to that app, but it does not claim the rest of
+the CDN. With `--impact`, blocking an app blocks its own files on these CDNs, not the whole CDN,
+which the theme may use too.
+
+**Seen:** 13 of those 14 stores load files from these CDNs, 190 in all: 60 loaded by an app, 27 by
+a tag, 61 by the theme or the HTML, and 42 with nothing to say who. On one home page, a carousel
+library that the theme loads from jsDelivr took 2.5 s of processor time; counted as a tag, it made
+the apps look too heavy.
+
+### 10. Name matching
 
 A vendor whose domain or third-party-web name matches **exactly one** installed app is linked to
 it, for example `rebuyengine.com` and `rebuy-personalization-engine`. Common words (app, reviews,
 marketing, sms, google, facebook...) are ignored so they cannot link anything on their own. These
 links are labelled "matched by name" in the report.
 
-### 10. Everything else
+### 11. Everything else
 
 Known vendors from [third-party-web](https://github.com/patrickhulce/third-party-web) become
 third-party tags under their name. An unknown host loaded by an app's script belongs to that app
@@ -118,5 +144,8 @@ a tag manager loaded it: the report should name the vendor, not the container.
 - App names come from the block handle (`judge-me-reviews` becomes "Judge Me Reviews"), which may
   differ from the App Store name.
 - Code that an app or an agency pasted into theme files is part of the theme, unless it loads a
-  vendor that an app claims.
+  vendor that an app claims. The same goes for a file on a public library CDN that such code
+  loads.
+- A library loaded by one app and then used by others (a shared jQuery) counts for the app that
+  loaded it: Chrome ties the time to the library's file.
 - Headless storefronts have no app blocks: apps are recognised only by their vendors.

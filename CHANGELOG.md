@@ -29,6 +29,17 @@ All notable changes to Gambit are recorded here. The format follows
   (`gambit-yourstore.com-products-mug.json`), so the files of several pages do not overwrite each
   other. The HTML and PDF of several pages are `gambit-yourstore.com-pages`.
 
+### Fixed
+
+- A file from a public CDN for libraries or fonts (jsDelivr, cdnjs, unpkg, Google Hosted Libraries,
+  Google Fonts, Adobe Fonts, Font Awesome...) belongs to whoever loaded it: an app, a tag, or the
+  theme when the page's HTML loads it. It used to be a tag named after the CDN, so a carousel the
+  theme loads from jsDelivr could make the apps look too heavy. A file of these CDNs inside an app
+  block no longer claims the rest of the CDN for that app, and `--impact` blocks only the app's own
+  files there.
+- The inline scripts Shopify prints in the page (the loader of the web pixels manager and the
+  scripts marked `data-source-attribution="shopify.…"`) count as Shopify, not as the page.
+
 ## [0.1.0] - 2026-12-05
 
 First public version.

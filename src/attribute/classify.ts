@@ -11,9 +11,11 @@
  *  5. `/web-pixels@.../web-pixel-<id>@` is a web pixel (Shopify's own pixels go to Shopify);
  *     requests made inside a pixel's sandbox iframe belong to that pixel.
  *  6. Store and Shopify CDN paths: theme (`/cdn/shop/t/<n>/`), store content, platform code.
- *  7. Vendors (third-party-web entity, root domain or host) claimed by an app's block or ScriptTag.
- *  8. A vendor whose name matches exactly one installed app (`rebuyengine.com` and `rebuy-...`).
- *  9. Known third parties (third-party-web) become tags; anything else belongs to the app that
+ *  7. Public CDNs for libraries and fonts (jsDelivr, cdnjs, Google Fonts...): the file belongs to
+ *     whoever loaded it, and to the theme when the page's own HTML did. Otherwise, the CDN's name.
+ *  8. Vendors (third-party-web entity, root domain or host) claimed by an app's block or ScriptTag.
+ *  9. A vendor whose name matches exactly one installed app (`rebuyengine.com` and `rebuy-...`).
+ * 10. Known third parties (third-party-web) become tags; anything else belongs to the app that
  *     loaded it (initiator chain), and otherwise becomes a tag named after its domain.
  */
 import thirdPartyWeb from 'third-party-web';
@@ -28,6 +30,12 @@ const SHARED_ROOTS = new Set([
   'googleusercontent.com', 'appspot.com', 'digitaloceanspaces.com', 'cdninstagram.com', 'jquery.com',
 ]);
 const SHARED_ENTITY_CATEGORIES = new Set(['cdn', 'hosting']);
+/**
+ * Public CDNs for libraries and fonts. Anyone can load a file from them, so the CDN says nothing
+ * about who chose it: a carousel of the theme, the code of an app, a font of a chat widget.
+ */
+const LIBRARY_CDN =
+  /(?:^|\.)(?:jsdelivr\.net|unpkg\.com|npmcdn\.com|jquery\.com|bootstrapcdn\.com|aspnetcdn\.com|jspm\.io|typekit\.net|fontawesome\.com)$|^(?:cdnjs\.cloudflare\.com|ajax\.googleapis\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|esm\.sh)$/i;
 const IGNORED = /^(_lighthouse-eval\.js|chrome-extension:|data:|blob:|about:)/;
 const BROWSER_KEYS = new Set(['Unattributable', 'Browser', 'Browser GC']);
 
@@ -236,7 +244,8 @@ export function createClassifier(input: ClassifierInput): Classifier {
       }
       if (SHOPIFY_HOSTS.test(host)) continue;
       exact.set(normalizeUrl(url), claim);
-      for (const key of claimKeys(url)) claimKey(key, claim);
+      // A file on a public library CDN claims that file, never the rest of the CDN.
+      if (!LIBRARY_CDN.test(host)) for (const key of claimKeys(url)) claimKey(key, claim);
     }
   }
 
@@ -253,7 +262,7 @@ export function createClassifier(input: ClassifierInput): Classifier {
       : {id: `scripttag:${vendor.toLowerCase()}`, name: vendor, evidence: 'scripttag'};
     exact.set(normalizeUrl(url), claim);
     exact.set(normalizeUrl(raw), claim);
-    for (const key of claimKeys(url)) claimKey(key, claim);
+    if (!LIBRARY_CDN.test(host)) for (const key of claimKeys(url)) claimKey(key, claim);
     if (!viaBlock) {
       candidates.push({claim, tokens: nameTokens(`${domainLabel(url)} ${vendor}`), compact: domainLabel(url)});
     }
@@ -314,7 +323,7 @@ export function createClassifier(input: ClassifierInput): Classifier {
   const extensionOwner = (url: string, folder: string, file: string): Attribution | undefined => {
     for (const child of childrenOf.get(url) ?? []) {
       const host = hostOf(child.url);
-      if (!host || isStoreOrShopify(host)) continue;
+      if (!host || isStoreOrShopify(host) || LIBRARY_CDN.test(host)) continue;
       const viaChild = vendorClaim(child.url) ?? vendorNameMatch(child.url, getEntity(child.url));
       if (viaChild) return {...viaChild, evidence: viaChild.evidence === 'name-match' ? 'name-match' : 'extension'};
     }
@@ -371,6 +380,7 @@ export function createClassifier(input: ClassifierInput): Classifier {
     }
 
     if (SHOPIFY_HOSTS.test(host)) return shopify();
+    if (LIBRARY_CDN.test(host)) return 'pending';
     const entity = getEntity(url);
     if (entity?.name === 'Shopify') return shopify();
 
@@ -425,6 +435,28 @@ export function createClassifier(input: ClassifierInput): Classifier {
     return {id: `tag:${name.toLowerCase()}`, kind: 'tag', name, evidence: 'host'};
   };
 
+  /**
+   * A file on a public library CDN goes with whoever loaded it: an app, a tag or Shopify, or the
+   * theme when the page's HTML or the theme's code did. Blocking it for --impact blocks that file
+   * only, not the whole CDN, which the theme may use too.
+   */
+  const libraryOwner = (parent: Attribution, url: string): Attribution | null => {
+    if (parent.kind === 'page' || parent.kind === 'theme') {
+      return {id: 'theme', kind: 'theme', name: parent.kind === 'theme' ? parent.name : facts.headless ? 'Storefront code' : 'Theme', evidence: 'initiator'};
+    }
+    if (parent.kind === 'shopify') return shopify('initiator');
+    if (parent.kind === 'app' || parent.kind === 'tag') {
+      return {...parent, evidence: 'initiator', blockPattern: `*://${url.replace(/^https?:\/\//i, '')}`};
+    }
+    return null;
+  };
+  /** A library CDN file whose loader is unknown keeps the CDN's name ("JSDelivr CDN"). */
+  const libraryCdn = (url: string): Attribution => {
+    const entity = getEntity(url);
+    const name = entity?.name ?? hostOf(url);
+    return {id: `tag:${name.toLowerCase()}`, kind: 'tag', name, evidence: entity ? 'third-party-web' : 'host'};
+  };
+
   const cache = new Map<string, Attribution | null>();
   const resolving = new Set<string>();
 
@@ -436,20 +468,28 @@ export function createClassifier(input: ClassifierInput): Classifier {
       result = d;
     } else {
       // An app owns what it loads. A tag manager or the theme loading an unknown vendor is
-      // better shown as that vendor, so those fall through to the domain name.
+      // better shown as that vendor, so those fall through to the domain name. A file on a public
+      // library CDN has no vendor of its own, so it goes with whoever loaded it.
       result = null;
+      const url = unwrapProxy(rawUrl);
+      const library = LIBRARY_CDN.test(hostOf(url));
       const rec = recordByUrl.get(rawUrl);
-      if (rec?.initiatorUrl && rec.initiatorUrl !== rawUrl && !resolving.has(rawUrl)) {
+      // A library goes with its loader only when that is a real address, not `webpack://` from a
+      // source map, which would become a tag named after a file.
+      const initiator = rec?.initiatorUrl && (!library || /^https?:/i.test(rec.initiatorUrl)) ? rec.initiatorUrl : undefined;
+      if (initiator && initiator !== rawUrl && !resolving.has(rawUrl)) {
         resolving.add(rawUrl);
-        const parent = byUrl(rec.initiatorUrl);
+        const parent = byUrl(initiator);
         resolving.delete(rawUrl);
-        if (parent?.kind === 'app') {
+        if (library) {
+          result = parent && libraryOwner(parent, url);
+        } else if (parent?.kind === 'app') {
           result = {...parent, evidence: 'initiator', blockPattern: undefined};
-          const ext = EXTENSION_PATH.exec(unwrapProxy(rawUrl));
+          const ext = EXTENSION_PATH.exec(url);
           if (ext) result.blockPattern = `*/extensions/${ext[1]}/*`;
         }
       }
-      result ??= fallback(rawUrl);
+      result ??= library ? libraryCdn(url) : fallback(rawUrl);
     }
     cache.set(rawUrl, result);
     return result;

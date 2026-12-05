@@ -230,11 +230,13 @@ en este orden:
 4. **ScriptTag antiguos**, que Shopify enumera en la propia página (`asyncLoad`).
 5. **Proxies de app**: `/apps/...` en el dominio de la tienda.
 6. **Tema** (`/cdn/shop/t/<n>/`), **contenido de la tienda** (imágenes y archivos) y el propio
-   **Shopify**.
-7. **Proveedores conocidos** del conjunto abierto
+   **Shopify**, con los scripts en línea que Shopify escribe en la página.
+7. **CDN públicas de librerías y fuentes** (jsDelivr, cdnjs, unpkg, Google Fonts...): el archivo es
+   de la app, la etiqueta o el tema que lo cargó.
+8. **Proveedores conocidos** del conjunto abierto
    [third-party-web](https://github.com/patrickhulce/third-party-web) (Google Tag Manager, Meta,
    TikTok...).
-8. Lo demás es de la app que lo cargó o, si no, de una etiqueta con el nombre de su dominio.
+9. Lo demás es de la app que lo cargó o, si no, de una etiqueta con el nombre de su dominio.
 
 Cada fila del informe dice qué regla la colocó ("bloque de app en el HTML", "proveedor
 conocido"...) y, al abrirla, todas las reglas que encajaron. En [docs/attribution.md](docs/attribution.md) están los detalles y lo que vimos al

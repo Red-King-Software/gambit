@@ -187,6 +187,61 @@ describe('third parties', () => {
   });
 });
 
+describe('public library CDNs', () => {
+  const APP = 'https://cdn.wishlist-app.test/loader.js';
+  const GTM = 'https://www.googletagmanager.com/gtm.js?id=GTM-TEST';
+  const THEME = 'https://www.example-store.com/cdn/shop/t/12/assets/theme.js';
+  const FONTS = 'https://fonts.googleapis.com/css2?family=Inter';
+  const rec = (url: string, initiatorUrl?: string): NetRecord => ({url, resourceType: 'Script', statusCode: 200, failed: false, transferSize: 1, initiatorUrl});
+  const c = createClassifier({
+    pageUrl: PAGE,
+    documentUrl: PAGE,
+    facts: parsePage(
+      '<!-- BEGIN app block: shopify://apps/wishlist-app/blocks/x/1 --><script src="https://cdn.wishlist-app.test/loader.js"></script>' +
+        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/wishlist-styles@1/main.css"><!-- END app block -->',
+      PAGE,
+    ),
+    records: [
+      rec(APP),
+      rec(GTM),
+      rec(THEME),
+      rec('https://cdn.jsdelivr.net/npm/@splidejs/splide@4/dist/js/splide.min.js', PAGE),
+      rec('https://unpkg.com/swiper@11/swiper-bundle.min.js', THEME),
+      rec('https://cdn.jsdelivr.net/npm/@appmate/wishlist@5/wishlist-app.js', APP),
+      rec(FONTS, APP),
+      rec('https://fonts.gstatic.com/s/inter/v20/inter.woff2', FONTS),
+      rec('https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.0.0/crypto-js.min.js', GTM),
+      rec('https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js', 'webpack://bundle/./src/index.js'),
+    ],
+  });
+
+  it('gives a library loaded by the page or the theme to the theme', () => {
+    expect(c.classify('https://cdn.jsdelivr.net/npm/@splidejs/splide@4/dist/js/splide.min.js')).toMatchObject({id: 'theme', kind: 'theme', evidence: 'initiator'});
+    expect(c.classify('https://unpkg.com/swiper@11/swiper-bundle.min.js')).toMatchObject({id: 'theme', evidence: 'initiator'});
+  });
+
+  it('gives a library loaded by an app or a tag to it, and blocks only that file', () => {
+    expect(c.classify('https://cdn.jsdelivr.net/npm/@appmate/wishlist@5/wishlist-app.js')).toMatchObject({
+      id: 'app:wishlist-app',
+      evidence: 'initiator',
+      blockPattern: '*://cdn.jsdelivr.net/npm/@appmate/wishlist@5/wishlist-app.js',
+    });
+    // A font, through the stylesheet the app loaded.
+    expect(c.classify('https://fonts.gstatic.com/s/inter/v20/inter.woff2')?.id).toBe('app:wishlist-app');
+    expect(c.classify('https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.0.0/crypto-js.min.js')).toMatchObject({id: 'tag:google tag manager', evidence: 'initiator'});
+  });
+
+  it('keeps the name of the CDN when nothing says who loaded the file', () => {
+    expect(c.classify('https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js')).toMatchObject({id: 'tag:google cdn', kind: 'tag'});
+    expect(c.classify('https://cdn.jsdelivr.net/npm/lone-library@1/index.js')).toMatchObject({id: 'tag:jsdelivr cdn', kind: 'tag'});
+  });
+
+  it('lets an app block claim its own file on the CDN, not the rest of it', () => {
+    expect(c.classify('https://cdn.jsdelivr.net/npm/wishlist-styles@1/main.css')?.id).toBe('app:wishlist-app');
+    expect(c.classify('https://cdn.jsdelivr.net/npm/other-library@2/index.js')?.id).toBe('tag:jsdelivr cdn');
+  });
+});
+
 describe('helpers', () => {
   it('unwraps proxied URLs', () => {
     expect(unwrapProxy('https://cdn.shopify.com/proxy/0123456789abcdef0123/apps.x.test/a.js?b=1')).toBe('https://apps.x.test/a.js?b=1');

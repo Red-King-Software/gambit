@@ -222,10 +222,13 @@ this order:
 3. **Web pixels** (`/web-pixels@.../web-pixel-<id>@...`) and everything they load in their sandbox.
 4. **Legacy ScriptTags**, listed by Shopify in the page (`asyncLoad`).
 5. **App proxies**: `/apps/...` on the store's own domain.
-6. **Theme** (`/cdn/shop/t/<n>/`), **store content** (images and files) and **Shopify** itself.
-7. **Known vendors** from the open [third-party-web](https://github.com/patrickhulce/third-party-web)
+6. **Theme** (`/cdn/shop/t/<n>/`), **store content** (images and files) and **Shopify** itself,
+   including the inline scripts Shopify prints in the page.
+7. **Public CDNs for libraries and fonts** (jsDelivr, cdnjs, unpkg, Google Fonts...): the file
+   belongs to the app, tag or theme that loaded it.
+8. **Known vendors** from the open [third-party-web](https://github.com/patrickhulce/third-party-web)
    dataset (Google Tag Manager, Meta, TikTok...).
-8. Anything else belongs to the app that loaded it, or becomes a tag named after its domain.
+9. Anything else belongs to the app that loaded it, or becomes a tag named after its domain.
 
 Each row of the report says which rule placed it ("app block in the HTML", "known vendor"...), and
 opening the row lists every rule that matched.
