@@ -10,7 +10,7 @@ import {parseArgs} from 'node:util';
 import {compareReports, readReport} from './compare.js';
 import {normalizeStoreUrl, runGambit, VERSION} from './gambit.js';
 import {strings, type Lang} from './i18n.js';
-import {canAnimate, createReporter} from './progress.js';
+import {canAnimate, createReporter, fileLink} from './progress.js';
 import {renderCompareTerminal} from './report/compare-terminal.js';
 import {renderTerminal, useColor} from './report/terminal.js';
 import {askFolder, askFormats, parseSaveOption, prepareOutDir, reportBaseName, saveReports, type Ask, type SaveFormat} from './save.js';
@@ -139,19 +139,20 @@ async function main(argv: string[]): Promise<number> {
   // Questions only in a real terminal, and never when stdout carries the JSON.
   const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY) && !values.json;
 
-  // Progress goes to stderr so `--json > file` stays clean: a spinner and a bar in a terminal,
-  // plain lines anywhere else.
+  // Progress goes to stderr so `--json > file` stays clean: the logo, a spinner and a bar in a
+  // terminal, plain lines anywhere else.
   const log = (line: string) => process.stderr.write(`${line}\n`);
+  const live = canAnimate(process.stderr);
   const progress = createReporter(process.stderr, {
     t,
     lang,
     profiles: formFactors,
     baselineRuns: values.impact ? (runs ?? 1) : 1,
     impact: values.impact,
-    live: canAnimate(process.stderr),
+    live,
   });
 
-  progress.note(t.cli.loading(url, formFactors));
+  progress.intro(url);
   const reports: Report[] = [];
   try {
     for (const [index, formFactor] of formFactors.entries()) {
@@ -177,7 +178,11 @@ async function main(argv: string[]): Promise<number> {
 
   // Results first: the summary here, or the JSON for scripts.
   if (values.json) process.stdout.write(`${JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)}\n`);
-  else process.stdout.write(`${renderTerminal(reports, {color: useColor(process.stdout)})}\n`);
+  else {
+    // As wide as the terminal (up to 100 columns); no second logo under the one drawn while measuring.
+    const width = process.stdout.isTTY && process.stdout.columns ? Math.min(100, process.stdout.columns - 1) : 80;
+    process.stdout.write(`${renderTerminal(reports, {color: useColor(process.stdout), width, logo: !(live && process.stdout.isTTY)})}\n`);
+  }
 
   // Then what to save, and where.
   let rl: ReturnType<typeof createInterface> | undefined;
@@ -206,7 +211,7 @@ async function main(argv: string[]): Promise<number> {
       onPdf: () => progress.step(t.cli.live.pdf, t.cli.makingPdf),
     });
     progress.finish();
-    for (const file of files) log(t.cli.saved(file));
+    for (const file of files) log(t.cli.saved(live ? fileLink(file) : file));
     return 0;
   } catch (error) {
     progress.fail();

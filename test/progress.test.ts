@@ -1,7 +1,10 @@
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {afterEach, describe, expect, it} from 'vitest';
 import type {ProgressEvent} from '../src/gambit.js';
 import {strings, type Lang} from '../src/i18n.js';
-import {canAnimate, createReporter, formatElapsed, formatLeft, type Reporter, type ReporterOptions} from '../src/progress.js';
+import {canAnimate, createReporter, fileLink, formatElapsed, formatLeft, type Reporter, type ReporterOptions} from '../src/progress.js';
 
 /** Just enough of a terminal to replay what the reporter writes: text, \r, \n, cursor up, clear below. */
 class Screen {
@@ -80,9 +83,20 @@ function live(lang: Lang, opts: Partial<ReporterOptions> = {}, columns = 80) {
     ...opts,
   });
   reporters.push(reporter);
-  const frame = () => (reporter as unknown as {frame(): string[]}).frame().map(l => l.replace(/\x1b\[[0-9;]*m/g, ''));
-  return {screen, clock, reporter, frame};
+  const raw = () => (reporter as unknown as {frame(): string[]}).frame();
+  const frame = () => raw().map(l => l.replace(/\x1b\[[0-9;]*m/g, ''));
+  return {screen, clock, reporter, frame, raw};
 }
+
+/** A step as drawn at 80 columns: mark, device in its column, what it does, time on the right. */
+function row(mark: string, who: string, whoWidth: number, label: string, time: string): string {
+  return `  ${mark} ${who.padEnd(whoWidth)}${label.padEnd(Math.min(56, 79 - 4 - whoWidth - 10))}${time.padStart(10)}`;
+}
+/** Half columns of the bar drawn in red (done): ━ is two, ╸ one. */
+const doneHalves = (line: string) => {
+  const m = /\x1b\[38;2;222;72;81m(━*)(╸?)\x1b\[39m/.exec(line);
+  return m ? m[1]!.length * 2 + m[2]!.length : 0;
+};
 
 describe('when to animate', () => {
   it('only in a terminal that wants it', () => {
@@ -99,7 +113,7 @@ describe('plain progress (CI, pipes, logs)', () => {
   const run = (profiles: ReporterOptions['profiles'], events: [ProgressEvent, number][]) => {
     let out = '';
     const r = createReporter({write: s => (out += s)}, {t: strings('en'), lang: 'en', profiles, baselineRuns: 1, impact: true, live: false});
-    r.note('Analysing https://example.com/ on mobile');
+    r.intro('https://example.com/');
     for (const [e, p] of events) r.gambit(e, p);
     r.step(strings('en').cli.live.pdf, strings('en').cli.makingPdf);
     r.finish();
@@ -135,6 +149,7 @@ describe('plain progress (CI, pipes, logs)', () => {
         [{type: 'impact', piece: 'Klaviyo', index: 1, of: 2, run: 1, runsPerPiece: 1}, 1],
       ],
     );
+    expect(two).toContain('Analysing https://example.com/ on mobile and desktop\n');
     expect(two).toContain('[mobile] Loading the store with Lighthouse...\n');
     expect(two).toContain('[desktop] [1/2] without Klaviyo\n');
     expect(two).not.toContain('\x1b');
@@ -142,39 +157,56 @@ describe('plain progress (CI, pipes, logs)', () => {
 });
 
 describe('live progress', () => {
-  it('shows the running step with its time and a bar, then a tick', () => {
-    const {screen, clock, reporter} = live('es');
-    reporter.note('Analizando https://example.com/ en móvil y escritorio');
+  it('opens with the logo, the store and the devices', () => {
+    const {screen, reporter} = live('es');
+    reporter.intro('https://www.example.com/collections/all/');
+    const lines = screen.text().split('\n');
+    expect(lines).toHaveLength(5);
+    expect(lines[0]).toBe('');
+    expect(lines[1]).toMatch(/^ {2}█▄ {2}▄█▄ {2}▄█ {2}▄▀▀▀▀ .* {3}example\.com\/collections\/all$/);
+    expect(lines[2]).toMatch(/ {3}móvil y escritorio$/);
+    expect(lines[4]).toBe('');
+    // Too narrow for the logo: the plain line.
+    const small = live('en', {profiles: ['mobile']}, 40);
+    small.reporter.intro('https://example.com/');
+    expect(small.screen.text()).toBe('Analysing https://example.com/ on mobile');
+  });
+
+  it('shows the running step with its device and time, and a bar, then a tick', () => {
+    const {screen, clock, reporter, raw} = live('es');
     reporter.gambit({type: 'baseline', run: 1, of: 1}, 0);
     expect(screen.cursorHidden).toBe(true);
     clock.advance(12);
     reporter.gambit({type: 'analysed'}, 0);
     const lines = screen.text().split('\n');
-    expect(lines.slice(0, 2)).toEqual(['Analizando https://example.com/ en móvil y escritorio', '  ✓ Móvil · Tienda cargada con Lighthouse  12 s']);
+    expect(lines[0]).toBe(row('✓', 'Móvil', 13, 'Tienda cargada con Lighthouse', '12 s'));
     // Half the runs done; the bar stays until the desktop run starts.
-    expect(lines[2]).toBe(`    ${'━'.repeat(15)}${'─'.repeat(15)}  50 %  quedan unos 20 s`);
-    expect(lines).toHaveLength(3);
+    expect(lines[1]).toBe(`  ${'━'.repeat(40)}  50 %  quedan unos 20 s`);
+    expect(doneHalves(raw()[0]!)).toBe(40);
+    expect(lines).toHaveLength(2);
   });
 
   it('estimates the time left from the runs already done', () => {
-    const {clock, reporter, frame} = live('es');
+    const {clock, reporter, frame, raw} = live('es');
     reporter.gambit({type: 'baseline', run: 1, of: 1}, 0);
-    expect(frame()[0]).toMatch(/^ {2}. Móvil · Cargando la tienda con Lighthouse {2}0 s$/);
+    expect(frame()[0]).toBe(row(frame()[0]![2]!, 'Móvil', 13, 'Cargando la tienda con Lighthouse', '0 s'));
     // No run has finished: a share of the bar, but no time left yet.
-    expect(frame()[1]).toMatch(/^ {4}━*─+ {2}0\s%$/);
+    expect(frame()[1]).toBe('');
+    expect(frame()[2]).toMatch(/^ {2}━+ {2}0\s%$/);
     clock.advance(50);
     reporter.gambit({type: 'analysed'}, 0);
     reporter.gambit({type: 'baseline', run: 1, of: 1}, 1);
     clock.advance(20);
-    const [step, bar] = frame();
-    expect(step).toMatch(/Escritorio · Cargando la tienda con Lighthouse {2}20 s$/);
+    const [step, , bar] = frame();
+    expect(step).toMatch(/^ {2}. Escritorio {3}Cargando la tienda con Lighthouse +20 s$/);
     // One run of two done, the second at 20 of the 50 s the first took.
     expect(bar).toMatch(/ {2}70\s% {2}quedan unos 30 s$/);
+    expect(doneHalves(raw()[2]!)).toBe(Math.round(0.7 * 40 * 2));
   });
 
   it('leaves only the finished steps on screen and gives the cursor back', () => {
     const {screen, clock, reporter} = live('en');
-    reporter.note('Analysing https://example.com/ on mobile and desktop');
+    reporter.note('Something to say first');
     for (const profile of [0, 1]) {
       reporter.gambit({type: 'baseline', run: 1, of: 1}, profile);
       clock.advance(30 + profile * 10);
@@ -182,7 +214,7 @@ describe('live progress', () => {
     }
     reporter.finish();
     expect(screen.text()).toBe(
-      ['Analysing https://example.com/ on mobile and desktop', '  ✓ Mobile · Store loaded with Lighthouse  30 s', '  ✓ Desktop · Store loaded with Lighthouse  40 s'].join('\n'),
+      ['Something to say first', row('✓', 'Mobile', 10, 'Store loaded with Lighthouse', '30 s'), row('✓', 'Desktop', 10, 'Store loaded with Lighthouse', '40 s')].join('\n'),
     );
     expect(screen.cursorHidden).toBe(false);
     reporter.finish(); // twice is harmless
@@ -194,32 +226,50 @@ describe('live progress', () => {
     reporter.gambit({type: 'baseline', run: 1, of: 1}, 0);
     clock.advance(65);
     reporter.fail();
-    expect(screen.text()).toBe('  ✗ Loading the store with Lighthouse  1 min 5 s');
+    expect(screen.text()).toBe(row('✗', '', 0, 'Loading the store with Lighthouse', '1 min 5 s'));
     expect(screen.cursorHidden).toBe(false);
   });
 
   it('counts the --impact runs once the plan is known', () => {
-    const {clock, reporter, frame} = live('en', {impact: true, baselineRuns: 1});
+    const {screen, clock, reporter, frame} = live('en', {impact: true, baselineRuns: 1});
     reporter.gambit({type: 'baseline', run: 1, of: 1}, 0);
     // How many apps will be tested is not known yet: no bar.
     expect(frame()).toHaveLength(1);
     clock.advance(40);
     reporter.gambit({type: 'analysed'}, 0);
     reporter.gambit({type: 'impact-plan', pieces: 4, runs: 4}, 0);
+    // The plan, under the steps and over as many lines as it needs.
+    const plan = screen.text().split('\n').filter(l => l.startsWith('    '));
+    expect(plan[0]).toMatch(/^ {4}Mobile: Impact: blocking 4 apps and tags one by one \(4 Lighthouse runs,/);
+    expect(plan.join(' ').replace(/ +/g, ' ')).toContain('about 2 min). Use --impact-top to test fewer.');
+    for (const line of plan) expect([...line].length).toBeLessThanOrEqual(79);
     reporter.gambit({type: 'impact', piece: 'Klaviyo', index: 1, of: 4, run: 1, runsPerPiece: 1}, 0);
-    expect(frame()[0]).toMatch(/Mobile · Measuring without Klaviyo \(1 of 4\) {2}0 s$/);
+    expect(frame()[0]).toMatch(/^ {2}. Mobile {4}Measuring without Klaviyo \(1 of 4\) +0 s$/);
     // 1 of 10 runs: 2 baselines and 4 + 4 impact runs (desktop assumed like mobile).
-    expect(frame()[1]).toMatch(/ {2}10% {2}about 6 min left$/);
+    expect(frame()[2]).toMatch(/ {2}10% {2}about 6 min left$/);
     reporter.finish();
   });
 
   it('shows no bar for the PDF', () => {
     const {screen, clock, reporter, frame} = live('es', {profiles: ['mobile']});
     reporter.step(strings('es').cli.live.pdf, strings('es').cli.makingPdf);
-    expect(frame()).toEqual([expect.stringMatching(/^ {2}. Generando el PDF {2}0 s$/)]);
+    expect(frame()).toEqual([expect.stringMatching(/^ {2}. Generando el PDF +0 s$/)]);
     clock.advance(3);
     reporter.finish();
-    expect(screen.text()).toBe('  ✓ PDF listo  3 s');
+    expect(screen.text()).toBe(row('✓', '', 0, 'PDF listo', '3 s'));
+  });
+
+  it('starts a step of no device where the device goes, with its time in line, and never says 0 s', () => {
+    const {screen, clock, reporter} = live('es');
+    reporter.gambit({type: 'baseline', run: 1, of: 1}, 1);
+    clock.advance(40);
+    reporter.finish();
+    reporter.step(strings('es').cli.live.pdf, strings('es').cli.makingPdf);
+    clock.advance(0.8);
+    reporter.finish();
+    const [desktop, pdf] = screen.text().split('\n');
+    expect(desktop).toBe(row('✓', 'Escritorio', 13, 'Tienda cargada con Lighthouse', '40 s'));
+    expect(pdf).toBe(`  ✓ ${'PDF listo'.padEnd(13 + 52)}${'1 s'.padStart(10)}`);
   });
 
   it('never draws a line wider than the terminal', () => {
@@ -229,6 +279,10 @@ describe('live progress', () => {
     clock.advance(75);
     for (const line of frame()) expect([...line].length).toBeLessThanOrEqual(39);
     expect(frame()[0]).toContain('…');
+    // Narrower still: one line per step, cut to fit.
+    const tiny = live('es', {}, 30);
+    tiny.reporter.gambit({type: 'baseline', run: 1, of: 1}, 1);
+    expect(tiny.frame()[0]).toMatch(/^ {2}. Escritorio · Cargan… {2}0 s$/);
   });
 
   it('removes its exit and Ctrl+C listeners when done', () => {
@@ -241,7 +295,13 @@ describe('live progress', () => {
   });
 });
 
-describe('times', () => {
+describe('links and times', () => {
+  it('links a saved file so the terminal can open it', () => {
+    const file = join(tmpdir(), 'gambit-example.com.html');
+    expect(fileLink(file)).toBe(`\x1b]8;;${pathToFileURL(file).href}\x1b\\${file}\x1b]8;;\x1b\\`);
+    expect(pathToFileURL(file).href).toMatch(/^file:\/\/\/.*gambit-example\.com\.html$/);
+  });
+
   it('reads as seconds, then minutes and seconds', () => {
     expect(formatElapsed(0)).toBe('0 s');
     expect(formatElapsed(59_999)).toBe('59 s');

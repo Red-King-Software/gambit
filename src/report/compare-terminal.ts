@@ -4,6 +4,7 @@
  */
 import type {Comparison, NumberChange, PieceChange} from '../compare.js';
 import {formatDate, formatKB, formatMs, strings, type Lang} from '../i18n.js';
+import {logoLines} from './logo.js';
 import {TEXT_COLORS} from './terminal.js';
 
 export interface CompareTerminalOptions {
@@ -49,7 +50,7 @@ export function renderCompareTerminal(c: Comparison, opts: CompareTerminalOption
   } catch {
     /* keep the URL */
   }
-  lines.push(`  ${fg('#c8102e', '▲▲▲')} ${bold('GAMBIT')}  ${dim(tc.title)}`);
+  lines.push(...logoLines({crown: s => fg('#c8102e', s), word: bold}, ['', dim(tc.title)], 80));
   lines.push('');
   const profile = c.before.formFactor === c.after.formFactor ? t.profile[c.after.formFactor] : `${t.profile[c.before.formFactor]} → ${t.profile[c.after.formFactor]}`;
   lines.push(`  ${bold(host)}  ${dim(`(${profile}, Lighthouse ${c.after.lighthouseVersion})`)}`);
