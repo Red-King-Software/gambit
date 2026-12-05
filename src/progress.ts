@@ -1,0 +1,306 @@
+/**
+ * Progress while Gambit works.
+ *
+ * In a terminal: a spinner on the step that is running, with its time, and under it a bar with
+ * the share of Lighthouse runs done and the time left. Each finished step stays as a line with a
+ * tick and how long it took.
+ *
+ * Anywhere else (CI, a pipe, a log file, TERM=dumb or NO_COLOR): the plain lines Gambit has always
+ * printed, one per step, so scripts and logs see no change.
+ */
+import type {ProgressEvent} from './gambit.js';
+import {formatPercent, type Lang, type Step, type Strings} from './i18n.js';
+import type {FormFactor} from './types.js';
+
+/** Rough time of one Lighthouse run, for the --impact plan shown before it starts. */
+export const SECONDS_PER_RUN = 35;
+
+export interface ProgressStream {
+  isTTY?: boolean;
+  columns?: number;
+  write(chunk: string): unknown;
+}
+
+export interface ReporterOptions {
+  t: Strings;
+  lang: Lang;
+  /** The profiles that will be measured, in order. */
+  profiles: FormFactor[];
+  /** Lighthouse runs per profile before the --impact runs: 1, or --runs with --impact. */
+  baselineRuns: number;
+  impact: boolean;
+  /** Spinner and bar (see `canAnimate`), or plain lines. */
+  live: boolean;
+  /** Clock in milliseconds. Tests pass their own. */
+  now?: () => number;
+  /** Time between frames; 0 draws only when something changes (tests). */
+  frameMs?: number;
+}
+
+export interface Reporter {
+  /** A line that stays, such as "Analysing ...". */
+  note(line: string): void;
+  /** An event from `runGambit` while it measures profile number `profile`. */
+  gambit(event: ProgressEvent, profile: number): void;
+  /** Another step, such as making the PDF. `plain` is the line printed outside a terminal. */
+  step(step: Step, plain: string): void;
+  /** Ends the step that is running and removes the bar. */
+  finish(): void;
+  /** Marks the step that is running as failed and removes the bar. */
+  fail(): void;
+}
+
+/** Whether to draw the spinner and the bar on `stream`. */
+export function canAnimate(stream: ProgressStream, env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(stream.isTTY) && env.TERM !== 'dumb' && !('NO_COLOR' in env) && !env.CI;
+}
+
+export function createReporter(stream: ProgressStream, options: ReporterOptions): Reporter {
+  return options.live ? new LiveReporter(stream, options) : new PlainReporter(stream, options);
+}
+
+/** Minutes for the --impact plan line. */
+export const planMinutes = (runs: number) => Math.max(1, Math.round((runs * SECONDS_PER_RUN) / 60));
+
+/** The lines Gambit printed before there was a live view, unchanged. */
+class PlainReporter implements Reporter {
+  constructor(
+    private readonly stream: ProgressStream,
+    private readonly o: ReporterOptions,
+  ) {}
+
+  note(line: string): void {
+    this.stream.write(`${line}\n`);
+  }
+
+  gambit(e: ProgressEvent, profile: number): void {
+    const t = this.o.t;
+    const line =
+      e.type === 'baseline'
+        ? t.cli.baseline(e.run, e.of)
+        : e.type === 'analysed'
+          ? t.cli.analysed
+          : e.type === 'impact-plan'
+            ? t.cli.impactPlan(e.pieces, e.runs, planMinutes(e.runs))
+            : t.cli.impact(e.piece, e.index, e.of, e.run, e.runsPerPiece);
+    const formFactor = this.o.profiles[profile]!;
+    this.note(this.o.profiles.length > 1 ? `[${t.profile[formFactor]}] ${line.trimStart()}` : line);
+  }
+
+  step(_step: Step, plain: string): void {
+    this.note(plain);
+  }
+
+  finish(): void {}
+  fail(): void {}
+}
+
+const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+const SPINNER_MS = 80;
+const BAR_MAX = 30;
+/** Before a run has finished, the bar assumes this long per run: about what one store took here. */
+const FIRST_GUESS_MS = 60_000;
+/** A running step fills at most this much of its share of the bar, so the bar never waits full. */
+const RUN_CAP = 0.95;
+
+const ESC = '\x1b[';
+const HIDE_CURSOR = `${ESC}?25l`;
+const SHOW_CURSOR = `${ESC}?25h`;
+// Same text colours as the summary: readable on light and dark terminals.
+const color = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return (s: string) => `${ESC}38;2;${r};${g};${b}m${s}${ESC}39m`;
+};
+const green = color('#2a8e60');
+const red = color('#de4851');
+const dim = (s: string) => `${ESC}2m${s}${ESC}22m`;
+const visible = (s: string) => [...s.replace(/\x1b\[[0-9;]*m/g, '')].length;
+const clip = (s: string, n: number) => ([...s].length > n ? `${[...s].slice(0, Math.max(0, n - 1)).join('')}…` : s);
+
+/** 8 s, 52 s, 1 min 5 s. */
+export function formatElapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+}
+
+/** Time left, rounded so it does not flicker: 10 s steps under a minute, then whole minutes. */
+export function formatLeft(ms: number): string {
+  const s = Math.max(0, ms / 1000);
+  if (s < 55) return `${Math.max(10, Math.ceil(s / 10) * 10)} s`;
+  return `${Math.max(1, Math.round(s / 60))} min`;
+}
+
+interface Running {
+  step: Step;
+  start: number;
+  /** A Lighthouse run: it counts for the bar and the time left. */
+  run: boolean;
+}
+
+class LiveReporter implements Reporter {
+  private readonly now: () => number;
+  private current: Running | undefined;
+  private runsDone = 0;
+  private readonly runTimes: number[] = [];
+  /** Lighthouse runs of --impact for each profile, once its plan is known. */
+  private readonly impactRuns: (number | undefined)[];
+  /** Lines of the live area on screen (the step and the bar). */
+  private drawn = 0;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private active = false;
+  private readonly onExit = () => this.stream.write(SHOW_CURSOR);
+  private readonly onSigint = () => {
+    this.stop();
+    // Chrome launcher listens too, closes Chrome and exits. Without it, exit as Ctrl+C would.
+    if (process.listenerCount('SIGINT') === 0) process.exit(130);
+  };
+
+  constructor(
+    private readonly stream: ProgressStream,
+    private readonly o: ReporterOptions,
+  ) {
+    this.now = o.now ?? Date.now;
+    this.impactRuns = o.profiles.map(() => undefined);
+  }
+
+  note(line: string): void {
+    this.print(line);
+  }
+
+  gambit(e: ProgressEvent, profile: number): void {
+    const {t} = this.o;
+    const prefix = this.o.profiles.length > 1 ? `${t.profileTitle[this.o.profiles[profile]!]} · ` : '';
+    const withPrefix = (step: Step, extra = ''): Step => ({running: `${prefix}${step.running}${extra}`, done: `${prefix}${step.done}${extra}`});
+    if (e.type === 'baseline') {
+      this.start(withPrefix(t.cli.live.load, e.of > 1 ? t.cli.live.runOf(e.run, e.of) : ''), true);
+    } else if (e.type === 'analysed') {
+      this.end(true);
+    } else if (e.type === 'impact-plan') {
+      this.impactRuns[profile] = e.runs;
+      this.print(`${prefix}${t.cli.impactPlan(e.pieces, e.runs, planMinutes(e.runs))}`);
+    } else {
+      const extra = e.runsPerPiece > 1 ? t.cli.live.runOf(e.run, e.runsPerPiece) : '';
+      this.start(withPrefix(t.cli.live.impact(e.piece, e.index, e.of), extra), true);
+    }
+  }
+
+  step(step: Step): void {
+    this.start(step, false);
+  }
+
+  finish(): void {
+    this.end(true);
+    this.stop();
+  }
+
+  fail(): void {
+    this.end(false);
+    this.stop();
+  }
+
+  /** All Lighthouse runs, or undefined while an --impact plan is not known yet. */
+  totalRuns(): number | undefined {
+    const baseline = this.o.profiles.length * this.o.baselineRuns;
+    if (!this.o.impact) return baseline;
+    const known = this.impactRuns.filter((n): n is number => n !== undefined);
+    if (!known.length) return undefined;
+    // A profile whose plan is not known yet is assumed to test as many apps as the last one.
+    const guess = known[known.length - 1]!;
+    return baseline + this.impactRuns.reduce<number>((sum, n) => sum + (n ?? guess), 0);
+  }
+
+  /** The step line and the bar line, as they would be drawn now. */
+  frame(): string[] {
+    const width = Math.max(20, (this.stream.columns || 80) - 1);
+    const now = this.now();
+    const lines: string[] = [];
+    if (this.current) {
+      const spin = SPINNER[Math.floor(now / SPINNER_MS) % SPINNER.length]!;
+      const time = formatElapsed(now - this.current.start);
+      const label = clip(this.current.step.running, width - 4 - 2 - time.length);
+      lines.push(`  ${red(spin)} ${label}  ${dim(time)}`);
+    }
+    const bar = this.bar(now, width);
+    if (bar) lines.push(bar);
+    return lines;
+  }
+
+  private bar(now: number, width: number): string | undefined {
+    const total = this.totalRuns();
+    const measuring = this.current ? this.current.run : this.runsDone > 0 && total !== undefined && this.runsDone < total;
+    if (!total || !measuring) return undefined;
+    const average = this.runTimes.length ? this.runTimes.reduce((a, b) => a + b, 0) / this.runTimes.length : undefined;
+    const elapsed = this.current?.run ? now - this.current.start : 0;
+    const partial = this.current?.run ? Math.min(elapsed / (average ?? FIRST_GUESS_MS), RUN_CAP) : 0;
+    const share = Math.min(1, (this.runsDone + partial) / total);
+    const percent = formatPercent(Math.floor(share * 100), this.o.lang);
+    const left = average === undefined ? '' : `  ${this.o.t.cli.live.left(formatLeft((total - this.runsDone) * average - elapsed))}`;
+    const cells = Math.max(10, Math.min(BAR_MAX, width - 4 - 2 - visible(percent) - visible(left)));
+    const filled = Math.round(share * cells);
+    return `    ${red('━'.repeat(filled))}${dim('─'.repeat(cells - filled))}  ${percent}${left}`;
+  }
+
+  private start(step: Step, run: boolean): void {
+    this.end(true);
+    this.activate();
+    this.current = {step, start: this.now(), run};
+    this.draw();
+  }
+
+  /** Ends the running step: a tick and its time, or a cross when it failed. */
+  private end(ok: boolean): void {
+    const c = this.current;
+    if (!c) return;
+    const took = this.now() - c.start;
+    this.current = undefined;
+    if (c.run && ok) {
+      this.runsDone++;
+      this.runTimes.push(took);
+    }
+    this.print(`  ${ok ? green('✓') : red('✗')} ${ok ? c.step.done : c.step.running}  ${dim(formatElapsed(took))}`);
+  }
+
+  /** Writes a line that stays above the live area, then draws the live area again. */
+  private print(line: string): void {
+    const live = this.active ? this.frame() : [];
+    this.stream.write(`${this.clearSequence()}${line}\n${live.join('\n')}`);
+    this.drawn = live.length;
+  }
+
+  private draw(): void {
+    const live = this.frame();
+    this.stream.write(`${this.clearSequence()}${live.join('\n')}`);
+    this.drawn = live.length;
+  }
+
+  /** Moves to the first line of the live area and clears it to the end of the screen. */
+  private clearSequence(): string {
+    if (!this.drawn) return '';
+    return `\r${this.drawn > 1 ? `${ESC}${this.drawn - 1}A` : ''}${ESC}J`;
+  }
+
+  private activate(): void {
+    if (this.active) return;
+    this.active = true;
+    this.stream.write(HIDE_CURSOR);
+    process.on('exit', this.onExit);
+    process.on('SIGINT', this.onSigint);
+    const frameMs = this.o.frameMs ?? SPINNER_MS;
+    if (frameMs > 0) {
+      this.timer = setInterval(() => this.draw(), frameMs);
+      this.timer.unref();
+    }
+  }
+
+  /** Removes the live area and gives the cursor back. */
+  private stop(): void {
+    if (!this.active) return;
+    this.active = false;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
+    this.stream.write(`${this.clearSequence()}${SHOW_CURSOR}`);
+    this.drawn = 0;
+    process.off('exit', this.onExit);
+    process.off('SIGINT', this.onSigint);
+  }
+}

@@ -8,6 +8,10 @@ All notable changes to Gambit are recorded here. The format follows
 
 ### Added
 
+- Progress in the terminal: a spinner on the step that is running, with its time, and a bar with
+  the share of Lighthouse runs done and the time left. Finished steps stay with a tick and how long
+  they took; the PDF gets a spinner too. In CI, in a pipe, or with `NO_COLOR` or `TERM=dumb`, the
+  plain lines are unchanged.
 - Mobile and desktop by default: Gambit measures the store with Lighthouse's two profiles, one
   after the other. `--mobile` or `--desktop` measure only one. Desktop rates LCP and TBT with
   Lighthouse's desktop limits and keeps the mobile limits for app weights. The terminal shows both
