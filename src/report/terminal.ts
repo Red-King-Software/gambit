@@ -3,10 +3,14 @@
  * start, who takes the processor time, the page numbers rated in words, the heaviest apps and tags
  * with a bar for their processor time, what blocking each one would save (--impact) and the
  * possible leftovers. With mobile and desktop, both side by side. 80 columns unless told otherwise.
+ *
+ * With several pages, a map instead: the verdict of each page, then each app and tag with its
+ * processor time on every page, coloured by its weight there, then the numbers of each page.
  */
 import {isPiece} from '../grade.js';
 import {formatKB, formatMs, formatPercent, strings, type Lang, type Rating, type Strings} from '../i18n.js';
-import type {FormFactor, Leftover, Piece, Report} from '../types.js';
+import {groupByPage, pageKind, pageTitles} from '../pages.js';
+import type {FormFactor, Grade, Leftover, Piece, Report, Verdict} from '../types.js';
 import {ownerLabel} from './html.js';
 import {logoLines} from './logo.js';
 import {METRIC_LIMITS, buildShare, byProfile, rateBelow, rateScore, type Share} from './summary.js';
@@ -155,8 +159,42 @@ function pageNumbers(report: Report, t: Strings): [label: string, value: string,
 
 const leftoverKey = (l: Leftover) => `${l.type}:${l.library ?? ''}:${[...l.pieceIds].sort().join(',')}`;
 
-/** The terminal summary for one profile, or for mobile and desktop side by side. */
+/** A section title: a short red rule, the title in bold, then a dim rule to `width`, with an optional note on the right. */
+function ruler(p: Painter, width: number) {
+  return (title: string, right = '') => {
+    const head = `  ${p.fg(BRAND, '━━')} ${p.bold(title)} `;
+    const tail = right ? ` ${p.dim(right)} ${p.dim('━━')}` : '';
+    return head + p.dim('━'.repeat(Math.max(2, width - visible(head) - visible(tail)))) + tail;
+  };
+}
+
+/** The possible leftovers of every report, each once, by name. */
+function leftoverLines(reports: Report[], t: Strings, p: Painter, width: number): string[] {
+  const seen = new Set<string>();
+  const leftovers: string[] = [];
+  for (const r of reports) {
+    for (const l of r.leftovers) {
+      if (seen.has(leftoverKey(l))) continue;
+      seen.add(leftoverKey(l));
+      const names = l.pieceIds
+        .map(id => r.pieces.find(x => x.id === id))
+        .filter((x): x is Piece => Boolean(x))
+        .map(x => ownerLabel(x, r, t))
+        .join(', ');
+      leftovers.push(t.leftover[l.type].title(l, names));
+    }
+  }
+  if (!leftovers.length) return [];
+  const lines = ['', ruler(p, width)(t.leftoversTitle)];
+  for (const text of leftovers.slice(0, MAX_LEFTOVERS)) lines.push(...wrapWords(text, width, `  ${p.fg(AMBER, '!')} `, '    '));
+  if (leftovers.length > MAX_LEFTOVERS) lines.push(`    ${p.dim(t.cli.moreLeftovers(leftovers.length - MAX_LEFTOVERS))}`);
+  return lines;
+}
+
+/** The terminal summary for one profile, or for mobile and desktop side by side, or for several pages. */
 export function renderTerminal(input: Report | Report[], opts: TerminalOptions): string {
+  const pages = groupByPage(Array.isArray(input) ? input : [input]);
+  if (pages.length > 1) return renderPages(pages, opts);
   const reports = byProfile(input);
   const first = reports[0]!;
   const lang = first.lang;
@@ -169,11 +207,7 @@ export function renderTerminal(input: Report | Report[], opts: TerminalOptions):
   // Rows that start with the device name line up after this column; none with one device.
   const titleWidth = many ? Math.max(...titles.map(visible)) + 3 : 0;
   const lead = (i: number) => `  ${many ? padEnd(titles[i]!, titleWidth) : ''}`;
-  const rule = (title: string, right = '') => {
-    const head = `  ${p.fg(BRAND, '━━')} ${p.bold(title)} `;
-    const tail = right ? ` ${p.dim(right)} ${p.dim('━━')}` : '';
-    return head + p.dim('━'.repeat(Math.max(2, width - visible(head) - visible(tail)))) + tail;
-  };
+  const rule = ruler(p, width);
 
   const lines: string[] = [''];
   if (opts.logo !== false) {
@@ -297,26 +331,147 @@ export function renderTerminal(input: Report | Report[], opts: TerminalOptions):
   }
 
   // Possible leftovers, by name.
-  const seen = new Set<string>();
-  const leftovers: string[] = [];
-  for (const r of reports) {
-    for (const l of r.leftovers) {
-      if (seen.has(leftoverKey(l))) continue;
-      seen.add(leftoverKey(l));
-      const names = l.pieceIds
-        .map(id => r.pieces.find(x => x.id === id))
-        .filter((x): x is Piece => Boolean(x))
-        .map(x => ownerLabel(x, r, t))
-        .join(', ');
-      leftovers.push(t.leftover[l.type].title(l, names));
+  lines.push(...leftoverLines(reports, t, p, width), '');
+  return lines.join('\n');
+}
+
+const GRADE_MARK: Record<Grade, string> = {'very-heavy': '✗', heavy: '✗', 'a-bit-heavy': '!', light: '✓'};
+const VERDICT_ORDER: Verdict[] = ['too-heavy', 'heavy', 'light'];
+const RATING_ORDER: Rating[] = ['good', 'average', 'poor'];
+
+/**
+ * Several pages, the "map" layout: per device, the verdict of each page, each app and tag with
+ * its processor time on every page (a colour chip for its weight there, or a mark without
+ * colour), and the numbers with a row per page; the possible leftovers of every page at the end.
+ */
+function renderPages(pages: Report[][], opts: TerminalOptions): string {
+  const all = pages.flat();
+  const first = all[0]!;
+  const lang = first.lang;
+  const t = strings(lang);
+  const width = Math.max(60, opts.width ?? 80);
+  const p = painter(opts.color);
+  const rule = ruler(p, width);
+  const ff = (r: Report): FormFactor => r.formFactor ?? 'mobile';
+  const titles = pageTitles(
+    pages.map(g => ({kind: pageKind(g[0]!.url), url: g[0]!.url})),
+    t,
+  );
+  const devices = (['mobile', 'desktop'] as const).filter(f => all.some(r => ff(r) === f));
+  const several = devices.length > 1;
+
+  const lines: string[] = [''];
+  if (opts.logo !== false) {
+    const side = [p.bold(hostOf(first.finalUrl)), p.dim(shortDate(first.fetchTime, lang)), p.dim(`${t.pages.count(pages.length)}, ${t.cli.profiles([...devices])}`)];
+    lines.push(...logoLines({crown: s => p.fg(BRAND, s), word: p.bold}, side, width), '');
+  }
+
+  // Where to start: the heaviest app or tag that is not light, on any page.
+  let start: {name: string; amount: string; where: string; ms: number} | undefined;
+  for (const [i, group] of pages.entries()) {
+    for (const r of group) {
+      const piece = r.pieces.filter(isPiece).find(x => x.grade && x.grade !== 'light');
+      if (!piece || (start && start.ms >= piece.mainThreadMs)) continue;
+      const found = startWith(r, t)!;
+      start = {...found, ms: piece.mainThreadMs, where: several ? `${titles[i]}, ${t.profile[ff(r)]}` : titles[i]!};
     }
   }
-  if (leftovers.length) {
-    lines.push('', rule(t.leftoversTitle));
-    for (const text of leftovers.slice(0, MAX_LEFTOVERS)) lines.push(...wrapWords(text, width, `  ${p.fg(AMBER, '!')} `, '    '));
-    if (leftovers.length > MAX_LEFTOVERS) lines.push(`    ${p.dim(t.cli.moreLeftovers(leftovers.length - MAX_LEFTOVERS))}`);
+  const warnings = [...new Set(all.flatMap(r => r.warnings))];
+
+  for (const [d, device] of devices.entries()) {
+    const note = several ? t.profileTitle[device] : '';
+    const rows = pages.flatMap((group, i) => {
+      const report = group.find(r => ff(r) === device);
+      return report ? [{title: titles[i]!, report, share: buildShare(report.pieces)}] : [];
+    });
+    if (d) lines.push('');
+
+    // Verdict of each page: the mark on its colour and the share of processor time for apps.
+    lines.push(rule(t.cli.pagesSections.verdict, note));
+    const items = rows.map(({title, report, share}) => `${p.bold(title)} ${p.label(VERDICT_BACKGROUND[report.verdict], VERDICT_MARK[report.verdict])} ${p.bold(formatPercent(share.piecesPercent, lang))}`);
+    lines.push(...wrapItems(items, '     ', width, '  '));
+    const verdicts = VERDICT_ORDER.filter(v => rows.some(r => r.report.verdict === v));
+    lines.push(...wrapItems(verdicts.map(v => p.dim(`${VERDICT_MARK[v]} ${t.verdict[v]}`)), '   ', width, '  '));
+    lines.push(...wrapWords(t.cli.verdictNote, width, '  ', '  ', p.dim));
+    if (!d) {
+      if (start) lines.push('', ...wrapWords(t.pages.startWith(start.name, start.amount, start.where), width, `  ${p.fg(BRAND, '▌')} `, '    ', p.bold));
+      for (const w of warnings) if (t.warnings[w]) lines.push(...wrapWords(t.warnings[w]!, width, `  ${p.fg(AMBER, '!')} `, '    '));
+    }
+
+    // The map: each app or tag, its time on each page and its weight there.
+    lines.push('', rule(t.cli.pagesSections.map, t.cli.mapNote));
+    const byId = rows.map(r => new Map(r.report.pieces.filter(isPiece).map(x => [x.id, x])));
+    const pieceOf = (id: string) => byId.map(m => m.get(id)).find(Boolean)!;
+    const reportOf = (id: string) => rows[byId.findIndex(m => m.has(id))]!.report;
+    const maxOf = (id: string, key: 'mainThreadMs' | 'transferBytes') => Math.max(...byId.map(m => m.get(id)?.[key] ?? 0));
+    const ids = [...new Set(rows.flatMap(r => r.report.pieces.filter(x => isPiece(x) && (x.mainThreadMs > 0 || x.transferBytes > 0)).map(x => x.id)))];
+    ids.sort((a, b) => maxOf(b, 'mainThreadMs') - maxOf(a, 'mainThreadMs') || maxOf(b, 'transferBytes') - maxOf(a, 'transferBytes'));
+    const top = ids.slice(0, TOP_PIECES);
+    if (!top.length) lines.push(`  ${p.dim(t.cli.nothing)}`);
+    else {
+      const chip = (grade: Grade | undefined) => (!grade ? (opts.color ? '  ' : ' ') : opts.color ? p.cells(GRADE_COLOR[grade], 2) : p.fg(GRADE_COLOR[grade], GRADE_MARK[grade]));
+      const chipWidth = opts.color ? 2 : 1;
+      const cells = top.map(id => byId.map(m => m.get(id)));
+      const timeWidth = Math.max(...cells.flat().map(x => (x ? visible(formatMs(x.mainThreadMs, lang)) : 1)));
+      const colWidth = Math.max(chipWidth + 1 + timeWidth, ...rows.map(r => Math.min(14, visible(r.title)))) + 2;
+      let dataWidth = 9;
+      let nameWidth = width - 2 - colWidth * rows.length - dataWidth;
+      if (nameWidth < 14) {
+        dataWidth = 0;
+        nameWidth = width - 2 - colWidth * rows.length;
+      }
+      nameWidth = Math.max(10, Math.min(30, nameWidth));
+      lines.push(p.dim(`  ${' '.repeat(nameWidth)}${rows.map(r => padEnd(fit(r.title, colWidth - 2), colWidth)).join('')}${dataWidth ? padStart(t.cli.columns.data, dataWidth) : ''}`.trimEnd()));
+      for (const [k, id] of top.entries()) {
+        const row = cells[k]!.map(x => padEnd(x ? `${chip(x.grade)} ${formatMs(x.mainThreadMs, lang)}` : `${' '.repeat(chipWidth - 1)}${p.dim('·')}`, colWidth)).join('');
+        const data = dataWidth ? padStart(p.dim(formatKB(maxOf(id, 'transferBytes'), lang)), dataWidth) : '';
+        lines.push(`  ${fit(ownerLabel(pieceOf(id), reportOf(id), t), nameWidth - 1)} ${row}${data}`.trimEnd());
+      }
+      const grades: [Grade, string][] = [
+        ['heavy', t.cli.mapLegend.heavy],
+        ['a-bit-heavy', t.cli.mapLegend.aBitHeavy],
+        ['light', t.cli.mapLegend.light],
+      ];
+      const legend = grades.map(([g, name]) => `${chip(g)} ${p.dim(name)}`);
+      if (cells.some(list => list.some(x => !x))) legend.push(p.dim(`· ${t.cli.mapLegend.notLoaded}`));
+      lines.push(...wrapItems(legend, '   ', width, '  '));
+    }
+
+    // The numbers of each page, a row each, with a mark for the rating.
+    lines.push('', rule(t.cli.pagesSections.numbers, note));
+    const numbers = rows.map(r => pageNumbers(r.report, t));
+    const heads = [t.cli.numberColumns.score, t.cli.numberColumns.lcp, t.cli.numberColumns.tbt, t.cli.numberColumns.transfer];
+    const leadWidth = Math.max(...rows.map(r => visible(r.title))) + 3;
+    const widths = heads.map((head, c) => Math.max(visible(head), ...numbers.map(list => visible(list[c]![1]) + 2)) + 2);
+    lines.push(p.dim(`  ${' '.repeat(leadWidth)}${heads.map((head, c) => padStart(head, widths[c]!)).join('')}`));
+    for (const [i, row] of rows.entries()) {
+      const values = numbers[i]!.map(([, value, rating], c) => padStart(`${p.bold(value)} ${rating ? p.fg(RATING_COLOR[rating], RATING_MARK[rating]) : ' '}`, widths[c]!));
+      lines.push(`  ${p.bold(padEnd(row.title, leadWidth))}${values.join('')}`);
+    }
+    const ratings = RATING_ORDER.filter(r => numbers.some(list => list.some(([, , rating]) => rating === r)));
+    lines.push(...wrapItems(ratings.map(r => `${p.fg(RATING_COLOR[r], RATING_MARK[r])} ${p.dim(t.rating[r])}`), '   ', width, '  '));
+
+    // What blocking each app would save on each page, where --impact ran.
+    if (rows.some(r => r.report.impact)) {
+      const tested = top.concat(ids.filter(id => !top.includes(id))).filter(id => byId.some(m => m.get(id)?.impact));
+      const gains = tested.map(id =>
+        byId.map(m => {
+          const i = m.get(id)?.impact;
+          if (!i) return p.dim('-');
+          return i.withinNoise ? p.dim(`(${t.impactWithinNoise})`) : p.fg(GREEN, `-${formatMs(Math.max(0, i.mainThreadMs), lang)}`);
+        }),
+      );
+      const gainWidth = Math.max(...rows.map(r => visible(r.title)), ...gains.flat().map(visible)) + 2;
+      const nameWidth = Math.max(10, Math.min(30, width - 2 - gainWidth * rows.length));
+      lines.push('', rule(t.impactTitle, note));
+      lines.push(p.dim(`  ${' '.repeat(nameWidth)}${rows.map(r => padStart(r.title, gainWidth)).join('')}`));
+      for (const [k, id] of tested.entries()) {
+        lines.push(`  ${fit(ownerLabel(pieceOf(id), reportOf(id), t), nameWidth - 1)} ${gains[k]!.map(g => padStart(g, gainWidth)).join('')}`);
+      }
+    }
   }
-  lines.push('');
+
+  lines.push(...leftoverLines(all, t, p, width), '');
   return lines.join('\n');
 }
 

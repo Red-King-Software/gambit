@@ -1,0 +1,186 @@
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import type {ProgressEvent} from '../src/gambit.js';
+import {strings} from '../src/i18n.js';
+import {runLighthouse, type RunData} from '../src/lighthouse.js';
+import {findPage, findPageLinks, groupByPage, otherStore, pageKind, pagePath, pageTitles, planPages} from '../src/pages.js';
+import type {FormFactor} from '../src/types.js';
+import {report} from './fixtures/report.js';
+import {HTML, MAIN_THREAD, RECORDS} from './fixtures/store.js';
+
+vi.mock('../src/lighthouse.js', () => ({runLighthouse: vi.fn()}));
+const {runPages} = await import('../src/gambit.js');
+
+const STORE = 'https://www.example-store.com';
+
+describe('kinds of page', () => {
+  it('reads the kind from the path, with or without a market prefix', () => {
+    for (const path of ['/', '', '/en-us', '/fr/']) expect(pageKind(`${STORE}${path}`), path).toBe('home');
+    for (const path of ['/collections/coffee', '/collections/all/', '/es-mx/collections/cafe']) expect(pageKind(`${STORE}${path}`), path).toBe('collection');
+    for (const path of ['/products/mug', '/collections/coffee/products/mug', '/en-us/products/mug/']) expect(pageKind(`${STORE}${path}`), path).toBe('product');
+    for (const path of ['/pages/about', '/collections', '/collections/vendors', '/collections/coffee/blend', '/blogs/news/x']) expect(pageKind(`${STORE}${path}`), path).toBe('other');
+    expect(pageKind('not a url')).toBe('other');
+  });
+
+  it('names the pages in the report language, numbering repeats and showing other paths', () => {
+    const en = strings('en');
+    const plan = [
+      {kind: 'home' as const, url: `${STORE}/`},
+      {kind: 'product' as const, url: `${STORE}/products/a`},
+      {kind: 'product' as const, url: `${STORE}/products/b`},
+      {kind: 'other' as const, url: `${STORE}/pages/caf%C3%A9`},
+    ];
+    expect(pageTitles(plan, en)).toEqual(['Home', 'Product 1', 'Product 2', '/pages/café']);
+    expect(pageTitles([{kind: 'home'}, {kind: 'collection'}, {kind: 'product'}], strings('es'))).toEqual(['Inicio', 'Colección', 'Producto']);
+    expect(pagePath(`${STORE}/collections/caf%C3%A9`)).toBe('/collections/café');
+  });
+});
+
+describe('finding pages in the HTML', () => {
+  const html = `<header><a href="/collections/all">Shop</a><a href='/products/gift-card'>Gift card</a>
+<a href="https://other-store.com/collections/sale">Elsewhere</a><a href="/collections/vendors?q=Acme">Acme</a></header>
+<main id="MainContent">
+<a href="/collections/coffee?page=2">Coffee</a><a href="//www.example-store.com/collections/coffee/products/beans?variant=1">Beans</a>
+<a href="https://example-store.com/products/mug#reviews">Mug</a><img src="/cdn/shop/products/mug.jpg"><a href="/products/mug.js">JSON</a>
+<a href="/products/beans">Beans again</a><a href="#top">Top</a><a href="mailto:hi@example-store.com">Mail</a>
+</main>`;
+
+  it('lists collections and products on the same store, page content first, without duplicates', () => {
+    const links = findPageLinks(html, `${STORE}/`);
+    expect(links.collections).toEqual([`${STORE}/collections/coffee`, `${STORE}/collections/all`]);
+    // The plain product address; the gift card goes last.
+    expect(links.products).toEqual([`${STORE}/products/beans`, 'https://example-store.com/products/mug', `${STORE}/products/gift-card`]);
+  });
+
+  it('keeps the market prefix of a link', () => {
+    const links = findPageLinks('<a href="/fr/collections/cafe">Café</a><a href="/fr/products/tasse">Tasse</a>', `${STORE}/fr`);
+    expect(links).toEqual({collections: [`${STORE}/fr/collections/cafe`], products: [`${STORE}/fr/products/tasse`]});
+  });
+
+  it('stays fast on pages built to be slow', () => {
+    const started = performance.now();
+    findPageLinks('<a href="'.repeat(50_000), `${STORE}/`);
+    findPageLinks(`<a href='${'x'.repeat(1_000_000)}`, `${STORE}/`);
+    findPageLinks(`${'href '.repeat(100_000)}=`, `${STORE}/`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('takes a product from the latest page first, then /collections/all when no collection is linked', () => {
+    const home = {html: '<a href="/products/mug">Mug</a>', finalUrl: `${STORE}/`};
+    const collection = {html: '<a href="/products/beans">Beans</a>', finalUrl: `${STORE}/collections/coffee`};
+    expect(findPage('product', [home, collection], new Set())).toBe(`${STORE}/products/beans`);
+    expect(findPage('product', [home, collection], new Set([`${STORE}/products/beans`]))).toBe(`${STORE}/products/mug`);
+    expect(findPage('collection', [home], new Set())).toBe(`${STORE}/collections/all`);
+    expect(findPage('product', [{html: '', finalUrl: `${STORE}/`}], new Set())).toBeUndefined();
+    expect(findPage('collection', [], new Set())).toBeUndefined();
+  });
+});
+
+describe('planning the pages', () => {
+  it('adds a collection and a product to the address given, unless it is one', () => {
+    expect(planPages(['example-store.com'], true)).toEqual([{kind: 'home', url: 'https://example-store.com/'}, {kind: 'collection'}, {kind: 'product'}]);
+    expect(planPages(['example-store.com/products/mug'], true)).toEqual([{kind: 'product', url: 'https://example-store.com/products/mug'}, {kind: 'collection'}]);
+    expect(planPages(['example-store.com', 'https://example-store.com/', 'example-store.com/products/mug'], false)).toEqual([
+      {kind: 'home', url: 'https://example-store.com/'},
+      {kind: 'product', url: 'https://example-store.com/products/mug'},
+    ]);
+  });
+
+  it('keeps every page on one store, www or not', () => {
+    expect(otherStore(['example-store.com', 'https://www.example-store.com/products/mug'])).toBeUndefined();
+    expect(otherStore(['example-store.com', 'another.com/products/mug'])).toBe('another.com/products/mug');
+  });
+
+  it('groups reports by page in the order measured, mobile first', () => {
+    const page = (path: string, formFactor: FormFactor) => ({...report('en'), url: `${STORE}${path}`, formFactor});
+    const groups = groupByPage([page('/', 'desktop'), page('/', 'mobile'), page('/products/mug', 'mobile')]);
+    expect(groups.map(g => g.map(r => `${pagePath(r.url)} ${r.formFactor}`))).toEqual([['/ mobile', '/ desktop'], ['/products/mug mobile']]);
+  });
+});
+
+describe('measuring several pages', () => {
+  const run = vi.mocked(runLighthouse);
+  let pages: Record<string, string>;
+  let failing: Set<string>;
+
+  function runData(url: string, formFactor: FormFactor): RunData {
+    return {
+      requestedUrl: url,
+      finalUrl: url,
+      documentUrl: url,
+      fetchTime: '2026-12-05T10:00:00.000Z',
+      lighthouseVersion: '13.7.0',
+      formFactor,
+      html: `${HTML}${pages[url] ?? ''}`,
+      records: RECORDS,
+      mainThreadByUrl: MAIN_THREAD,
+      inline: [],
+      totalMainThreadMs: [...MAIN_THREAD.values()].reduce((a, b) => a + b, 0),
+      metrics: {performanceScore: 41, fcp: 1800, lcp: 4200, tbt: 1500, cls: 0.01, speedIndex: 5000},
+      warnings: [],
+    };
+  }
+
+  beforeEach(() => {
+    pages = {};
+    failing = new Set();
+    run.mockReset();
+    run.mockImplementation(async (url, options) => {
+      if (failing.has(url)) throw new Error('Lighthouse could not load the page: ERRORED_DOCUMENT_REQUEST 404');
+      return runData(url, options?.formFactor ?? 'mobile');
+    });
+  });
+
+  it('follows the store links: the first collection, then a product on it', async () => {
+    pages[`${STORE}/`] = '<a href="/collections/coffee">Coffee</a><a href="/products/mug">Mug</a>';
+    pages[`${STORE}/collections/coffee`] = '<main><a href="/products/beans?variant=2">Beans</a></main>';
+    const events: string[] = [];
+    const reports = await runPages([`${STORE}/`], {discover: true, onPage: e => events.push(`${e.type} ${e.index}`)});
+    expect(run.mock.calls.map(c => c[0])).toEqual([`${STORE}/`, `${STORE}/collections/coffee`, `${STORE}/products/beans`]);
+    expect(reports.map(r => r.url)).toEqual([`${STORE}/`, `${STORE}/collections/coffee`, `${STORE}/products/beans`]);
+    expect(reports.every(r => r.formFactor === 'mobile')).toBe(true);
+    expect(events).toEqual(['page 0', 'page 1', 'page 2']);
+  });
+
+  it('measures each page on each device, numbering the measurements', async () => {
+    pages[`${STORE}/`] = '<a href="/collections/coffee">Coffee</a><a href="/products/mug">Mug</a>';
+    const seen = new Set<number>();
+    const reports = await runPages([`${STORE}/`], {discover: true, formFactors: ['mobile', 'desktop'], onProgress: (_e: ProgressEvent, m: number) => seen.add(m)});
+    expect(reports.map(r => `${pagePath(r.url)} ${r.formFactor}`)).toEqual([
+      '/ mobile',
+      '/ desktop',
+      '/collections/coffee mobile',
+      '/collections/coffee desktop',
+      '/products/mug mobile',
+      '/products/mug desktop',
+    ]);
+    expect([...seen]).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('falls back to /collections/all and to a product on the home page', async () => {
+    pages[`${STORE}/`] = '<a href="/products/mug">Mug</a>';
+    const reports = await runPages([`${STORE}/`], {discover: true});
+    expect(reports.map(r => pagePath(r.url))).toEqual(['/', '/collections/all', '/products/mug']);
+  });
+
+  it('leaves out a page it cannot find or measure, and goes on', async () => {
+    failing.add(`${STORE}/collections/all`);
+    const events: string[] = [];
+    const reports = await runPages([`${STORE}/`], {
+      discover: true,
+      onPage: e => events.push(e.type === 'failed' ? `failed ${e.index} ${e.error.message}` : `${e.type} ${e.index}`),
+    });
+    expect(reports.map(r => pagePath(r.url))).toEqual(['/']);
+    expect(events).toEqual(['page 0', 'page 1', 'failed 1 Lighthouse could not load the page: ERRORED_DOCUMENT_REQUEST 404', 'missing 2']);
+  });
+
+  it('measures the addresses given, and throws as before with only one', async () => {
+    const reports = await runPages([`${STORE}/products/mug`, `${STORE}/pages/about`]);
+    expect(reports.map(r => pagePath(r.url))).toEqual(['/products/mug', '/pages/about']);
+    failing.add(`${STORE}/`);
+    const events: string[] = [];
+    await expect(runPages([`${STORE}/`], {formFactors: ['mobile', 'desktop'], onPage: e => events.push(e.type)})).rejects.toThrow('ERRORED_DOCUMENT_REQUEST');
+    expect(events).toEqual(['page']);
+    failing.add(`${STORE}/products/mug`);
+    await expect(runPages([`${STORE}/`, `${STORE}/products/mug`])).rejects.toThrow('ERRORED_DOCUMENT_REQUEST');
+  });
+});

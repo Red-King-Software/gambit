@@ -116,6 +116,24 @@ export interface Strings {
   profileDetail: Record<FormFactor, string>;
   /** Label for the tabs that switch between profiles. */
   profileTabs: string;
+  /** Names of the kinds of page Gambit finds and measures in one run. */
+  pageKinds: {home: string; collection: string; product: string};
+  /** Several pages in one report: the view of every page and its parts. */
+  pages: {
+    all: string;
+    /** Label for the tabs that switch between pages. */
+    tabs: string;
+    count: (n: number) => string;
+    intro: string;
+    numbersTitle: string;
+    mapTitle: string;
+    mapIntro: string;
+    page: string;
+    verdict: string;
+    notLoaded: string;
+    /** Where to start, with the page (and the device) where it weighs most. */
+    startWith: (name: string, amount: string, where: string) => string;
+  };
   measured: (date: string, lighthouse: string, formFactors: FormFactor[]) => string;
   /** Summary hint: the heaviest app or tag, and why. */
   startWith: (name: string, amount: string) => string;
@@ -126,6 +144,14 @@ export interface Strings {
   // Terminal
   cli: {
     loading: (url: string, formFactors: FormFactor[]) => string;
+    loadingPages: (host: string, pages: number, formFactors: FormFactor[]) => string;
+    /** Outside a terminal: the page about to be measured. */
+    pageLine: (title: string, url: string) => string;
+    /** No link to a page of this kind was found. */
+    noPage: (title: string) => string;
+    pageFailed: (title: string, message: string) => string;
+    pagesWithOneUrl: string;
+    otherStore: (url: string, first: string) => string;
     baseline: (run: number, of: number) => string;
     analysed: string;
     impactPlan: (pieces: number, runs: number, minutes: number) => string;
@@ -133,6 +159,8 @@ export interface Strings {
     /** Live progress in a terminal: each step while it runs and once it is done, and the time left. */
     live: {
       load: Step;
+      /** Loading one of several pages. */
+      loadPage: Step;
       runOf: (run: number, of: number) => string;
       impact: (name: string, index: number, of: number) => Step;
       pdf: Step;
@@ -149,6 +177,13 @@ export interface Strings {
     profiles: (formFactors: FormFactor[]) => string;
     /** Titles of the terminal summary sections that have no title in the HTML report. */
     sections: {verdict: string; numbers: string};
+    /** Sections of the summary with several pages. */
+    pagesSections: {verdict: string; map: string; numbers: string};
+    verdictNote: string;
+    mapNote: string;
+    mapLegend: {heavy: string; aBitHeavy: string; light: string; notLoaded: string};
+    /** Short column titles for the page numbers when each page is a row (terminal and HTML). */
+    numberColumns: {score: string; lcp: string; tbt: string; transfer: string};
     /** Next to each verdict: the share of processor time that goes to apps and tags. */
     appsShare: (percent: string) => string;
     /** Leftovers not listed in the terminal. */
@@ -372,6 +407,20 @@ const en: Strings = {
   profileTitle: {mobile: 'Mobile', desktop: 'Desktop'},
   profileDetail: {mobile: 'a simulated mid-range phone on slow 4G', desktop: 'a desktop computer on a fast connection'},
   profileTabs: 'Device',
+  pageKinds: {home: 'Home', collection: 'Collection', product: 'Product'},
+  pages: {
+    all: 'All pages',
+    tabs: 'Pages',
+    count: n => `${n} pages`,
+    intro: 'Apps load where the theme or the app puts them, so each page carries its own. Here are the pages side by side; each one has its own tab with everything else.',
+    numbersTitle: 'Numbers for each page',
+    mapTitle: 'Apps and tags on each page',
+    mapIntro: 'Processor time each app or tag takes on each page, with its weight there. A dash means it does not load on that page.',
+    page: 'Page',
+    verdict: 'Verdict',
+    notLoaded: 'does not load',
+    startWith: (name, amount, where) => `Start with ${name}: ${amount} on its own (${where}).`,
+  },
   measured: (date, lighthouse, formFactors) =>
     `Measured ${date} on a simulated ${formFactors.map(f => (f === 'desktop' ? 'desktop computer' : 'phone')).join(' and ')} with Lighthouse ${lighthouse}`,
   startWith: (name, amount) => `Start with ${name}: ${amount} on its own.`,
@@ -385,6 +434,12 @@ const en: Strings = {
   },
   cli: {
     loading: (url, formFactors) => `Analysing ${url} on ${en.cli.profiles(formFactors)}`,
+    loadingPages: (host, pages, formFactors) => `Analysing ${pages} pages of ${host} on ${en.cli.profiles(formFactors)}`,
+    pageLine: (title, url) => `${title}: ${url}`,
+    noPage: title => `${title}: none of the pages measured links to one, so it is left out.`,
+    pageFailed: (title, message) => `${title} could not be measured and is left out: ${message}`,
+    pagesWithOneUrl: '--pages finds the other pages from one address: give only one, or list every page you want without --pages.',
+    otherStore: (url, first) => `${url} is not on the same store as ${first}: every page must be from one store.`,
     baseline: (run, of) => (of > 1 ? `Loading the store with Lighthouse (run ${run} of ${of})...` : 'Loading the store with Lighthouse...'),
     analysed: 'Attributing requests and processor time...',
     impactPlan: (pieces, runs, minutes) =>
@@ -392,6 +447,7 @@ const en: Strings = {
     impact: (name, index, of, run, runs) => `  [${index}/${of}] without ${name}${runs > 1 ? ` (run ${run} of ${runs})` : ''}`,
     live: {
       load: {running: 'Loading the store with Lighthouse', done: 'Store loaded with Lighthouse'},
+      loadPage: {running: 'Loading the page with Lighthouse', done: 'Page loaded with Lighthouse'},
       runOf: (run, of) => ` (run ${run} of ${of})`,
       impact: (name, index, of) => ({running: `Measuring without ${name} (${index} of ${of})`, done: `Measured without ${name} (${index} of ${of})`}),
       pdf: {running: 'Making the PDF', done: 'PDF ready'},
@@ -405,6 +461,11 @@ const en: Strings = {
     startWithOn: (name, amount, profile) => `Start with ${name}: ${amount} on its own, on ${profile}.`,
     profiles: formFactors => formFactors.map(f => en.profile[f]).join(' and '),
     sections: {verdict: 'Verdict', numbers: 'Page numbers'},
+    pagesSections: {verdict: 'Verdict by page', map: 'App map', numbers: 'Numbers for each page'},
+    verdictNote: 'Share of the processor time that apps and tags take on each page.',
+    mapNote: 'processor time on each page',
+    mapLegend: {heavy: 'heavy or very heavy', aBitHeavy: 'a bit heavy', light: 'light', notLoaded: 'not loaded'},
+    numberColumns: {score: 'Speed', lcp: 'Main content', tbt: 'Unresponsive', transfer: 'Data'},
     appsShare: percent => `${percent} of processor time on apps`,
     moreLeftovers: n => `and ${n} more in the HTML report`,
     saveAsk: 'Save the report? h = HTML, p = PDF, j = JSON, several at once (hp), Enter = no: ',
@@ -418,13 +479,18 @@ const en: Strings = {
     cannotUse: (path, reason) => `Cannot save in "${path}": ${reason}.`,
     outReason: {create: 'the folder cannot be created', notFolder: 'it is a file, not a folder', noWrite: 'there is no permission to write there'},
     help: `Usage: gambit <store-url> [options]
+       gambit <page-url> <page-url>... [options]
        gambit compare <before.json> <after.json> [--lang en|es] [--json] [--out <dir>]
 
 Measures which apps and third-party tags slow down a Shopify store, using
 Lighthouse on mobile and desktop. Shows the results here, then asks whether
 to save the report as HTML, PDF or JSON.
 
+Several pages of one store (several addresses, or --pages) are measured on
+mobile only: add --desktop for desktop, or --mobile --desktop for both.
+
 Options:
+  --pages             Also measure a collection and a product found on the store
   --mobile            Measure only with Lighthouse's mobile profile
   --desktop           Measure only with Lighthouse's desktop profile
   --save <formats>    Save without asking: html, pdf, json or all (--save html,pdf)
@@ -440,6 +506,7 @@ Options:
 
 Examples:
   npx @red-king-software/gambit yourstore.com
+  npx @red-king-software/gambit yourstore.com --pages
   npx @red-king-software/gambit yourstore.com --mobile --save html,pdf --out reports`,
     failed: message => `Gambit could not finish: ${message}`,
   },
@@ -647,6 +714,20 @@ const es: Strings = {
   profileTitle: {mobile: 'Móvil', desktop: 'Escritorio'},
   profileDetail: {mobile: 'un móvil de gama media simulado con 4G lenta', desktop: 'un ordenador con una conexión rápida'},
   profileTabs: 'Dispositivo',
+  pageKinds: {home: 'Inicio', collection: 'Colección', product: 'Producto'},
+  pages: {
+    all: 'Todas las páginas',
+    tabs: 'Páginas',
+    count: n => `${n} páginas`,
+    intro: 'Cada app carga donde la ponen el tema o la propia app, así que cada página lleva las suyas. Aquí están las páginas una al lado de otra; cada una tiene su pestaña con todo lo demás.',
+    numbersTitle: 'Cifras de cada página',
+    mapTitle: 'Apps y etiquetas en cada página',
+    mapIntro: 'Tiempo de procesador que se lleva cada app o etiqueta en cada página, con su peso allí. Un guion significa que no carga en esa página.',
+    page: 'Página',
+    verdict: 'Veredicto',
+    notLoaded: 'no carga',
+    startWith: (name, amount, where) => `Empieza por ${name}: ${amount} por sí sola (${where}).`,
+  },
   measured: (date, lighthouse, formFactors) =>
     formFactors.length > 1
       ? `Medido el ${date} en un móvil y un ordenador simulados con Lighthouse ${lighthouse}`
@@ -662,6 +743,12 @@ const es: Strings = {
   },
   cli: {
     loading: (url, formFactors) => `Analizando ${url} en ${es.cli.profiles(formFactors)}`,
+    loadingPages: (host, pages, formFactors) => `Analizando ${pages} páginas de ${host} en ${es.cli.profiles(formFactors)}`,
+    pageLine: (title, url) => `${title}: ${url}`,
+    noPage: title => `${title}: ninguna de las páginas medidas enlaza a una, así que queda fuera.`,
+    pageFailed: (title, message) => `${title} no se pudo medir y queda fuera: ${message}`,
+    pagesWithOneUrl: '--pages busca las demás páginas a partir de una dirección: da solo una, o escribe todas las páginas que quieras sin --pages.',
+    otherStore: (url, first) => `${url} no es de la misma tienda que ${first}: todas las páginas tienen que ser de una tienda.`,
     baseline: (run, of) => (of > 1 ? `Cargando la tienda con Lighthouse (medición ${run} de ${of})...` : 'Cargando la tienda con Lighthouse...'),
     analysed: 'Atribuyendo peticiones y tiempo de procesador...',
     impactPlan: (pieces, runs, minutes) =>
@@ -669,6 +756,7 @@ const es: Strings = {
     impact: (name, index, of, run, runs) => `  [${index}/${of}] sin ${name}${runs > 1 ? ` (medición ${run} de ${runs})` : ''}`,
     live: {
       load: {running: 'Cargando la tienda con Lighthouse', done: 'Tienda cargada con Lighthouse'},
+      loadPage: {running: 'Cargando la página con Lighthouse', done: 'Página cargada con Lighthouse'},
       runOf: (run, of) => ` (medición ${run} de ${of})`,
       impact: (name, index, of) => ({running: `Midiendo sin ${name} (${index} de ${of})`, done: `Medido sin ${name} (${index} de ${of})`}),
       pdf: {running: 'Generando el PDF', done: 'PDF listo'},
@@ -682,6 +770,11 @@ const es: Strings = {
     startWithOn: (name, amount, profile) => `Empieza por ${name}: ${amount} por sí sola, en ${profile}.`,
     profiles: formFactors => formFactors.map(f => es.profile[f]).join(' y '),
     sections: {verdict: 'Veredicto', numbers: 'Cifras de la página'},
+    pagesSections: {verdict: 'Veredicto por página', map: 'Mapa de apps', numbers: 'Cifras de cada página'},
+    verdictNote: 'Porcentaje del procesador que se llevan las apps y etiquetas en cada página.',
+    mapNote: 'procesador en cada página',
+    mapLegend: {heavy: 'pesada o muy pesada', aBitHeavy: 'algo pesada', light: 'ligera', notLoaded: 'no carga'},
+    numberColumns: {score: 'Velocidad', lcp: 'Lo principal', tbt: 'Sin responder', transfer: 'Datos'},
     appsShare: percent => `${percent} del procesador para apps`,
     moreLeftovers: n => `y ${n} más en el informe HTML`,
     saveAsk: '¿Guardar el informe? h = HTML, p = PDF, j = JSON, varios a la vez (hp), Intro = no: ',
@@ -695,13 +788,18 @@ const es: Strings = {
     cannotUse: (path, reason) => `No se puede guardar en "${path}": ${reason}.`,
     outReason: {create: 'no se puede crear la carpeta', notFolder: 'es un archivo, no una carpeta', noWrite: 'no hay permiso para escribir ahí'},
     help: `Uso: gambit <url-de-la-tienda> [opciones]
+     gambit <url-de-página> <url-de-página>... [opciones]
      gambit compare <antes.json> <después.json> [--lang en|es] [--json] [--out <carpeta>]
 
 Mide qué apps y etiquetas de terceros ralentizan una tienda Shopify, con
 Lighthouse en móvil y en escritorio. Muestra los resultados aquí y luego
 pregunta si quieres guardar el informe en HTML, PDF o JSON.
 
+Varias páginas de una tienda (varias direcciones, o --pages) se miden solo
+en móvil: añade --desktop para escritorio, o --mobile --desktop para los dos.
+
 Opciones:
+  --pages             Mide también una colección y un producto de la tienda
   --mobile            Mide solo con el perfil móvil de Lighthouse
   --desktop           Mide solo con el perfil de escritorio de Lighthouse
   --save <formatos>   Guarda sin preguntar: html, pdf, json o all (--save html,pdf)
@@ -717,6 +815,7 @@ Opciones:
 
 Ejemplos:
   npx @red-king-software/gambit tutienda.com --lang es
+  npx @red-king-software/gambit tutienda.com --pages --lang es
   npx @red-king-software/gambit tutienda.com --mobile --save html,pdf --out informes`,
     failed: message => `Gambit no pudo terminar: ${message}`,
   },

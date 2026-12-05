@@ -6,6 +6,27 @@ All notable changes to Gambit are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Several pages of one store in a run. `--pages` also measures a collection and a product, found
+  in the links of the pages already loaded (the first collection, or `/collections/all`, then the
+  first product on it). Several addresses of the same store measure those pages. A page Gambit
+  cannot find or load is left out and the run goes on.
+- Several pages are measured on mobile only; `--desktop` measures desktop and `--mobile --desktop`
+  both.
+- The terminal summary for several pages: the verdict of each page, where to start, a map with the
+  processor time of each app and tag on each page (with a colour or a mark for its weight, and
+  `·` where it does not load), and the page numbers, one row per page.
+- The HTML and PDF report for several pages: an *All pages* tab with the numbers of each page and
+  the map of apps, then a tab with the full report of each page and device.
+- `runPages`, `planPages`, `findPageLinks`, `pageKind` and `groupByPage` in the library.
+
+### Changed
+
+- The saved files of a page other than the home page are named after its path
+  (`gambit-yourstore.com-products-mug.json`), so the files of several pages do not overwrite each
+  other. The HTML and PDF of several pages are `gambit-yourstore.com-pages`.
+
 ## [0.1.0] - 2026-12-05
 
 First public version.

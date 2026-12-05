@@ -128,6 +128,41 @@ ejemplo si otra app depende de ella o si la app deja código en el tema. Bloquea
 etiquetas bloquea también todas las etiquetas que carga, así que su ganancia puede superar su propio
 tiempo de hilo principal.
 
+## Varias páginas
+
+Muchas apps solo cargan en algunas páginas: las reseñas y las ventas cruzadas en las fichas de
+producto, los filtros en las colecciones. Mirando solo la portada no aparecen. Añade `--pages` y
+Gambit mide también una colección y un producto de la misma tienda:
+
+```sh
+npx @red-king-software/gambit tutienda.com --pages --lang es
+```
+
+Los encuentra en los enlaces de las páginas que ya ha cargado, así que no hace peticiones de más:
+la primera colección a la que enlaza la página (o `/collections/all` si no enlaza ninguna) y luego
+el primer producto de esa colección. Si la dirección que le das ya es una colección o un producto,
+añade la otra. Una página que no encuentra o no puede cargar se queda fuera, y sigue con las demás.
+
+Para elegir tú las páginas, dale varias direcciones de la misma tienda:
+
+```sh
+npx @red-king-software/gambit tutienda.com tutienda.com/collections/cafe tutienda.com/products/taza --lang es
+```
+
+Varias páginas se miden solo en móvil, más o menos un minuto cada una. Añade `--desktop` para
+escritorio, o `--mobile --desktop` para los dos.
+
+El resumen empieza por el veredicto de cada página y un mapa de apps: cada app o etiqueta con su
+tiempo de procesador en cada página, para que destaquen las que solo cargan en las fichas de
+producto. Después vienen las cifras, una fila por página. El informe HTML tiene una pestaña *Todas
+las páginas* con la misma tabla y el mismo mapa, y una pestaña con el informe completo de cada
+página.
+
+El HTML y el PDF llevan todas las páginas (`gambit-tutienda.com-pages.html`). El JSON es un archivo
+por página y dispositivo, con el nombre de la página: `gambit-tutienda.com.json`,
+`gambit-tutienda.com-collections-cafe.json`, `gambit-tutienda.com-products-taza.json`. Con `--json`,
+Gambit escribe una lista con todas las páginas en el orden en que las midió.
+
 ## Antes y después
 
 ```sh
@@ -153,8 +188,10 @@ Lighthouse distintos.
 
 ```text
 gambit <url-de-la-tienda> [opciones]
+gambit <url-de-página> <url-de-página>... [opciones]
 gambit compare <antes.json> <después.json> [--lang en|es] [--json] [--out <carpeta>]
 
+  --pages             Mide también una colección y un producto de la tienda
   --mobile            Mide solo con el perfil móvil de Lighthouse
   --desktop           Mide solo con el perfil de escritorio de Lighthouse
   --save <formatos>   Guarda sin preguntar: html, pdf, json o all (--save html,pdf)
@@ -203,8 +240,8 @@ comprobar estos patrones en tiendas reales (en inglés).
 
 ## Límites
 
-- Gambit mide una carga de una página, la URL que le das, en un móvil y un ordenador simulados.
-  Prueba también una ficha de producto o una colección: muchas apps pesan más ahí.
+- Gambit mide una carga de cada página, en un móvil y un ordenador simulados. Mide también una
+  ficha de producto y una colección (`--pages`): muchas apps pesan más ahí.
 - En escritorio se usa el perfil de escritorio de Lighthouse: conexión rápida y sin ralentizar el
   procesador. Las cifras de la página usan los límites de escritorio de Lighthouse, pero el peso de
   cada app y el veredicto mantienen los del móvil, así que ahí menos apps parecen pesadas. Compara
@@ -246,6 +283,16 @@ import {runGambit, saveReports} from '@red-king-software/gambit';
 
 const reports = [await runGambit('tutienda.com', {lang: 'es'}), await runGambit('tutienda.com', {lang: 'es', formFactor: 'desktop'})];
 await saveReports(reports, ['html', 'pdf', 'json'], 'informes');
+```
+
+`runPages` mide varias páginas, como `--pages` o varias direcciones. Devuelve todos los informes,
+página a página, y deja fuera la página que no encuentra o no puede cargar (`onPage` te dice cuál):
+
+```js
+import {runPages, saveReports} from '@red-king-software/gambit';
+
+const reports = await runPages(['tutienda.com'], {lang: 'es', discover: true, formFactors: ['mobile']});
+await saveReports(reports, ['html', 'json'], 'informes');
 ```
 
 Para comparar dos informes guardados desde código:

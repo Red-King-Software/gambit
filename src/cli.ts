@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * gambit <store-url> [options]
+ * gambit <page-url> <page-url>... [options]
  * gambit compare <before.json> <after.json> [options]
  */
 import {writeFileSync} from 'node:fs';
@@ -8,8 +9,9 @@ import {join} from 'node:path';
 import {createInterface} from 'node:readline/promises';
 import {parseArgs} from 'node:util';
 import {compareReports, readReport} from './compare.js';
-import {normalizeStoreUrl, runGambit, VERSION} from './gambit.js';
+import {normalizeStoreUrl, runPages, VERSION} from './gambit.js';
 import {strings, type Lang} from './i18n.js';
+import {otherStore, pageTitles, planPages} from './pages.js';
 import {canAnimate, createReporter, fileLink} from './progress.js';
 import {renderCompareTerminal} from './report/compare-terminal.js';
 import {renderTerminal, useColor} from './report/terminal.js';
@@ -55,6 +57,7 @@ async function main(argv: string[]): Promise<number> {
       args: argv,
       allowPositionals: true,
       options: {
+        pages: {type: 'boolean', default: false},
         impact: {type: 'boolean', default: false},
         'impact-top': {type: 'string'},
         runs: {type: 'string'},
@@ -87,18 +90,30 @@ async function main(argv: string[]): Promise<number> {
     return 2;
   }
   if (positionals[0] === 'compare' && !values.help) return compare(positionals.slice(1), values);
-  if (values.help || positionals.length !== 1) {
+  if (values.help || !positionals.length) {
     (values.help ? console.log : console.error)(t.cli.help);
     return values.help ? 0 : 2;
   }
-
-  let url: string;
-  try {
-    url = normalizeStoreUrl(positionals[0]!);
-  } catch {
-    console.error(t.cli.failed(`"${positionals[0]}" is not a valid address`));
+  if (values.pages && positionals.length > 1) {
+    console.error(t.cli.pagesWithOneUrl);
     return 2;
   }
+
+  const urls: string[] = [];
+  for (const input of positionals) {
+    try {
+      urls.push(normalizeStoreUrl(input));
+    } catch {
+      console.error(t.cli.failed(`"${input}" is not a valid address`));
+      return 2;
+    }
+  }
+  const stray = otherStore(urls);
+  if (stray) {
+    console.error(t.cli.otherStore(stray, urls[0]!));
+    return 2;
+  }
+  const plan = planPages(urls, values.pages);
   const toInt = (v: string | undefined, name: string): number | undefined => {
     if (v === undefined) return undefined;
     const n = Number(v);
@@ -115,8 +130,11 @@ async function main(argv: string[]): Promise<number> {
     return 2;
   }
 
-  // Mobile and desktop unless only one is asked for.
-  const formFactors: FormFactor[] = values.mobile === values.desktop ? ['mobile', 'desktop'] : values.mobile ? ['mobile'] : ['desktop'];
+  // One page: mobile and desktop unless only one is asked for. Several pages take long, so mobile
+  // only unless desktop is asked for too.
+  const several = plan.length > 1;
+  const formFactors: FormFactor[] =
+    values.mobile === values.desktop ? (several && !values.mobile ? ['mobile'] : ['mobile', 'desktop']) : values.mobile ? ['mobile'] : ['desktop'];
   let formats: SaveFormat[] | undefined;
   if (values.save !== undefined) {
     const parsedFormats = parseSaveOption(values.save);
@@ -147,27 +165,26 @@ async function main(argv: string[]): Promise<number> {
     t,
     lang,
     profiles: formFactors,
+    pages: several ? pageTitles(plan, t) : undefined,
     baselineRuns: values.impact ? (runs ?? 1) : 1,
     impact: values.impact,
     live,
   });
 
-  progress.intro(url);
-  const reports: Report[] = [];
+  progress.intro(urls[0]!);
+  let reports: Report[];
   try {
-    for (const [index, formFactor] of formFactors.entries()) {
-      reports.push(
-        await runGambit(url, {
-          lang,
-          impact: values.impact,
-          runs,
-          impactTop,
-          chromePath: values['chrome-path'],
-          formFactor,
-          onProgress: e => progress.gambit(e, index),
-        }),
-      );
-    }
+    reports = await runPages(urls, {
+      lang,
+      impact: values.impact,
+      runs,
+      impactTop,
+      chromePath: values['chrome-path'],
+      formFactors,
+      discover: values.pages,
+      onProgress: (e, measurement) => progress.gambit(e, measurement),
+      onPage: e => (e.type === 'page' ? progress.page(e.index, e.url) : e.type === 'missing' ? progress.missing(e.index) : progress.failed(e.index, e.error.message)),
+    });
     progress.finish();
   } catch (error) {
     progress.fail();

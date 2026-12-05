@@ -1,9 +1,10 @@
 /**
  * Progress while Gambit works.
  *
- * In a terminal: the Gambit logo with the store, then each step in columns (device, what it does,
- * how long it has taken), with a spinner on the one that is running and under it a bar with the
- * share of Lighthouse runs done and the time left. Each finished step stays with a tick.
+ * In a terminal: the Gambit logo with the store, then each step in columns (page and device, what
+ * it does, how long it has taken), with a spinner on the one that is running and under it a bar
+ * with the share of Lighthouse runs done and the time left. Each finished step stays with a tick;
+ * with several pages, the path of each one goes under its first step.
  *
  * Anywhere else (CI, a pipe, a log file, TERM=dumb or NO_COLOR): the plain lines Gambit has always
  * printed, one per step, so scripts and logs see no change.
@@ -11,6 +12,7 @@
 import {pathToFileURL} from 'node:url';
 import type {ProgressEvent} from './gambit.js';
 import {formatPercent, type Lang, type Step, type Strings} from './i18n.js';
+import {pagePath} from './pages.js';
 import {LOGO_WIDTH, logoLines} from './report/logo.js';
 import type {FormFactor} from './types.js';
 
@@ -28,6 +30,8 @@ export interface ReporterOptions {
   lang: Lang;
   /** The profiles that will be measured, in order. */
   profiles: FormFactor[];
+  /** Names of the pages that will be measured, in order, when there are several. */
+  pages?: string[];
   /** Lighthouse runs per profile before the --impact runs: 1, or --runs with --impact. */
   baselineRuns: number;
   impact: boolean;
@@ -44,8 +48,17 @@ export interface Reporter {
   intro(url: string): void;
   /** A line that stays. */
   note(line: string): void;
-  /** An event from `runGambit` while it measures profile number `profile`. */
-  gambit(event: ProgressEvent, profile: number): void;
+  /**
+   * An event from `runGambit` while it measures number `measurement`: the profile number, or with
+   * several pages, page number × profiles + profile number.
+   */
+  gambit(event: ProgressEvent, measurement: number): void;
+  /** Several pages: page number `index` is about to be measured at `url`. */
+  page(index: number, url: string): void;
+  /** Several pages: no link to page number `index` was found, so it is left out. */
+  missing(index: number): void;
+  /** Several pages: page number `index` could not be measured and is left out. */
+  failed(index: number, message: string): void;
   /** Another step, such as making the PDF. `plain` is the line printed outside a terminal. */
   step(step: Step, plain: string): void;
   /** Ends the step that is running and removes the bar. */
@@ -71,7 +84,15 @@ export function fileLink(path: string): string {
   return `\x1b]8;;${pathToFileURL(path).href}\x1b\\${path}\x1b]8;;\x1b\\`;
 }
 
-/** The lines Gambit printed before there was a live view, unchanged. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
+/** The lines Gambit printed before there was a live view, unchanged; a line more per page. */
 class PlainReporter implements Reporter {
   constructor(
     private readonly stream: ProgressStream,
@@ -79,14 +100,15 @@ class PlainReporter implements Reporter {
   ) {}
 
   intro(url: string): void {
-    this.note(this.o.t.cli.loading(url, this.o.profiles));
+    const {t, pages, profiles} = this.o;
+    this.note(pages ? t.cli.loadingPages(hostOf(url), pages.length, profiles) : t.cli.loading(url, profiles));
   }
 
   note(line: string): void {
     this.stream.write(`${line}\n`);
   }
 
-  gambit(e: ProgressEvent, profile: number): void {
+  gambit(e: ProgressEvent, measurement: number): void {
     const t = this.o.t;
     const line =
       e.type === 'baseline'
@@ -96,8 +118,24 @@ class PlainReporter implements Reporter {
           : e.type === 'impact-plan'
             ? t.cli.impactPlan(e.pieces, e.runs, planMinutes(e.runs))
             : t.cli.impact(e.piece, e.index, e.of, e.run, e.runsPerPiece);
-    const formFactor = this.o.profiles[profile]!;
-    this.note(this.o.profiles.length > 1 ? `[${t.profile[formFactor]}] ${line.trimStart()}` : line);
+    const {profiles, pages} = this.o;
+    const formFactor = profiles[measurement % profiles.length]!;
+    const page = pages?.[Math.floor(measurement / profiles.length)];
+    const device = profiles.length > 1 ? t.profile[formFactor] : '';
+    const who = page ? [page, device].filter(Boolean).join(', ') : device;
+    this.note(who ? `[${who}] ${line.trimStart()}` : line);
+  }
+
+  page(index: number, url: string): void {
+    this.note(this.o.t.cli.pageLine(this.o.pages?.[index] ?? '', url));
+  }
+
+  missing(index: number): void {
+    this.note(this.o.t.cli.noPage(this.o.pages?.[index] ?? ''));
+  }
+
+  failed(index: number, message: string): void {
+    this.note(this.o.t.cli.pageFailed(this.o.pages?.[index] ?? '', message));
   }
 
   step(_step: Step, plain: string): void {
@@ -127,6 +165,7 @@ const color = (hex: string) => {
   return (s: string) => `${ESC}38;2;${r};${g};${b}m${s}${ESC}39m`;
 };
 const green = color('#2a8e60');
+const amber = color('#a7730f');
 const red = color('#de4851');
 const brand = color('#c8102e');
 const bold = (s: string) => `${ESC}1m${s}${ESC}22m`;
@@ -167,11 +206,13 @@ export function formatLeft(ms: number): string {
 
 interface Running {
   step: Step;
-  /** The device, when there are several. */
+  /** The page and the device, when there are several. */
   who: string;
   start: number;
   /** A Lighthouse run: it counts for the bar and the time left. */
   run: boolean;
+  /** A line under the step: the path of the page it loads. */
+  detail?: string;
 }
 
 class LiveReporter implements Reporter {
@@ -179,9 +220,14 @@ class LiveReporter implements Reporter {
   private current: Running | undefined;
   private runsDone = 0;
   private readonly runTimes: number[] = [];
-  /** Lighthouse runs of --impact for each profile, once its plan is known. */
+  /** Lighthouse runs of --impact for each measurement, once its plan is known. */
   private readonly impactRuns: (number | undefined)[];
-  /** Columns for the device name; none with one device. */
+  /** Measurements that finished, and those left out with their page. */
+  private readonly completed = new Set<number>();
+  private readonly skipped = new Set<number>();
+  /** The path to show under the next Lighthouse run. */
+  private detail: string | undefined;
+  /** Columns for the page and device names; none with one page on one device. */
   private readonly whoWidth: number;
   /** Lines of the live area on screen (the step and the bar). */
   private drawn = 0;
@@ -199,8 +245,28 @@ class LiveReporter implements Reporter {
     private readonly o: ReporterOptions,
   ) {
     this.now = o.now ?? Date.now;
-    this.impactRuns = o.profiles.map(() => undefined);
-    this.whoWidth = o.profiles.length > 1 ? Math.max(...o.profiles.map(f => visible(o.t.profileTitle[f]))) + 3 : 0;
+    const measurements = this.measurements();
+    this.impactRuns = Array.from({length: measurements}, () => undefined);
+    const names = Array.from({length: measurements}, (_, i) => this.who(i));
+    this.whoWidth = names.some(Boolean) ? Math.max(...names.map(visible)) + 3 : 0;
+  }
+
+  private measurements(): number {
+    return (this.o.pages?.length ?? 1) * this.o.profiles.length;
+  }
+
+  /** Page and device of a measurement: "Product · Mobile", "Mobile", or nothing with one of each. */
+  private who(measurement: number): string {
+    const {t, profiles, pages} = this.o;
+    const device = profiles.length > 1 ? t.profileTitle[profiles[measurement % profiles.length]!] : '';
+    const page = pages?.[Math.floor(measurement / profiles.length)];
+    return page ? [page, device].filter(Boolean).join(' · ') : device;
+  }
+
+  /** The measurements of page number `index`. */
+  private ofPage(index: number): number[] {
+    const n = this.o.profiles.length;
+    return Array.from({length: n}, (_, i) => index * n + i);
   }
 
   private width(): number {
@@ -210,18 +276,20 @@ class LiveReporter implements Reporter {
   intro(url: string): void {
     const t = this.o.t;
     const width = this.width();
+    const {pages, profiles} = this.o;
     if (width < LOGO_WIDTH) {
-      this.print(t.cli.loading(url, this.o.profiles));
+      this.print(pages ? t.cli.loadingPages(hostOf(url), pages.length, profiles) : t.cli.loading(url, profiles));
       return;
     }
     let page = url;
     try {
       const u = new URL(url);
-      page = u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/$/, '');
+      page = hostOf(url) + (pages ? '' : u.pathname.replace(/\/$/, ''));
     } catch {
       /* keep the URL */
     }
-    const side = [bold(clip(page, Math.max(10, width - LOGO_WIDTH - 3))), dim(t.cli.profiles(this.o.profiles))];
+    const what = pages ? `${t.pages.count(pages.length)}, ${t.cli.profiles(profiles)}` : t.cli.profiles(profiles);
+    const side = [bold(clip(page, Math.max(10, width - LOGO_WIDTH - 3))), dim(what)];
     this.print(['', ...logoLines({crown: brand, word: bold}, side, width), ''].join('\n'));
   }
 
@@ -229,16 +297,17 @@ class LiveReporter implements Reporter {
     this.print(line);
   }
 
-  gambit(e: ProgressEvent, profile: number): void {
+  gambit(e: ProgressEvent, measurement: number): void {
     const {t} = this.o;
-    const who = this.o.profiles.length > 1 ? t.profileTitle[this.o.profiles[profile]!] : '';
+    const who = this.who(measurement);
     const withRun = (step: Step, extra: string): Step => ({running: `${step.running}${extra}`, done: `${step.done}${extra}`});
     if (e.type === 'baseline') {
-      this.start(withRun(t.cli.live.load, e.of > 1 ? t.cli.live.runOf(e.run, e.of) : ''), who, true);
+      this.start(withRun(this.o.pages ? t.cli.live.loadPage : t.cli.live.load, e.of > 1 ? t.cli.live.runOf(e.run, e.of) : ''), who, true);
     } else if (e.type === 'analysed') {
+      this.completed.add(measurement);
       this.end(true);
     } else if (e.type === 'impact-plan') {
-      this.impactRuns[profile] = e.runs;
+      this.impactRuns[measurement] = e.runs;
       const plan = t.cli.impactPlan(e.pieces, e.runs, planMinutes(e.runs));
       this.print(wrap(who ? `${who}: ${plan}` : plan, this.width(), '    ').map(dim).join('\n'));
     } else {
@@ -249,6 +318,23 @@ class LiveReporter implements Reporter {
 
   step(step: Step): void {
     this.start(step, '', false);
+  }
+
+  page(_index: number, url: string): void {
+    const path = pagePath(url);
+    this.detail = path === '/' ? undefined : path;
+  }
+
+  missing(index: number): void {
+    for (const m of this.ofPage(index)) this.skipped.add(m);
+    this.print(wrap(this.o.t.cli.noPage(this.o.pages?.[index] ?? ''), this.width() - 2, '    ').map((line, i) => (i ? line : `  ${amber('!')} ${line.slice(4)}`)).join('\n'));
+  }
+
+  failed(index: number, message: string): void {
+    this.end(false);
+    this.detail = undefined;
+    for (const m of this.ofPage(index)) if (!this.completed.has(m)) this.skipped.add(m);
+    this.print(wrap(this.o.t.cli.pageFailed(this.o.pages?.[index] ?? '', message), this.width(), '    ').map(dim).join('\n'));
   }
 
   finish(): void {
@@ -263,13 +349,13 @@ class LiveReporter implements Reporter {
 
   /** All Lighthouse runs, or undefined while an --impact plan is not known yet. */
   totalRuns(): number | undefined {
-    const baseline = this.o.profiles.length * this.o.baselineRuns;
+    const baseline = (this.measurements() - this.skipped.size) * this.o.baselineRuns;
     if (!this.o.impact) return baseline;
     const known = this.impactRuns.filter((n): n is number => n !== undefined);
     if (!known.length) return undefined;
-    // A profile whose plan is not known yet is assumed to test as many apps as the last one.
+    // A measurement whose plan is not known yet is assumed to test as many apps as the last one.
     const guess = known[known.length - 1]!;
-    return baseline + this.impactRuns.reduce<number>((sum, n) => sum + (n ?? guess), 0);
+    return baseline + this.impactRuns.reduce<number>((sum, n, i) => sum + (this.skipped.has(i) && n === undefined ? 0 : (n ?? guess)), 0);
   }
 
   /**
@@ -290,6 +376,12 @@ class LiveReporter implements Reporter {
     return `  ${mark} ${b(padEnd(who, whoWidth))}${b(padEnd(clip(label, textWidth), textWidth))}${dim(padStart(time, TIME_WIDTH))}`;
   }
 
+  /** The path of a page, under its step where the step's text starts. */
+  private detailLine(detail: string): string {
+    const indent = this.whoWidth + 4 + 10 <= this.width() - TIME_WIDTH ? 4 + this.whoWidth : 4;
+    return `${' '.repeat(indent)}${dim(clip(detail, this.width() - indent))}`;
+  }
+
   /** The step line, a blank line and the bar line, as they would be drawn now. */
   frame(): string[] {
     const width = this.width();
@@ -298,6 +390,7 @@ class LiveReporter implements Reporter {
     if (this.current) {
       const spin = SPINNER[Math.floor(now / SPINNER_MS) % SPINNER.length]!;
       lines.push(this.stepLine(red(spin), this.current.who, this.current.step.running, formatElapsed(now - this.current.start), true));
+      if (this.current.detail) lines.push(this.detailLine(this.current.detail));
     }
     const bar = this.bar(now, width);
     if (bar) {
@@ -329,7 +422,9 @@ class LiveReporter implements Reporter {
   private start(step: Step, who: string, run: boolean): void {
     this.end(true);
     this.activate();
-    this.current = {step, who, start: this.now(), run};
+    const detail = run ? this.detail : undefined;
+    if (run) this.detail = undefined;
+    this.current = {step, who, start: this.now(), run, detail};
     this.draw();
   }
 
@@ -344,7 +439,8 @@ class LiveReporter implements Reporter {
       this.runTimes.push(took);
     }
     // A step that took less than a second reads "1 s", not "0 s".
-    this.print(this.stepLine(ok ? green('✓') : red('✗'), c.who, ok ? c.step.done : c.step.running, formatElapsed(Math.max(took, 1000)), false));
+    const line = this.stepLine(ok ? green('✓') : red('✗'), c.who, ok ? c.step.done : c.step.running, formatElapsed(Math.max(took, 1000)), false);
+    this.print(c.detail ? `${line}\n${this.detailLine(c.detail)}` : line);
   }
 
   /** Writes lines that stay above the live area, then draws the live area again. */

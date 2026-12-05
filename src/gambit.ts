@@ -5,7 +5,10 @@ import {createRequire} from 'node:module';
 import {analyze} from './analyze.js';
 import {baselineSpread, estimate, impactCandidates, summarize, type RunSummary} from './impact.js';
 import {runLighthouse, type RunData, type RunOptions} from './lighthouse.js';
-import type {Report} from './types.js';
+import {findPage, normalizeStoreUrl, planPages, type MeasuredPage, type PageKind} from './pages.js';
+import type {FormFactor, Report} from './types.js';
+
+export {normalizeStoreUrl};
 
 const require = createRequire(import.meta.url);
 export const VERSION: string = (require('../package.json') as {version: string}).version;
@@ -27,16 +30,12 @@ export type ProgressEvent =
   | {type: 'impact-plan'; pieces: number; runs: number}
   | {type: 'impact'; piece: string; index: number; of: number; run: number; runsPerPiece: number};
 
-/** `example.com` → `https://example.com/` */
-export function normalizeStoreUrl(input: string): string {
-  const trimmed = input.trim();
-  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  const url = new URL(withProtocol);
-  if (!/^https?:$/.test(url.protocol)) throw new Error(`Not a web address: ${input}`);
-  return url.href;
+export async function runGambit(input: string, options: GambitOptions = {}): Promise<Report> {
+  return (await measurePage(input, options)).report;
 }
 
-export async function runGambit(input: string, options: GambitOptions = {}): Promise<Report> {
+/** `runGambit`, plus the HTML of the page as loaded, where `runPages` looks for the next pages. */
+export async function measurePage(input: string, options: GambitOptions = {}): Promise<{report: Report; html: string}> {
   const url = normalizeStoreUrl(input);
   const runs = Math.max(1, Math.floor(options.runs ?? 1));
   const baselineRuns = options.impact ? runs : 1;
@@ -73,7 +72,7 @@ export async function runGambit(input: string, options: GambitOptions = {}): Pro
     impact = {runs, baseline: baselineSpread(summaries)};
   }
 
-  return {
+  const report: Report = {
     tool: {name: 'gambit', version: VERSION, lighthouseVersion: first.lighthouseVersion},
     url,
     finalUrl: first.finalUrl,
@@ -92,4 +91,62 @@ export async function runGambit(input: string, options: GambitOptions = {}): Pro
     impact,
     warnings,
   };
+  return {report, html: first.html};
+}
+
+export interface PagesOptions extends Omit<GambitOptions, 'formFactor' | 'onProgress'> {
+  /** Devices to measure each page on, in order (default: mobile). */
+  formFactors?: FormFactor[];
+  /** Find a collection and a product page from the first address. */
+  discover?: boolean;
+  /** Each event of each measurement: number `measurement` is page × devices + device. */
+  onProgress?: (event: ProgressEvent, measurement: number) => void;
+  onPage?: (event: PageEvent) => void;
+}
+
+export type PageEvent =
+  /** About to measure page number `index` (of the plan) at `url`. */
+  | {type: 'page'; index: number; url: string}
+  /** No link to a page of this kind on the pages measured: it is skipped. */
+  | {type: 'missing'; index: number; kind: PageKind}
+  /** Lighthouse could not measure it: the other pages go on. */
+  | {type: 'failed'; index: number; url: string; error: Error};
+
+/**
+ * Measures several pages of one store, each on every device asked for. A page that cannot be
+ * found or measured is skipped and the others go on; with one page, or when none can be
+ * measured, the error is thrown as `runGambit` would.
+ */
+export async function runPages(inputs: string[], options: PagesOptions = {}): Promise<Report[]> {
+  const plan = planPages(inputs, options.discover ?? false);
+  const formFactors = options.formFactors?.length ? options.formFactors : (['mobile'] as FormFactor[]);
+  const onPage = options.onPage ?? (() => {});
+  const reports: Report[] = [];
+  const measured: MeasuredPage[] = [];
+  const taken = new Set(plan.flatMap(p => (p.url ? [p.url] : [])));
+  let firstError: Error | undefined;
+
+  for (const [index, page] of plan.entries()) {
+    const url = page.url ?? findPage(page.kind, measured, taken);
+    if (!url) {
+      onPage({type: 'missing', index, kind: page.kind});
+      continue;
+    }
+    taken.add(url);
+    onPage({type: 'page', index, url});
+    for (const [device, formFactor] of formFactors.entries()) {
+      try {
+        const {report, html} = await measurePage(url, {...options, formFactor, onProgress: e => options.onProgress?.(e, index * formFactors.length + device)});
+        reports.push(report);
+        if (device === 0) measured.push({html, finalUrl: report.finalUrl});
+      } catch (error) {
+        if (plan.length === 1) throw error;
+        firstError ??= error as Error;
+        onPage({type: 'failed', index, url, error: error as Error});
+        break;
+      }
+    }
+  }
+  if (!reports.length) throw firstError ?? new Error('No page could be measured');
+  return reports;
 }
