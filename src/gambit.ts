@@ -138,7 +138,7 @@ export async function runPages(inputs: string[], options: PagesOptions = {}): Pr
       try {
         const {report, html} = await measurePage(url, {...options, formFactor, onProgress: e => options.onProgress?.(e, index * formFactors.length + device)});
         reports.push(report);
-        if (device === 0) measured.push({html, finalUrl: report.finalUrl});
+        if (device === 0) measured.push({html, finalUrl: report.finalUrl, shopify: !report.warnings.includes('not-shopify')});
       } catch (error) {
         if (plan.length === 1) throw error;
         firstError ??= error as Error;
