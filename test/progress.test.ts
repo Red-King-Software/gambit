@@ -114,6 +114,8 @@ describe('plain progress (CI, pipes, logs)', () => {
     let out = '';
     const r = createReporter({write: s => (out += s)}, {t: strings('en'), lang: 'en', profiles, baselineRuns: 1, impact: true, live: false});
     r.intro('https://example.com/');
+    // runPages says which page comes next even when there is only one.
+    r.page(0, 'https://example.com/');
     for (const [e, p] of events) r.gambit(e, p);
     r.step(strings('en').cli.live.pdf, strings('en').cli.makingPdf);
     r.finish();

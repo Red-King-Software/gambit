@@ -127,7 +127,9 @@ class PlainReporter implements Reporter {
   }
 
   page(index: number, url: string): void {
-    this.note(this.o.t.cli.pageLine(this.o.pages?.[index] ?? '', url));
+    // With one page, the first line already gave its address.
+    const title = this.o.pages?.[index];
+    if (title) this.note(this.o.t.cli.pageLine(title, url));
   }
 
   missing(index: number): void {
