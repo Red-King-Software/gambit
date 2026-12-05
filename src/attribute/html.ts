@@ -12,17 +12,20 @@
  */
 import type {AppBlock, PageFacts, PixelConfig} from '../types.js';
 
-const BLOCK_MARKER = /<!--\s*(BEGIN|END) app block(?::\s*shopify:\/\/apps\/([^/\s]+)\/blocks\/([^/\s]+)[^>]*?)?\s*-->/g;
+// The tail is either the block details or only spaces, never both: a `[^>]*?` followed by `\s*`
+// takes quadratic time on a marker padded with many spaces, and the page is untrusted.
+const BLOCK_MARKER = /<!--\s*(BEGIN|END) app block(?::\s*shopify:\/\/apps\/([^/\s]+)\/blocks\/([^/\s]+)[^>]*?|\s*)-->/g;
+const JSON_ESCAPE = /\\\/|\\[uU]0026|&amp;/g;
 const EXTENSION_ID = /cdn\.shopify\.com\/extensions\/([0-9a-f-]{20,})\//gi;
 const URL_IN_TEXT = /(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}(?![a-z0-9(_-])(?::\d+)?(?:\/[^\s"'<>\\`)]*)?/gi;
 const RELATIVE_ATTR = /\b(?:src|href)\s*=\s*["'](\/[^/"'][^"']*)["']/gi;
 
-/** Undo the escaping Liquid's `json` filter applies inside inline scripts. */
+/**
+ * Undo the escaping Liquid's `json` filter applies inside inline scripts, in one pass, so an
+ * escaped `&amp;` (`&amp;`) stays `&amp;` instead of being unescaped twice.
+ */
 export function unescapeJsonText(text: string): string {
-  return text
-    .replace(/\\\//g, '/')
-    .replace(/\\u0026/gi, '&')
-    .replace(/&amp;/g, '&');
+  return text.replace(JSON_ESCAPE, escape => (escape === '\\/' ? '/' : '&'));
 }
 
 /** Absolute URL, or undefined if it cannot be parsed. */

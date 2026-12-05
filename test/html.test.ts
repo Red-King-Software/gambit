@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {extractUrls, parseAppBlocks, parsePage, parsePixels, parseScriptTags, parseTheme, sliceBalanced} from '../src/attribute/html.js';
+import {extractUrls, parseAppBlocks, parsePage, parsePixels, parseScriptTags, parseTheme, sliceBalanced, unescapeJsonText} from '../src/attribute/html.js';
 import {HTML, PAGE} from './fixtures/store.js';
 
 describe('parsePage', () => {
@@ -94,5 +94,19 @@ describe('edge cases', () => {
 
   it('extracts relative src and href attributes', () => {
     expect(extractUrls('<script src="/apps/loyalty/embed.js"></script>', 'https://s.test/')).toEqual(['https://s.test/apps/loyalty/embed.js']);
+  });
+
+  it('unescapes JSON text once', () => {
+    expect(unescapeJsonText('https:\\/\\/a.test\\/x.js?b=1\\u0026c=2&amp;d=3\\U0026e=4')).toBe('https://a.test/x.js?b=1&c=2&d=3&e=4');
+    expect(unescapeJsonText('a\\u0026amp;b')).toBe('a&amp;b');
+  });
+
+  it('reads block markers with or without spaces and stays fast on padded ones', () => {
+    const html = '<!--BEGIN app block: shopify://apps/a/blocks/b/1   --><script src="https://a.test/x.js"></script><!--END app block-->';
+    expect(parseAppBlocks(html, 'https://s.test/').map(b => [b.handle, b.urls])).toEqual([['a', ['https://a.test/x.js']]]);
+    const padded = `<!--END app block: shopify://apps/a/blocks/b${' '.repeat(100_000)}<!--END app block${' '.repeat(100_000)}`;
+    const start = performance.now();
+    expect(parseAppBlocks(padded, 'https://s.test/')).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
