@@ -107,8 +107,10 @@ describe('edge cases', () => {
     const notMarkers = '<!-- BEGIN app block: not a block --><!-- BEGIN app block: shopify://apps/c/blocks/d >x<!-- END app block -->';
     expect(parseAppBlocks(notMarkers, 'https://s.test/')).toEqual([]);
     const padded = `<!--END app block: shopify://apps/a/blocks/b${' '.repeat(100_000)}<!--END app block${' '.repeat(100_000)}`;
+    const unclosed = '<!--END app block='.repeat(20_000);
     const start = performance.now();
     expect(parseAppBlocks(padded, 'https://s.test/')).toEqual([]);
+    expect(parseAppBlocks(unclosed, 'https://s.test/')).toEqual([]);
     expect(performance.now() - start).toBeLessThan(500);
   });
 });

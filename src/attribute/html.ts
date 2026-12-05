@@ -12,10 +12,11 @@
  */
 import type {AppBlock, PageFacts, PixelConfig} from '../types.js';
 
-// A marker runs to the first `>` and its tail is checked in code. The page is untrusted, and a
-// single `[^>]*` cannot backtrack: a lazy tail followed by `\s*-->` took quadratic time on a
-// marker padded with many spaces.
-const BLOCK_MARKER = /<!--\s*(BEGIN|END) app block([^>]*)>/g;
+// A marker runs to the first `>` and its tail is checked in code. The page is untrusted, so the
+// tail is a single `[^>]` run (a lazy tail followed by `\s*-->` took quadratic time on a marker
+// padded with spaces) with a cap (without one, many markers with no `>` after them each scan to
+// the end of the page). Real markers are under 150 characters.
+const BLOCK_MARKER = /<!--\s*(BEGIN|END) app block([^>]{0,500})>/g;
 const BLOCK_DETAILS = /^:\s*shopify:\/\/apps\/([^/\s]+)\/blocks\/([^/\s]+)/;
 const JSON_ESCAPE = /\\\/|\\[uU]0026|&amp;/g;
 const EXTENSION_ID = /cdn\.shopify\.com\/extensions\/([0-9a-f-]{20,})\//gi;
