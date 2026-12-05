@@ -71,6 +71,7 @@ cannot be moved or deleted, and a published GitHub release keeps its tag and fil
   matrix changes, update the required checks in the "Protect main" ruleset.
 - Workflows pin each action to a commit, check out without keeping the token and get a read-only
   token unless a job asks for more. Only actions from GitHub itself may run.
-- Dependabot proposes updates weekly, a week after each version comes out. CodeQL scans the code
-  and the workflows. Secret scanning blocks pushes that contain a token.
+- Dependabot proposes updates weekly, a week after each version comes out. It skips major
+  versions of `@types/node`, which move by hand with the supported Node versions. CodeQL scans
+  the code and the workflows. Secret scanning blocks pushes that contain a token.
 - Workflows from first-time and outside contributors wait for a maintainer's approval.
