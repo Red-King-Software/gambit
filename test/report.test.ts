@@ -523,8 +523,12 @@ describe('several pages', () => {
         ...[...html.matchAll(/\shref="#([^"]+)"/g)].map(m => m[1]!),
       ];
       for (const ref of refs) expect(ids, ref).toContain(ref);
-      const text = html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, '\n');
-      for (const line of text.split('\n')) expect(line.split('·').length).toBeLessThanOrEqual(2);
+      // The text between tags, from <body> to the one script at the end (the styles are in <head>).
+      const body = html.slice(html.indexOf('<body'), html.lastIndexOf('<script'));
+      expect(body.length).toBeGreaterThan(1000);
+      for (const piece of body.split('<')) {
+        for (const line of piece.slice(piece.indexOf('>') + 1).split('\n')) expect(line.split('·').length).toBeLessThanOrEqual(2);
+      }
     }
   });
 });
