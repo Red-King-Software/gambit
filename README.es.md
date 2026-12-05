@@ -138,10 +138,12 @@ Gambit mide también una colección y un producto de la misma tienda:
 npx @red-king-software/gambit tutienda.com --pages --lang es
 ```
 
-Los encuentra en los enlaces de las páginas que ya ha cargado, así que no hace peticiones de más:
-la primera colección a la que enlaza la página (o `/collections/all` si no enlaza ninguna) y luego
-el primer producto de esa colección. Si la dirección que le das ya es una colección o un producto,
-añade la otra. Una página que no encuentra o no puede cargar se queda fuera, y sigue con las demás.
+Los encuentra en las páginas que ya ha cargado, así que no hace peticiones de más: la primera
+colección a la que enlaza la página (o `/collections/all` si no enlaza ninguna) y luego el primer
+producto de esa colección. Donde un script dibuja los productos, lee sus direcciones en el código
+de la página. Las tarjetas regalo van al final. Si la dirección que le das ya es una colección o un
+producto, añade la otra. Una página que no encuentra o no puede cargar se queda fuera, y sigue con
+las demás.
 
 Para elegir tú las páginas, dale varias direcciones de la misma tienda:
 

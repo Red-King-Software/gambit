@@ -28,7 +28,17 @@ const NOT_COLLECTIONS = new Set(['vendors', 'types']);
 // Each alternative starts with a different quote and has no repeat inside a repeat.
 const HREF = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 const MAIN = /<main[\s>]|\bid\s*=\s*["']MainContent["']/i;
-const GIFT_CARD = /gift-?card/i;
+/** Gift cards and gift codes: product pages that rarely load the apps of the other products. */
+const GIFT_CARD = /(?:^|-)(?:e-?gift|giftcard|gift-?(?:card|code|certificate|voucher))s?(?:-|$)/i;
+// A store path written in a script or in JSON (`"url":"\/products\/mug"`), once `\/` is undone.
+const MENTION = /\/(?:products|collections)\/[a-z0-9][a-z0-9-]*/gi;
+const MENTION_LOCALE = /\/[a-z]{2}(?:-[a-z]{2})?$/i;
+const HOST_NAME = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
+/** Characters that can come right before a path in code or JSON, and right after it. */
+const OPENS = new Set(['', '"', "'", '`', '(', '=', ':', ',', '[', '>', ' ', '\n', '\t']);
+const CLOSES = /^(?:$|["'`?#/\s<)\],}&\\])/;
+/** Enough to find a page; a page cannot make the search slow by repeating paths. */
+const MAX_MENTIONS = 5000;
 
 const hostOf = (url: URL) => url.hostname.replace(/^www\./i, '').toLowerCase();
 
@@ -56,10 +66,52 @@ export function pageKind(url: string): PageKind {
   return 'other';
 }
 
+/** A gift card or gift code product: it rarely loads the apps of the other products. */
+export function isGiftCard(url: string): boolean {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return false;
+  }
+  const handle = PRODUCT_PATH.exec(path)?.[2];
+  return handle ? GIFT_CARD.test(handle) : false;
+}
+
+/**
+ * Store paths written in the page's scripts and JSON rather than in links: stores whose product
+ * grid is drawn by a script (search and filter apps) often link to no product in the HTML.
+ */
+function mentionedHrefs(html: string): string[] {
+  const text = html.split('\\/').join('/');
+  const hrefs: string[] = [];
+  let count = 0;
+  for (const match of text.matchAll(MENTION)) {
+    if (++count > MAX_MENTIONS) break;
+    const end = match.index + match[0].length;
+    if (!CLOSES.test(text.slice(end, end + 1))) continue;
+    // Before the path: an optional store address (`https://store.com`, `//store.com`), then an
+    // optional market prefix (`/fr`), then a quote or another character that opens a value.
+    let before = text.slice(Math.max(0, match.index - 100), match.index);
+    const locale = MENTION_LOCALE.exec(before.slice(-6))?.[0] ?? '';
+    before = before.slice(0, before.length - locale.length);
+    let origin = '';
+    const slashes = before.lastIndexOf('//');
+    if (slashes >= 0 && HOST_NAME.test(before.slice(slashes + 2))) {
+      origin = `https:${before.slice(slashes)}`;
+      before = before.slice(0, slashes).replace(/https?:$/i, '');
+    }
+    if (!OPENS.has(before.slice(-1))) continue;
+    hrefs.push(`${origin}${locale}${match[0]}`);
+  }
+  return hrefs;
+}
+
 /**
  * Collection and product pages the HTML links to on the same store, in the order they appear,
- * those inside `<main>` first: header menus come before the page content. Products keep their
- * plain address (`/products/<handle>`), without the collection, the variant or anything after `?`.
+ * those inside `<main>` first: header menus come before the page content. Then the store paths in
+ * its scripts and JSON. Products keep their plain address (`/products/<handle>`), without the
+ * collection, the variant or anything after `?`; gift cards come last.
  */
 export function findPageLinks(html: string, pageUrl: string): {collections: string[]; products: string[]} {
   let base: URL;
@@ -70,32 +122,33 @@ export function findPageLinks(html: string, pageUrl: string): {collections: stri
   }
   const host = hostOf(base);
   const main = MAIN.exec(html)?.index ?? 0;
-  const found: {at: number; kind: 'collection' | 'product'; url: string}[] = [];
-  for (const match of html.matchAll(HREF)) {
-    const href = (match[1] ?? match[2] ?? '').replace(/&amp;/g, '&').trim();
-    if (!href || href.startsWith('#')) continue;
+  const found: {rank: number; kind: 'collection' | 'product'; url: string}[] = [];
+  const add = (raw: string, rank: number) => {
+    const href = raw.replace(/&amp;/g, '&').trim();
+    if (!href || href.startsWith('#')) return;
     let u: URL;
     try {
       u = new URL(href, base);
     } catch {
-      continue;
+      return;
     }
-    if (!/^https?:$/.test(u.protocol) || hostOf(u) !== host) continue;
+    if (!/^https?:$/.test(u.protocol) || hostOf(u) !== host) return;
     const product = PRODUCT_PATH.exec(u.pathname);
     const collection = product ? null : COLLECTION_PATH.exec(u.pathname);
     const handle = (product ?? collection)?.[2];
     // Real handles are letters, digits and dashes: a dot means a file (`.js`, `.json`, `.xml`).
-    if (!handle || handle.includes('.')) continue;
-    if (collection && NOT_COLLECTIONS.has(handle.toLowerCase())) continue;
+    if (!handle || handle.includes('.')) return;
+    if (collection && NOT_COLLECTIONS.has(handle.toLowerCase())) return;
     const path = product ? `${product[1]}/products/${handle}` : `${collection![1]}/collections/${handle}`;
-    found.push({at: match.index, kind: product ? 'product' : 'collection', url: `${u.origin}${path}`});
-  }
-  const inMain = (x: {at: number}) => (x.at >= main ? 0 : 1);
-  const ordered = found.map((x, i) => ({...x, i})).sort((a, b) => inMain(a) - inMain(b) || a.i - b.i);
+    found.push({rank, kind: product ? 'product' : 'collection', url: `${u.origin}${path}`});
+  };
+  for (const match of html.matchAll(HREF)) add(match[1] ?? match[2] ?? '', match.index >= main ? 0 : 1);
+  for (const href of mentionedHrefs(html)) add(href, 2);
+  // A stable sort: same rank, same order as in the page.
+  const ordered = [...found].sort((a, b) => a.rank - b.rank);
   const unique = (kind: 'collection' | 'product') => [...new Set(ordered.filter(x => x.kind === kind).map(x => x.url))];
-  // Gift cards are products, but rarely load the apps of the other products.
   const products = unique('product');
-  return {collections: unique('collection'), products: [...products.filter(p => !GIFT_CARD.test(p)), ...products.filter(p => GIFT_CARD.test(p))]};
+  return {collections: unique('collection'), products: [...products.filter(p => !isGiftCard(p)), ...products.filter(isGiftCard)]};
 }
 
 /**
@@ -159,21 +212,26 @@ export function groupByPage(reports: Report[]): Report[][] {
 export interface MeasuredPage {
   html: string;
   finalUrl: string;
+  /** False when the page is not a Shopify store: it has no `/collections/all` to fall back on. */
+  shopify?: boolean;
 }
 
 /**
  * A page of `kind` linked from the pages measured so far, latest first (a product from the
- * collection before one from the home page). Without any collection link, `/collections/all`,
- * which every Shopify store has unless it was removed.
+ * collection before one from the home page), and a gift card only when there is nothing else.
+ * Without any collection link, `/collections/all`, which every Shopify store has unless it was
+ * removed.
  */
 export function findPage(kind: PageKind, measured: MeasuredPage[], taken: Set<string>): string | undefined {
+  const found: string[] = [];
   for (const page of [...measured].reverse()) {
     const links = findPageLinks(page.html, page.finalUrl);
-    const list = kind === 'collection' ? links.collections : kind === 'product' ? links.products : [];
-    const url = list.find(u => !taken.has(u));
-    if (url) return url;
+    found.push(...(kind === 'collection' ? links.collections : kind === 'product' ? links.products : []));
   }
-  if (kind === 'collection' && measured[0]) {
+  const free = found.filter(u => !taken.has(u));
+  const url = free.find(u => !isGiftCard(u)) ?? free[0];
+  if (url) return url;
+  if (kind === 'collection' && measured[0] && measured[0].shopify !== false) {
     const all = new URL('/collections/all', measured[0].finalUrl).href;
     if (!taken.has(all)) return all;
   }

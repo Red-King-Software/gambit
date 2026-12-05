@@ -9,9 +9,11 @@ All notable changes to Gambit are recorded here. The format follows
 ### Added
 
 - Several pages of one store in a run. `--pages` also measures a collection and a product, found
-  in the links of the pages already loaded (the first collection, or `/collections/all`, then the
-  first product on it). Several addresses of the same store measure those pages. A page Gambit
-  cannot find or load is left out and the run goes on.
+  in the pages already loaded (the first collection, or `/collections/all` on a Shopify store, then
+  the first product on it). Links come first, then the store addresses in the page's scripts and
+  JSON, for product grids drawn by a script. Gift cards and gift codes come last. Several addresses
+  of the same store measure those pages. A page Gambit cannot find or load is left out and the run
+  goes on.
 - Several pages are measured on mobile only; `--desktop` measures desktop and `--mobile --desktop`
   both.
 - The terminal summary for several pages: the verdict of each page, where to start, a map with the

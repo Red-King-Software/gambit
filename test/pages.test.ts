@@ -2,7 +2,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ProgressEvent} from '../src/gambit.js';
 import {strings} from '../src/i18n.js';
 import {runLighthouse, type RunData} from '../src/lighthouse.js';
-import {findPage, findPageLinks, groupByPage, otherStore, pageKind, pagePath, pageTitles, planPages} from '../src/pages.js';
+import {findPage, findPageLinks, groupByPage, isGiftCard, otherStore, pageKind, pagePath, pageTitles, planPages} from '../src/pages.js';
 import type {FormFactor} from '../src/types.js';
 import {report} from './fixtures/report.js';
 import {HTML, MAIN_THREAD, RECORDS} from './fixtures/store.js';
@@ -56,12 +56,34 @@ describe('finding pages in the HTML', () => {
     expect(links).toEqual({collections: [`${STORE}/fr/collections/cafe`], products: [`${STORE}/fr/products/tasse`]});
   });
 
+  it('also reads store paths in scripts and JSON, after the links', () => {
+    const page = `<main><a href="/products/gift-card">Gift card</a></main>
+<script type="application/json">{"products":[{"url":"\\/products\\/sheets?variant=1"},{"url":"https:\\/\\/www.example-store.com\\/fr\\/products\\/robe"}]}</script>
+<script>const grid = ['/collections/beds', "//example-store.com/products/towel#reviews", '/products/sheets'];</script>
+<script>img = "/cdn/shop/products/photo.jpg"; other = "https://other-store.com/products/x"; path = "/files/products/notes"; bad = "/products/cart_item";</script>`;
+    expect(findPageLinks(page, `${STORE}/`)).toEqual({
+      collections: [`${STORE}/collections/beds`],
+      products: [`${STORE}/products/sheets`, `${STORE}/fr/products/robe`, 'https://example-store.com/products/towel', `${STORE}/products/gift-card`],
+    });
+  });
+
+  it('knows gift cards and gift codes by their handle', () => {
+    for (const handle of ['gift-card', 'rise-ai-giftcard', 'e-gift-code', 'egift', 'digital-gift-cards', 'gift-certificate-50', 'gift-voucher'])
+      expect(isGiftCard(`${STORE}/products/${handle}`), handle).toBe(true);
+    for (const handle of ['the-gift-box', 'free-gift', 'gift-set', 'card-holder', 'giftbag'])
+      expect(isGiftCard(`${STORE}/products/${handle}`), handle).toBe(false);
+    expect(isGiftCard(`${STORE}/collections/gift-cards`)).toBe(false);
+  });
+
   it('stays fast on pages built to be slow', () => {
     const started = performance.now();
     findPageLinks('<a href="'.repeat(50_000), `${STORE}/`);
     findPageLinks(`<a href='${'x'.repeat(1_000_000)}`, `${STORE}/`);
     findPageLinks(`${'href '.repeat(100_000)}=`, `${STORE}/`);
-    expect(performance.now() - started).toBeLessThan(500);
+    findPageLinks('"/products/a'.repeat(100_000), `${STORE}/`);
+    findPageLinks(`//${'a.'.repeat(500_000)}/products/a"`, `${STORE}/`);
+    findPageLinks(`${'\\/'.repeat(500_000)}products/a`, `${STORE}/`);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('takes a product from the latest page first, then /collections/all when no collection is linked', () => {
@@ -72,6 +94,17 @@ describe('finding pages in the HTML', () => {
     expect(findPage('collection', [home], new Set())).toBe(`${STORE}/collections/all`);
     expect(findPage('product', [{html: '', finalUrl: `${STORE}/`}], new Set())).toBeUndefined();
     expect(findPage('collection', [], new Set())).toBeUndefined();
+  });
+
+  it('takes a gift card only when no page has another product', () => {
+    const home = {html: '<a href="/products/mug">Mug</a>', finalUrl: `${STORE}/`};
+    const collection = {html: '<a href="/products/e-gift-code">Gift</a>', finalUrl: `${STORE}/collections/gifts`};
+    expect(findPage('product', [home, collection], new Set())).toBe(`${STORE}/products/mug`);
+    expect(findPage('product', [home, collection], new Set([`${STORE}/products/mug`]))).toBe(`${STORE}/products/e-gift-code`);
+  });
+
+  it('does not guess /collections/all on a store that is not Shopify', () => {
+    expect(findPage('collection', [{html: '', finalUrl: `${STORE}/`, shopify: false}], new Set())).toBeUndefined();
   });
 });
 
@@ -101,6 +134,8 @@ describe('measuring several pages', () => {
   const run = vi.mocked(runLighthouse);
   let pages: Record<string, string>;
   let failing: Set<string>;
+  /** Pages served without the Shopify store HTML: another platform. */
+  let elsewhere: Set<string>;
 
   function runData(url: string, formFactor: FormFactor): RunData {
     return {
@@ -110,7 +145,7 @@ describe('measuring several pages', () => {
       fetchTime: '2026-12-05T10:00:00.000Z',
       lighthouseVersion: '13.7.0',
       formFactor,
-      html: `${HTML}${pages[url] ?? ''}`,
+      html: `${elsewhere.has(url) ? '<!doctype html><title>Shop</title>' : HTML}${pages[url] ?? ''}`,
       records: RECORDS,
       mainThreadByUrl: MAIN_THREAD,
       inline: [],
@@ -123,6 +158,7 @@ describe('measuring several pages', () => {
   beforeEach(() => {
     pages = {};
     failing = new Set();
+    elsewhere = new Set();
     run.mockReset();
     run.mockImplementation(async (url, options) => {
       if (failing.has(url)) throw new Error('Lighthouse could not load the page: ERRORED_DOCUMENT_REQUEST 404');
@@ -171,6 +207,16 @@ describe('measuring several pages', () => {
     });
     expect(reports.map(r => pagePath(r.url))).toEqual(['/']);
     expect(events).toEqual(['page 0', 'page 1', 'failed 1 Lighthouse could not load the page: ERRORED_DOCUMENT_REQUEST 404', 'missing 2']);
+  });
+
+  it('does not try /collections/all on a store that is not Shopify', async () => {
+    elsewhere.add(`${STORE}/`);
+    pages[`${STORE}/`] = '<a href="/products/mug">Mug</a>';
+    const events: string[] = [];
+    const reports = await runPages([`${STORE}/`], {discover: true, onPage: e => events.push(`${e.type} ${e.index}`)});
+    expect(reports.map(r => pagePath(r.url))).toEqual(['/', '/products/mug']);
+    expect(reports[0]!.warnings).toContain('not-shopify');
+    expect(events).toEqual(['page 0', 'missing 1', 'page 2']);
   });
 
   it('measures the addresses given, and throws as before with only one', async () => {

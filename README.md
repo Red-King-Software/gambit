@@ -135,10 +135,11 @@ of the same store:
 npx @red-king-software/gambit yourstore.com --pages
 ```
 
-It finds them in the links of the pages it has already loaded, so it makes no extra requests: the
-first collection the page links to (or `/collections/all` if it links to none), then the first
-product on that collection. If the address you give is already a collection or a product, it adds
-the other one. A page it cannot find or load is left out, and the run goes on with the rest.
+It finds them in the pages it has already loaded, so it makes no extra requests: the first
+collection the page links to (or `/collections/all` if it links to none), then the first product
+on that collection. Where a script draws the products, it reads their addresses in the page's code.
+Gift cards come last. If the address you give is already a collection or a product, it adds the
+other one. A page it cannot find or load is left out, and the run goes on with the rest.
 
 To choose the pages yourself, give several addresses of the same store:
 
