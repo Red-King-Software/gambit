@@ -38,17 +38,13 @@ Folder (Enter = C:\Users\you): reports
 A run takes about two minutes, one per device. Add `--mobile` or `--desktop` to measure only one.
 Reports are in English by default; add `--lang es` for Spanish.
 
-While it measures, Gambit shows the step that is running with its time, and a bar with the time
-left once a run has finished:
+While it measures, Gambit shows each step with its device and time, and a bar with the share of
+the work done and, once a run has finished, the time left:
 
-```text
-Analysing https://yourstore.com/ on mobile and desktop
-  ✓ Mobile · Store loaded with Lighthouse  58 s
-  ⠹ Desktop · Loading the store with Lighthouse  21 s
-    ━━━━━━━━━━━━━━━━━━━━━━────────  73%  about 40 s left
-```
+![Gambit measuring a store: mobile done, desktop loading, 68% done and about 40 s left](docs/screenshots/progress.png)
 
 In CI, in a pipe, or with `NO_COLOR` or `TERM=dumb`, it prints one plain line per step instead.
+The files it saves are links you can click in terminals that support them.
 
 To save without being asked, in a script or in CI, say what and where:
 
@@ -232,7 +228,8 @@ or `light`. Each app and tag in `pieces` has a `grade`: `very-heavy`, `heavy`, `
 together, the same number the report shows and the verdict uses.
 
 `formFactor: 'desktop'` measures desktop. `renderHtml` and `renderTerminal` take one report or
-several, and `saveReports` writes them as the CLI does (the PDF needs Chrome):
+several (`renderTerminal` also takes `width`, 80 by default, and `logo: false` to start at the
+verdict), and `saveReports` writes them as the CLI does (the PDF needs Chrome):
 
 ```js
 import {runGambit, saveReports} from '@red-king-software/gambit';

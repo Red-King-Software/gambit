@@ -1,15 +1,17 @@
 /**
  * Progress while Gambit works.
  *
- * In a terminal: a spinner on the step that is running, with its time, and under it a bar with
- * the share of Lighthouse runs done and the time left. Each finished step stays as a line with a
- * tick and how long it took.
+ * In a terminal: the Gambit logo with the store, then each step in columns (device, what it does,
+ * how long it has taken), with a spinner on the one that is running and under it a bar with the
+ * share of Lighthouse runs done and the time left. Each finished step stays with a tick.
  *
  * Anywhere else (CI, a pipe, a log file, TERM=dumb or NO_COLOR): the plain lines Gambit has always
  * printed, one per step, so scripts and logs see no change.
  */
+import {pathToFileURL} from 'node:url';
 import type {ProgressEvent} from './gambit.js';
 import {formatPercent, type Lang, type Step, type Strings} from './i18n.js';
+import {LOGO_WIDTH, logoLines} from './report/logo.js';
 import type {FormFactor} from './types.js';
 
 /** Rough time of one Lighthouse run, for the --impact plan shown before it starts. */
@@ -29,7 +31,7 @@ export interface ReporterOptions {
   /** Lighthouse runs per profile before the --impact runs: 1, or --runs with --impact. */
   baselineRuns: number;
   impact: boolean;
-  /** Spinner and bar (see `canAnimate`), or plain lines. */
+  /** Logo, spinner and bar (see `canAnimate`), or plain lines. */
   live: boolean;
   /** Clock in milliseconds. Tests pass their own. */
   now?: () => number;
@@ -38,7 +40,9 @@ export interface ReporterOptions {
 }
 
 export interface Reporter {
-  /** A line that stays, such as "Analysing ...". */
+  /** What is about to be measured: the logo and the store in a terminal, "Analysing ..." elsewhere. */
+  intro(url: string): void;
+  /** A line that stays. */
   note(line: string): void;
   /** An event from `runGambit` while it measures profile number `profile`. */
   gambit(event: ProgressEvent, profile: number): void;
@@ -50,7 +54,7 @@ export interface Reporter {
   fail(): void;
 }
 
-/** Whether to draw the spinner and the bar on `stream`. */
+/** Whether to draw the logo, the spinner and the bar on `stream`. */
 export function canAnimate(stream: ProgressStream, env: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(stream.isTTY) && env.TERM !== 'dumb' && !('NO_COLOR' in env) && !env.CI;
 }
@@ -62,12 +66,21 @@ export function createReporter(stream: ProgressStream, options: ReporterOptions)
 /** Minutes for the --impact plan line. */
 export const planMinutes = (runs: number) => Math.max(1, Math.round((runs * SECONDS_PER_RUN) / 60));
 
+/** A file path that opens the file when clicked, in terminals that support links (OSC 8). */
+export function fileLink(path: string): string {
+  return `\x1b]8;;${pathToFileURL(path).href}\x1b\\${path}\x1b]8;;\x1b\\`;
+}
+
 /** The lines Gambit printed before there was a live view, unchanged. */
 class PlainReporter implements Reporter {
   constructor(
     private readonly stream: ProgressStream,
     private readonly o: ReporterOptions,
   ) {}
+
+  intro(url: string): void {
+    this.note(this.o.t.cli.loading(url, this.o.profiles));
+  }
 
   note(line: string): void {
     this.stream.write(`${line}\n`);
@@ -97,7 +110,9 @@ class PlainReporter implements Reporter {
 
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const SPINNER_MS = 80;
-const BAR_MAX = 30;
+const BAR_MAX = 40;
+/** Columns for the time of a step: "10 min 5 s" fits. */
+const TIME_WIDTH = 10;
 /** Before a run has finished, the bar assumes this long per run: about what one store took here. */
 const FIRST_GUESS_MS = 60_000;
 /** A running step fills at most this much of its share of the bar, so the bar never waits full. */
@@ -106,16 +121,36 @@ const RUN_CAP = 0.95;
 const ESC = '\x1b[';
 const HIDE_CURSOR = `${ESC}?25l`;
 const SHOW_CURSOR = `${ESC}?25h`;
-// Same text colours as the summary: readable on light and dark terminals.
+// Same colours as the summary: readable on light and dark terminals; the brand red for the logo.
 const color = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
   return (s: string) => `${ESC}38;2;${r};${g};${b}m${s}${ESC}39m`;
 };
 const green = color('#2a8e60');
 const red = color('#de4851');
+const brand = color('#c8102e');
+const bold = (s: string) => `${ESC}1m${s}${ESC}22m`;
 const dim = (s: string) => `${ESC}2m${s}${ESC}22m`;
 const visible = (s: string) => [...s.replace(/\x1b\[[0-9;]*m/g, '')].length;
 const clip = (s: string, n: number) => ([...s].length > n ? `${[...s].slice(0, Math.max(0, n - 1)).join('')}…` : s);
+const padEnd = (s: string, n: number) => s + ' '.repeat(Math.max(0, n - visible(s)));
+const padStart = (s: string, n: number) => ' '.repeat(Math.max(0, n - visible(s))) + s;
+
+/** Plain words over lines of at most `width` columns, each after `indent`. */
+function wrap(text: string, width: number, indent: string): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of text.split(' ')) {
+    if (current && indent.length + [...`${current} ${word}`].length > width) {
+      lines.push(indent + current);
+      current = word;
+    } else {
+      current = current ? `${current} ${word}` : word;
+    }
+  }
+  if (current) lines.push(indent + current);
+  return lines;
+}
 
 /** 8 s, 52 s, 1 min 5 s. */
 export function formatElapsed(ms: number): string {
@@ -132,6 +167,8 @@ export function formatLeft(ms: number): string {
 
 interface Running {
   step: Step;
+  /** The device, when there are several. */
+  who: string;
   start: number;
   /** A Lighthouse run: it counts for the bar and the time left. */
   run: boolean;
@@ -144,6 +181,8 @@ class LiveReporter implements Reporter {
   private readonly runTimes: number[] = [];
   /** Lighthouse runs of --impact for each profile, once its plan is known. */
   private readonly impactRuns: (number | undefined)[];
+  /** Columns for the device name; none with one device. */
+  private readonly whoWidth: number;
   /** Lines of the live area on screen (the step and the bar). */
   private drawn = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -161,6 +200,29 @@ class LiveReporter implements Reporter {
   ) {
     this.now = o.now ?? Date.now;
     this.impactRuns = o.profiles.map(() => undefined);
+    this.whoWidth = o.profiles.length > 1 ? Math.max(...o.profiles.map(f => visible(o.t.profileTitle[f]))) + 3 : 0;
+  }
+
+  private width(): number {
+    return Math.max(20, (this.stream.columns || 80) - 1);
+  }
+
+  intro(url: string): void {
+    const t = this.o.t;
+    const width = this.width();
+    if (width < LOGO_WIDTH) {
+      this.print(t.cli.loading(url, this.o.profiles));
+      return;
+    }
+    let page = url;
+    try {
+      const u = new URL(url);
+      page = u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/$/, '');
+    } catch {
+      /* keep the URL */
+    }
+    const side = [bold(clip(page, Math.max(10, width - LOGO_WIDTH - 3))), dim(t.cli.profiles(this.o.profiles))];
+    this.print(['', ...logoLines({crown: brand, word: bold}, side, width), ''].join('\n'));
   }
 
   note(line: string): void {
@@ -169,23 +231,24 @@ class LiveReporter implements Reporter {
 
   gambit(e: ProgressEvent, profile: number): void {
     const {t} = this.o;
-    const prefix = this.o.profiles.length > 1 ? `${t.profileTitle[this.o.profiles[profile]!]} · ` : '';
-    const withPrefix = (step: Step, extra = ''): Step => ({running: `${prefix}${step.running}${extra}`, done: `${prefix}${step.done}${extra}`});
+    const who = this.o.profiles.length > 1 ? t.profileTitle[this.o.profiles[profile]!] : '';
+    const withRun = (step: Step, extra: string): Step => ({running: `${step.running}${extra}`, done: `${step.done}${extra}`});
     if (e.type === 'baseline') {
-      this.start(withPrefix(t.cli.live.load, e.of > 1 ? t.cli.live.runOf(e.run, e.of) : ''), true);
+      this.start(withRun(t.cli.live.load, e.of > 1 ? t.cli.live.runOf(e.run, e.of) : ''), who, true);
     } else if (e.type === 'analysed') {
       this.end(true);
     } else if (e.type === 'impact-plan') {
       this.impactRuns[profile] = e.runs;
-      this.print(`${prefix}${t.cli.impactPlan(e.pieces, e.runs, planMinutes(e.runs))}`);
+      const plan = t.cli.impactPlan(e.pieces, e.runs, planMinutes(e.runs));
+      this.print(wrap(who ? `${who}: ${plan}` : plan, this.width(), '    ').map(dim).join('\n'));
     } else {
       const extra = e.runsPerPiece > 1 ? t.cli.live.runOf(e.run, e.runsPerPiece) : '';
-      this.start(withPrefix(t.cli.live.impact(e.piece, e.index, e.of), extra), true);
+      this.start(withRun(t.cli.live.impact(e.piece, e.index, e.of), extra), who, true);
     }
   }
 
   step(step: Step): void {
-    this.start(step, false);
+    this.start(step, '', false);
   }
 
   finish(): void {
@@ -209,19 +272,38 @@ class LiveReporter implements Reporter {
     return baseline + this.impactRuns.reduce<number>((sum, n) => sum + (n ?? guess), 0);
   }
 
-  /** The step line and the bar line, as they would be drawn now. */
+  /**
+   * A step in columns: mark, device, what it does, time on the right. A step of no device in
+   * particular (the PDF) starts where the device would, and its time lines up with the others.
+   */
+  private stepLine(mark: string, who: string, label: string, time: string, strong: boolean): string {
+    const width = this.width();
+    const labelWidth = Math.min(56, width - 4 - this.whoWidth - TIME_WIDTH);
+    const b = strong ? bold : (s: string) => s;
+    if (labelWidth < 10) {
+      // Too narrow for columns: one line, cut to fit.
+      const text = clip(`${who ? `${who} · ` : ''}${label}`, width - 4 - 2 - time.length);
+      return `  ${mark} ${b(text)}  ${dim(time)}`;
+    }
+    const whoWidth = who ? this.whoWidth : 0;
+    const textWidth = labelWidth + this.whoWidth - whoWidth;
+    return `  ${mark} ${b(padEnd(who, whoWidth))}${b(padEnd(clip(label, textWidth), textWidth))}${dim(padStart(time, TIME_WIDTH))}`;
+  }
+
+  /** The step line, a blank line and the bar line, as they would be drawn now. */
   frame(): string[] {
-    const width = Math.max(20, (this.stream.columns || 80) - 1);
+    const width = this.width();
     const now = this.now();
     const lines: string[] = [];
     if (this.current) {
       const spin = SPINNER[Math.floor(now / SPINNER_MS) % SPINNER.length]!;
-      const time = formatElapsed(now - this.current.start);
-      const label = clip(this.current.step.running, width - 4 - 2 - time.length);
-      lines.push(`  ${red(spin)} ${label}  ${dim(time)}`);
+      lines.push(this.stepLine(red(spin), this.current.who, this.current.step.running, formatElapsed(now - this.current.start), true));
     }
     const bar = this.bar(now, width);
-    if (bar) lines.push(bar);
+    if (bar) {
+      if (lines.length) lines.push('');
+      lines.push(bar);
+    }
     return lines;
   }
 
@@ -234,16 +316,20 @@ class LiveReporter implements Reporter {
     const partial = this.current?.run ? Math.min(elapsed / (average ?? FIRST_GUESS_MS), RUN_CAP) : 0;
     const share = Math.min(1, (this.runsDone + partial) / total);
     const percent = formatPercent(Math.floor(share * 100), this.o.lang);
-    const left = average === undefined ? '' : `  ${this.o.t.cli.live.left(formatLeft((total - this.runsDone) * average - elapsed))}`;
-    const cells = Math.max(10, Math.min(BAR_MAX, width - 4 - 2 - visible(percent) - visible(left)));
-    const filled = Math.round(share * cells);
-    return `    ${red('━'.repeat(filled))}${dim('─'.repeat(cells - filled))}  ${percent}${left}`;
+    const left = average === undefined ? '' : this.o.t.cli.live.left(formatLeft((total - this.runsDone) * average - elapsed));
+    const cells = Math.max(10, Math.min(BAR_MAX, width - 2 - 2 - visible(percent) - (left ? 2 + visible(left) : 0)));
+    // Half a column at a time: ━ is a whole column, ╸ the left half of one.
+    const halves = Math.round(share * cells * 2);
+    const full = Math.floor(halves / 2);
+    const half = halves % 2;
+    const done = red(`${'━'.repeat(full)}${half ? '╸' : ''}`);
+    return `  ${done}${dim('━'.repeat(cells - full - half))}  ${bold(percent)}${left ? `  ${dim(left)}` : ''}`;
   }
 
-  private start(step: Step, run: boolean): void {
+  private start(step: Step, who: string, run: boolean): void {
     this.end(true);
     this.activate();
-    this.current = {step, start: this.now(), run};
+    this.current = {step, who, start: this.now(), run};
     this.draw();
   }
 
@@ -257,13 +343,14 @@ class LiveReporter implements Reporter {
       this.runsDone++;
       this.runTimes.push(took);
     }
-    this.print(`  ${ok ? green('✓') : red('✗')} ${ok ? c.step.done : c.step.running}  ${dim(formatElapsed(took))}`);
+    // A step that took less than a second reads "1 s", not "0 s".
+    this.print(this.stepLine(ok ? green('✓') : red('✗'), c.who, ok ? c.step.done : c.step.running, formatElapsed(Math.max(took, 1000)), false));
   }
 
-  /** Writes a line that stays above the live area, then draws the live area again. */
-  private print(line: string): void {
+  /** Writes lines that stay above the live area, then draws the live area again. */
+  private print(text: string): void {
     const live = this.active ? this.frame() : [];
-    this.stream.write(`${this.clearSequence()}${line}\n${live.join('\n')}`);
+    this.stream.write(`${this.clearSequence()}${text}\n${live.join('\n')}`);
     this.drawn = live.length;
   }
 

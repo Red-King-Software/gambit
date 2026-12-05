@@ -38,17 +38,13 @@ Carpeta (Intro = C:\Users\tu-usuario): informes
 Cada análisis tarda unos dos minutos, uno por dispositivo. Añade `--mobile` o `--desktop` para
 medir solo uno. Los informes salen en inglés salvo que añadas `--lang es`.
 
-Mientras mide, Gambit muestra el paso en marcha con su tiempo y, en cuanto termina una medición,
-una barra con lo que queda:
+Mientras mide, Gambit muestra cada paso con su dispositivo y su tiempo, y una barra con lo que lleva
+hecho y, en cuanto termina una medición, lo que queda:
 
-```text
-Analizando https://tutienda.com/ en móvil y escritorio
-  ✓ Móvil · Tienda cargada con Lighthouse  58 s
-  ⠹ Escritorio · Cargando la tienda con Lighthouse  21 s
-    ━━━━━━━━━━━━━━━━━━━━━━────────  73 %  quedan unos 40 s
-```
+![Gambit midiendo una tienda: móvil hecho, escritorio cargando, 68 % hecho y quedan unos 40 s](docs/screenshots/progress.es.png)
 
 En CI, en una tubería o con `NO_COLOR` o `TERM=dumb`, escribe en su lugar una línea por paso.
+Los archivos que guarda son enlaces que puedes pulsar en los terminales que los admiten.
 
 Para guardar sin que pregunte, en un script o en CI, dile qué y dónde:
 
@@ -242,7 +238,8 @@ que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe 
 veredicto.
 
 `formFactor: 'desktop'` mide en escritorio. `renderHtml` y `renderTerminal` aceptan un informe o
-varios, y `saveReports` los guarda igual que la línea de comandos (el PDF necesita Chrome):
+varios (`renderTerminal` acepta además `width`, 80 por defecto, y `logo: false` para empezar por el
+veredicto), y `saveReports` los guarda igual que la línea de comandos (el PDF necesita Chrome):
 
 ```js
 import {runGambit, saveReports} from '@red-king-software/gambit';

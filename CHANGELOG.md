@@ -8,6 +8,13 @@ All notable changes to Gambit are recorded here. The format follows
 
 ### Added
 
+- A new look in the terminal. The Gambit logo with the store opens the run; each step shows its
+  device and time in columns, over a thinner bar. The summary comes in sections under a title
+  rule: the verdict for each device as a coloured label, who takes the processor time, the page
+  numbers with a mark and a gauge for the speed score, a bar for each app's processor time, what
+  blocking each app would save and the possible leftovers by name. It uses the terminal's width,
+  from 60 to 100 columns (80 outside a terminal), and the saved files are clickable links in
+  terminals that support them. `renderTerminal` takes `width` and `logo`.
 - Progress in the terminal: a spinner on the step that is running, with its time, and a bar with
   the share of Lighthouse runs done and the time left. Finished steps stay with a tick and how long
   they took; the PDF gets a spinner too. In CI, in a pipe, or with `NO_COLOR` or `TERM=dumb`, the

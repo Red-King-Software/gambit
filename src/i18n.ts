@@ -141,11 +141,18 @@ export interface Strings {
     saved: (path: string) => string;
     topPieces: string;
     columns: {weight: string; piece: string; time: string; data: string; impact: string};
-    leftovers: (n: number) => string;
     nothing: string;
     /** Table title note when both profiles are shown: weights come from one of them. */
     weightOn: (profile: string) => string;
     startWithOn: (name: string, amount: string, profile: string) => string;
+    /** "mobile and desktop". */
+    profiles: (formFactors: FormFactor[]) => string;
+    /** Titles of the terminal summary sections that have no title in the HTML report. */
+    sections: {verdict: string; numbers: string};
+    /** Next to each verdict: the share of processor time that goes to apps and tags. */
+    appsShare: (percent: string) => string;
+    /** Leftovers not listed in the terminal. */
+    moreLeftovers: (n: number) => string;
     /** Questions after the results, when Gambit runs in a terminal. */
     saveAsk: string;
     saveInvalid: string;
@@ -377,7 +384,7 @@ const en: Strings = {
     appProxy: path => `App proxy ${path}`,
   },
   cli: {
-    loading: (url, formFactors) => `Analysing ${url} on ${formFactors.map(f => en.profile[f]).join(' and ')}`,
+    loading: (url, formFactors) => `Analysing ${url} on ${en.cli.profiles(formFactors)}`,
     baseline: (run, of) => (of > 1 ? `Loading the store with Lighthouse (run ${run} of ${of})...` : 'Loading the store with Lighthouse...'),
     analysed: 'Attributing requests and processor time...',
     impactPlan: (pieces, runs, minutes) =>
@@ -393,10 +400,13 @@ const en: Strings = {
     saved: path => `Saved ${path}`,
     topPieces: 'Heaviest apps and tags',
     columns: {weight: 'Weight', piece: 'App or tag', time: 'Time', data: 'Data', impact: 'Without it'},
-    leftovers: n => `${n} possible ${n === 1 ? 'leftover' : 'leftovers'} (see the report)`,
     nothing: 'none',
     weightOn: profile => `weight on ${profile}`,
     startWithOn: (name, amount, profile) => `Start with ${name}: ${amount} on its own, on ${profile}.`,
+    profiles: formFactors => formFactors.map(f => en.profile[f]).join(' and '),
+    sections: {verdict: 'Verdict', numbers: 'Page numbers'},
+    appsShare: percent => `${percent} of processor time on apps`,
+    moreLeftovers: n => `and ${n} more in the HTML report`,
     saveAsk: 'Save the report? h = HTML, p = PDF, j = JSON, several at once (hp), Enter = no: ',
     saveInvalid: 'Type h, p or j, or several of them (hp), or press Enter to skip.',
     folderAsk: folder => `Folder (Enter = ${folder}): `,
@@ -651,7 +661,7 @@ const es: Strings = {
     appProxy: path => `Proxy de app ${path}`,
   },
   cli: {
-    loading: (url, formFactors) => `Analizando ${url} en ${formFactors.map(f => es.profile[f]).join(' y ')}`,
+    loading: (url, formFactors) => `Analizando ${url} en ${es.cli.profiles(formFactors)}`,
     baseline: (run, of) => (of > 1 ? `Cargando la tienda con Lighthouse (medición ${run} de ${of})...` : 'Cargando la tienda con Lighthouse...'),
     analysed: 'Atribuyendo peticiones y tiempo de procesador...',
     impactPlan: (pieces, runs, minutes) =>
@@ -667,10 +677,13 @@ const es: Strings = {
     saved: path => `Guardado ${path}`,
     topPieces: 'Apps y etiquetas más pesadas',
     columns: {weight: 'Peso', piece: 'App o etiqueta', time: 'Tiempo', data: 'Datos', impact: 'Sin ella'},
-    leftovers: n => `${n} ${n === 1 ? 'posible resto' : 'posibles restos'} (mira el informe)`,
     nothing: 'ninguna',
     weightOn: profile => `peso en ${profile}`,
     startWithOn: (name, amount, profile) => `Empieza por ${name}: ${amount} por sí sola, en ${profile}.`,
+    profiles: formFactors => formFactors.map(f => es.profile[f]).join(' y '),
+    sections: {verdict: 'Veredicto', numbers: 'Cifras de la página'},
+    appsShare: percent => `${percent} del procesador para apps`,
+    moreLeftovers: n => `y ${n} más en el informe HTML`,
     saveAsk: '¿Guardar el informe? h = HTML, p = PDF, j = JSON, varios a la vez (hp), Intro = no: ',
     saveInvalid: 'Escribe h, p o j, o varios juntos (hp), o pulsa Intro para no guardar.',
     folderAsk: folder => `Carpeta (Intro = ${folder}): `,

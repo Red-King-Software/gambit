@@ -176,9 +176,60 @@ describe('terminal report', () => {
     expect(out).toContain('Apps are too heavy');
     expect(out).toContain('Google Tag Manager');
     expect(out).toContain('Very heavy');
-    expect(out).toMatch(/Speed score +41\/100 +Poor/);
+    // The gauge reads without colour too: thick for the score, thin for the rest.
+    expect(out).toMatch(/Speed score +━{4}─{6} 41\/100 ✗ Poor/);
     expect(out).not.toContain('·');
     expect(out).not.toContain('\x1b[');
+  });
+
+  it('opens with the logo, the store, the date and the Lighthouse version, unless told not to', () => {
+    const out = renderTerminal(report('en'), {color: false});
+    const [, first, second, third] = out.split('\n');
+    expect(first).toMatch(/^ {2}█▄ {2}▄█▄ {2}▄█ {2}▄▀▀▀▀ .* {3}example-store\.com$/);
+    expect(second).toMatch(/ {3}4 Dec 2026, \d\d:\d\d$/);
+    expect(third).toMatch(/ {3}mobile, Lighthouse 13\.7\.0$/);
+    const bare = renderTerminal(report('en'), {color: false, logo: false});
+    expect(bare).not.toContain('█▄');
+    expect(bare.split('\n').slice(0, 2)).toEqual(['', `  ━━ Verdict ${'━'.repeat(67)}`]);
+  });
+
+  it('puts each part under a title rule, in order', () => {
+    const out = renderTerminal(withImpact(report('es')), {color: false});
+    const titles = [...out.matchAll(/^ {2}━━ (.+?) ━/gm)].map(m => m[1]);
+    expect(titles).toEqual(['Veredicto', '¿Quién se lleva el tiempo?', 'Cifras de la página', 'Apps y etiquetas más pesadas', 'Lo que ganarías', 'Posibles restos']);
+    expect(out).toMatch(/^ {2}✗ Las apps pesan demasiado {2}58\s% del procesador para apps$/m);
+    expect(out).toMatch(/^ {2}▌ Empieza por Google Tag Manager: /m);
+  });
+
+  it('draws a bar for each app, as long as its processor time against the heaviest one', () => {
+    const out = renderTerminal(report('en'), {color: false});
+    const row = (name: string) => out.split('\n').find(l => l.includes('●') && l.includes(name))!;
+    const cells = (name: string) => [...row(name).matchAll(/[█▏▎▍▌▋▊▉]/g)].length;
+    expect(row('Google Tag Manager')).toMatch(/^ {2}● Very heavy {2}Google Tag Manager +█+ +1\.2\ss +120\sKB$/);
+    expect(cells('Klaviyo')).toBeLessThan(cells('Google Tag Manager'));
+    expect(row('Consentmo GDPR')).toMatch(/Consentmo GDPR +0\sms/);
+  });
+
+  it('lists the possible leftovers by name', () => {
+    const out = renderTerminal(report('en'), {color: false});
+    expect(out).toContain('  ! Failing requests from oldreviews.test');
+    expect(out).toContain('  ! jQuery is loaded 2 times (Rebuy Personalization Engine, jQuery CDN)');
+    const many = report('en');
+    many.leftovers = Array.from({length: 9}, (_, i) => ({...many.leftovers[0]!, pieceIds: [`app:gone-${i}`]}));
+    expect(renderTerminal(many, {color: false})).toContain('    and 3 more in the HTML report');
+  });
+
+  it('uses the width it is given, from 60 columns', () => {
+    for (const width of [60, 100, 120]) {
+      for (const color of [false, true]) {
+        const lines = stripAnsi(renderTerminal(withImpact(report('es')), {color, width})).split('\n');
+        expect(Math.max(...lines.map(l => [...l].length))).toBeLessThanOrEqual(Math.max(60, width));
+      }
+    }
+    // At 60 columns the store and date go under the logo.
+    const narrow = renderTerminal(report('en'), {color: false, width: 60}).split('\n');
+    expect(narrow[1]).toMatch(/▀▀█▀▀$/);
+    expect(narrow).toContain('  example-store.com');
   });
 
   it('never prints chess marks or words', () => {
@@ -220,11 +271,24 @@ describe('terminal report', () => {
     const backgrounds = [[255, 255, 255], [12, 12, 12], [30, 30, 30]];
     for (const lang of ['en', 'es'] as const) {
       const out = renderTerminal(withImpact(report(lang)), {color: true});
-      const colours = [...out.matchAll(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g)].map(m => m.slice(1, 4).map(Number));
+      // Text colours, without the verdict labels (white on their own background, below) and the
+      // squares of the share legend (swatches of the bar colours, not text).
+      const colours = [...out.matchAll(/\x1b\[38;2;(\d+);(\d+);(\d+)m(?!\x1b\[48|■)/g)].map(m => m.slice(1, 4).map(Number));
       expect(colours.length).toBeGreaterThan(0);
-      // The logo mark keeps the brand red; every coloured word must read everywhere.
+      // The logo and the rules keep the brand red; every coloured word must read everywhere.
       const words = colours.filter(([r, g, b]) => !(r === 200 && g === 16 && b === 46));
       for (const colour of words) for (const bg of backgrounds) expect(contrast(colour, bg)).toBeGreaterThanOrEqual(4);
+      // Verdict labels: white bold text on a colour.
+      const labels = [...out.matchAll(/\x1b\[38;2;255;255;255m\x1b\[48;2;(\d+);(\d+);(\d+)m/g)].map(m => m.slice(1, 4).map(Number));
+      expect(labels.length).toBe(1);
+      for (const bg of labels) expect(contrast([255, 255, 255], bg)).toBeGreaterThanOrEqual(5);
+    }
+    // Every verdict, not only the one in the fixture.
+    for (const verdict of ['light', 'heavy', 'too-heavy'] as const) {
+      const r = report('en');
+      r.verdict = verdict;
+      const [bg] = [...renderTerminal(r, {color: true}).matchAll(/\x1b\[38;2;255;255;255m\x1b\[48;2;(\d+);(\d+);(\d+)m/g)].map(m => m.slice(1, 4).map(Number));
+      expect(contrast([255, 255, 255], bg!)).toBeGreaterThanOrEqual(5);
     }
   });
 
@@ -278,9 +342,9 @@ describe('desktop profile', () => {
   });
 
   it('names the profile in the terminal', () => {
-    expect(renderTerminal(desktop('en'), {color: false})).toContain('(desktop, Lighthouse 13.7.0)');
-    expect(renderTerminal(desktop('es'), {color: false})).toContain('(escritorio, Lighthouse 13.7.0)');
-    expect(renderTerminal(report('es'), {color: false})).toContain('(móvil, Lighthouse 13.7.0)');
+    expect(renderTerminal(desktop('en'), {color: false})).toContain('   desktop, Lighthouse 13.7.0\n');
+    expect(renderTerminal(desktop('es'), {color: false})).toContain('   escritorio, Lighthouse 13.7.0\n');
+    expect(renderTerminal(report('es'), {color: false})).toContain('   móvil, Lighthouse 13.7.0\n');
   });
 });
 
@@ -304,12 +368,16 @@ describe('both profiles', () => {
       }
     }
     const en = renderTerminal(pair('en'), {color: false});
-    expect(en).toMatch(/^ {2}Mobile {2,}Apps are too heavy/m);
-    expect(en).toMatch(/^ {2}Desktop {2,}Apps are too heavy/m);
-    expect(en).toMatch(/Speed score +41\/100 +Poor +77\/100 +Needs work/);
+    expect(en).toMatch(/^ {2}Mobile {2,}✗ Apps are too heavy {2}58% of processor time on apps$/m);
+    expect(en).toMatch(/^ {2}Desktop {2,}✗ Apps are too heavy/m);
+    expect(en).toMatch(/^ {2}Speed score +41\/100 ✗ Poor +77\/100 ! Needs work$/m);
+    expect(en).toMatch(/━━ Heaviest apps and tags ━+ weight on mobile ━━$/m);
+    expect(en).toMatch(/^ {2}● Very heavy {2}Google Tag Manager +█+ +1\.2\ss +1\.2\ss +120\sKB$/m);
     const es = renderTerminal(pair('es'), {color: false});
-    expect(es).toMatch(/^ {2}Móvil {2,}Las apps pesan demasiado/m);
-    expect(es).toMatch(/^ {2}Escritorio {2,}Las apps pesan demasiado/m);
+    expect(es).toMatch(/^ {2}Móvil {2,}✗ Las apps pesan demasiado/m);
+    expect(es).toMatch(/^ {2}Escritorio {2,}✗ Las apps pesan demasiado/m);
+    // Spanish labels are shorter: there is room for the gauge in each column.
+    expect(es).toMatch(/^ {2}Nota de velocidad +━+─+ 41\/100 ✗ Mal +━+─+ 77\/100 ! Mejorable$/m);
   });
 
   it('puts mobile first whatever the order, and prints one profile as before', () => {
