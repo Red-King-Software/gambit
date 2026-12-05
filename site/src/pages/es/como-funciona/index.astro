@@ -1,0 +1,217 @@
+---
+import Article from '../../../layouts/Article.astro';
+import {PAGES, SITE, href} from '../../../site';
+
+const toc: [string, string][] = [
+  ['que-mide', 'Qué mide Gambit'],
+  ['atribucion', 'Quién puso cada script en la página'],
+  ['tiendas', 'Lo que vimos en tiendas reales'],
+  ['pesos', 'Pesos y veredicto'],
+  ['ruido', 'El ruido entre mediciones'],
+  ['limites', 'Límites'],
+];
+---
+
+<Article
+  lang="es"
+  page="method"
+  title="Cómo funciona Gambit: qué app puso cada script en tu tienda Shopify"
+  heading="Cómo funciona Gambit"
+  description="Cómo mide Gambit una tienda Shopify con Lighthouse, cómo asigna cada script a la app, etiqueta o tema que lo añadió y de dónde salen sus límites."
+  lead="Gambit responde a una pregunta para cada petición y cada trozo de tiempo de procesador: ¿quién ha puesto esto en la página? Aquí se explica cómo mide, qué reglas sigue y los datos que hay detrás de sus límites."
+  toc={toc}
+>
+  <h2 id="que-mide">Qué mide Gambit</h2>
+  <p>
+    Gambit ejecuta <a href="https://developer.chrome.com/docs/lighthouse/overview">Lighthouse</a> en Chrome, en tu
+    ordenador, y guarda cada petición, la traza del hilo principal y el HTML de la página.
+  </p>
+  <ul>
+    <li>
+      <strong>Móvil</strong> usa el perfil móvil de Lighthouse: un móvil de gama media con un procesador cuatro veces más
+      lento que la máquina que hace la prueba y una conexión 4G lenta. Los tiempos de procesador son "milisegundos de
+      móvil".
+    </li>
+    <li>
+      <strong>Escritorio</strong> usa el perfil de escritorio de Lighthouse: conexión rápida y sin ralentizar el
+      procesador. Las cifras de la página usan los límites de escritorio de Lighthouse; los pesos de las apps mantienen los
+      de móvil, así que allí menos apps parecen pesadas.
+    </li>
+  </ul>
+  <p>
+    Para cada app y cada etiqueta suma dos cosas: el <strong>tiempo de procesador</strong>, lo que el navegador dedica a
+    leer, compilar y ejecutar sus scripts y al trabajo que provocan, y los <strong>datos</strong>, los bytes que descargan
+    sus peticiones, comprimidos, tal como llegan.
+  </p>
+
+  <h2 id="atribucion">Quién puso cada script en la página</h2>
+  <p>
+    Shopify deja marcas claras en el HTML y en las direcciones de una tienda con tema Liquid. Gambit las lee en este
+    orden:
+  </p>
+  <ol>
+    <li>
+      <strong>Bloques e incrustaciones de app.</strong> Shopify envuelve cada uno entre comentarios
+      <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code>. Cada dirección de dentro es de esa
+      app, y también los scripts en línea del bloque: Chrome anota dónde empieza cada script en la página.
+    </li>
+    <li>
+      <strong>Extensiones de tema de las apps</strong>: archivos bajo <code>cdn.shopify.com/extensions/&lt;id&gt;/</code>,
+      asignados a la app cuyo bloque menciona ese id, o por lo que carga el archivo y por su nombre.
+    </li>
+    <li>
+      <strong>Píxeles web</strong> (<code>/web-pixels@…/web-pixel-&lt;id&gt;@…</code>) y todo lo que cargan en su entorno
+      aislado.
+    </li>
+    <li><strong>ScriptTag antiguos</strong>, que Shopify enumera en la página (<code>asyncLoad</code>).</li>
+    <li><strong>Proxies de app</strong>: <code>/apps/…</code> en el propio dominio de la tienda.</li>
+    <li>
+      <strong>El tema</strong> (<code>/cdn/shop/t/&lt;n&gt;/</code>), <strong>el contenido de la tienda</strong> (imágenes
+      y archivos) y <strong>el propio Shopify</strong>, incluidos los scripts en línea que Shopify escribe en la página.
+    </li>
+    <li>
+      <strong>CDN públicos de librerías y fuentes</strong> (jsDelivr, cdnjs, unpkg, Google Fonts…): el archivo es de la
+      app, la etiqueta o el tema que lo cargó, porque cualquiera puede cargar archivos de ellos.
+    </li>
+    <li>
+      <strong>Proveedores conocidos</strong> de la lista abierta
+      <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a> (Google Tag Manager, Meta,
+      TikTok…).
+    </li>
+    <li>Todo lo demás es de la app cuyo script lo cargó, o pasa a ser una etiqueta con el nombre de su dominio.</li>
+  </ol>
+  <p>
+    Cada fila del informe dice qué regla la colocó, y al abrirla aparecen todas las reglas que coincidieron. Las reglas
+    completas están en <a href={`${SITE.docs}/attribution.md`}>docs/attribution.md</a> (en inglés).
+  </p>
+
+  <h2 id="tiendas">Lo que vimos en tiendas reales</h2>
+  <p>
+    El 4 de diciembre de 2026 cargamos con Lighthouse 13.7 la portada de 27 tiendas públicas y conocidas. De ellas, 18
+    usan un tema Liquid, 7 son tiendas Shopify headless y 2 resultaron no ser de Shopify. En las 18 con tema Liquid:
+  </p>
+  <ul>
+    <li>Las 18 tienen bloques de app, 115 en total. 15 no contienen ninguna dirección, y por eso existen las demás reglas.</li>
+    <li>
+      25 de los 49 ids de extensión del HTML estaban fuera de todo bloque: las incrustaciones de app añaden sus scripts
+      después de los bloques.
+    </li>
+    <li>
+      Había 276 píxeles de app y 127 personalizados, en web workers o en iframes aislados. Cada uno de esos iframes usó
+      alrededor de 1 ms del hilo principal de la página, porque Chrome lo ejecuta en otro proceso: los píxeles se notan en
+      datos y peticiones, y apenas en tiempo de procesador.
+    </li>
+    <li>Las 18 siguen cargando ScriptTag antiguos, 117 en total.</li>
+    <li>13 de las 18 usan proxies de app.</li>
+  </ul>
+  <p>
+    Más adelante, en diciembre de 2026, en 40 páginas de 14 tiendas, los scripts en línea fuera de los bloques de app se
+    llevaron 14,1 s de procesador, y 6,6 s eran del propio Shopify: 5,2 s del cargador del gestor de píxeles web, 0,9 s de
+    los botones de pago dinámicos y 0,4 s del aviso de salida. 13 de esas 14 tiendas cargan archivos de CDN públicos de
+    librerías, 190 en total: 60 cargados por una app, 27 por una etiqueta, 61 por el tema o el HTML y 42 sin nada que diga
+    quién.
+  </p>
+  <p>No publicamos nombres de tiendas ni resultados por tienda: lo que importa es saber qué patrones son fiables.</p>
+
+  <h2 id="pesos">Pesos y veredicto</h2>
+  <p>
+    Lighthouse 13 da por buena la auditoría "Minimize main-thread work" cuando la página entera necesita unos 2 s, y
+    "Avoid enormous network payloads" hasta unos 2,6 MB. Una app o etiqueta es solo una de muchas cosas en la página, así que
+    los límites de Gambit son partes de esos presupuestos:
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Peso</th><th scope="col">Tiempo de procesador</th><th scope="col">o datos</th><th scope="col">Por qué</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Muy pesada</th><td>1000 ms o más</td><td>1000 KB o más</td><td>la mitad del presupuesto bueno de procesador de la página</td></tr>
+        <tr><th scope="row">Pesada</th><td>desde 500 ms</td><td>desde 500 KB</td><td>una cuarta parte</td></tr>
+        <tr><th scope="row">Algo pesada</th><td>desde 150 ms</td><td>desde 200 KB</td><td>tres de las tareas de 50 ms que los navegadores llaman largas</td></tr>
+        <tr><th scope="row">Ligera</th><td>menos</td><td>menos</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    El veredicto es "las apps pesan demasiado" si alguna app o etiqueta es muy pesada o entre todas se llevan el 50 % del
+    tiempo de procesador o más; "pesan bastante" si alguna es pesada o se llevan el 25 % o más, y "pesan poco" en otro
+    caso. El tema, la página, Shopify y el navegador nunca cuentan, porque no se pueden desinstalar.
+  </p>
+  <p>
+    En la portada de 17 tiendas conocidas con tema Liquid (4 de diciembre de 2026, una medición en móvil cada una), entre
+    799 apps y etiquetas:
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Por app o etiqueta</th><th scope="col">Mediana</th><th scope="col">Percentil 75</th><th scope="col">90</th><th scope="col">95</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Tiempo de procesador</th><td>34 ms</td><td>182 ms</td><td>668 ms</td><td>1406 ms</td></tr>
+        <tr><th scope="row">Datos</th><td>17 KB</td><td>58 KB</td><td>198 KB</td><td>334 KB</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Salieron 641 ligeras, 89 algo pesadas, 33 pesadas y 36 muy pesadas. Los veredictos fueron 14 "pesan demasiado" y 3
+    "pesan bastante": son marcas grandes con muchas apps y etiquetas de marketing, y sus notas de Lighthouse en móvil iban
+    de 25 a 76. Una tienda más pequeña con pocas apps bien hechas debería quedarse en "bastante" o "poco". El razonamiento y
+    los datos están en <a href={`${SITE.docs}/thresholds.md`}>docs/thresholds.md</a> (en inglés).
+  </p>
+
+  <h2 id="ruido">El ruido entre mediciones</h2>
+  <p>
+    Dos cargas de la misma página sin cambios ya dan cifras distintas. Para medir ese ruido cargamos 17 tiendas dos veces,
+    con 20 a 30 minutos de diferencia, en la misma máquina y la misma red, y comparamos cada pareja.
+    <code>gambit compare</code> y <code>--impact</code> marcan como dentro del ruido cualquier cambio que no supere estos
+    márgenes:
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Cifra</th><th scope="col">Diferencia típica</th><th scope="col">9 de cada 10 tiendas por debajo de</th><th scope="col">Margen que usa</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Nota de velocidad</th><td>2 puntos</td><td>10 puntos</td><td>10 puntos</td></tr>
+        <tr><th scope="row">Largest Contentful Paint</th><td>14 %</td><td>46 %</td><td>50 %</td></tr>
+        <tr><th scope="row">Total Blocking Time</th><td>26 %</td><td>66 %</td><td>70 %</td></tr>
+        <tr><th scope="row">Datos descargados</th><td>0,7 %</td><td>2,7 %</td><td>5 %</td></tr>
+        <tr><th scope="row">Tiempo de procesador</th><td>10 %</td><td>22 %</td><td>25 %</td></tr>
+        <tr><th scope="row">Parte de apps y etiquetas</th><td>1,4 puntos</td><td>2,6 puntos</td><td>5 puntos</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Para cada app o etiqueta presente en los dos informes, el margen es 50 ms o el 30 % de su tiempo de procesador de
+    antes, lo que sea mayor; 303 de 311 (97 %) quedaron dentro. "Dentro del ruido" no significa que nada cambiara:
+    significa que una carga de cada no basta para saberlo. Con <code>--runs 3</code> o más, <code>--impact</code> usa en
+    su lugar la dispersión entre tus propias mediciones.
+  </p>
+
+  <h2 id="limites">Límites</h2>
+  <ul>
+    <li>
+      Cada página es una carga en un dispositivo simulado. Los resultados cambian de una medición a otra: compara
+      mediciones hechas en la misma máquina y la misma red.
+    </li>
+    <li>
+      El código que una app o una agencia pegó en los archivos del tema cuenta como tema, salvo que cargue un proveedor que
+      Gambit pueda asociar a una app.
+    </li>
+    <li>Una librería que carga una app y usan otras (un jQuery compartido) cuenta para la app que la cargó.</li>
+    <li>Las tiendas headless no tienen bloques de app, así que las apps solo se reconocen por los dominios de sus proveedores.</li>
+    <li>
+      Los nombres de las apps salen del identificador del bloque (<code>judge-me-reviews</code> pasa a ser "Judge Me
+      Reviews") y pueden no coincidir con la App Store. Los píxeles web aparecen por su id, porque la página no dice de qué
+      app son.
+    </li>
+  </ul>
+  <p>
+    Si tienes mejores datos, <a href={`${SITE.repo}/issues`}>abre una incidencia</a>: los límites están para ajustarse, y
+    los cambios se anotan en el registro de cambios.
+  </p>
+
+  <div class="next">
+    <p>Siguiente: <a href={href(PAGES.guide.es)}>una guía paso a paso para encontrar las apps que hacen lenta tu tienda</a>.</p>
+  </div>
+</Article>

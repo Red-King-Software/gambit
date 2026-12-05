@@ -1,0 +1,80 @@
+---
+import Crown from './Crown.astro';
+import {FOOTER, NAV, PAGES, SITE, href, type Lang} from '../site';
+
+interface Props {
+  lang: Lang;
+}
+const {lang} = Astro.props;
+const t = FOOTER[lang];
+const nav = NAV[lang];
+---
+
+<footer class="site-footer">
+  <div class="wrap cols">
+    <div class="about">
+      <p class="brand"><Crown size={20} /> Gambit</p>
+      <p>{t.about}</p>
+      <p class="fine">{t.trademark}</p>
+    </div>
+    <ul>
+      <li><a href={href(PAGES.guide[lang])}>{nav.guide}</a></li>
+      <li><a href={href(PAGES.method[lang])}>{nav.method}</a></li>
+      <li><a href={SITE.repo}>GitHub</a></li>
+      <li><a href={SITE.npm}>npm</a></li>
+      <li><a href={`${SITE.repo}/issues`}>{t.issues}</a></li>
+      <li><a href={SITE.org}>Red King Software</a></li>
+    </ul>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    border-top: 1px solid var(--line);
+    padding: 2.5rem 0 3rem;
+    color: var(--ink-3);
+    font-size: 0.93rem;
+  }
+
+  .cols {
+    display: grid;
+    gap: 2rem;
+  }
+
+  @media (min-width: 48rem) {
+    .cols {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
+
+  .about {
+    max-width: 38rem;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .fine {
+    font-size: 0.85rem;
+    margin: 0;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 0.4rem 2rem;
+    align-content: start;
+  }
+
+  a {
+    color: var(--ink-2);
+  }
+</style>

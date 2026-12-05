@@ -1,0 +1,86 @@
+---
+// A long page: breadcrumbs, title, a table of contents and the text.
+import Layout from './Layout.astro';
+import {NAV, ORGANIZATION, PAGES, PUBLISHED, absolute, href, type Lang, type PageKey} from '../site';
+
+interface Props {
+  lang: Lang;
+  page: Exclude<PageKey, 'home'>;
+  title: string;
+  /** The H1, when it should read differently from the <title>. */
+  heading?: string;
+  description: string;
+  lead: string;
+  /** [id, label] of each H2, in order. */
+  toc: [string, string][];
+  /** Extra schema.org objects, after the article and the breadcrumbs. */
+  jsonLd?: object[];
+}
+
+const {lang, page, title, heading = title, description, lead, toc, jsonLd = []} = Astro.props;
+const home = lang === 'es' ? 'Inicio' : 'Home';
+const label = NAV[lang][page];
+const tocTitle = lang === 'es' ? 'En esta página' : 'On this page';
+const updated = lang === 'es' ? 'Publicado el 5 de diciembre de 2026' : 'Published 5 December 2026';
+
+const data = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'TechArticle',
+    headline: heading,
+    description,
+    inLanguage: lang,
+    url: absolute(PAGES[page][lang]),
+    mainEntityOfPage: absolute(PAGES[page][lang]),
+    datePublished: PUBLISHED,
+    dateModified: PUBLISHED,
+    author: ORGANIZATION,
+    publisher: ORGANIZATION,
+    image: absolute(lang === 'es' ? '/og-es.png' : '/og.png'),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {'@type': 'ListItem', position: 1, name: 'Gambit', item: absolute(PAGES.home[lang])},
+      {'@type': 'ListItem', position: 2, name: label, item: absolute(PAGES[page][lang])},
+    ],
+  },
+  ...jsonLd,
+];
+---
+
+<Layout lang={lang} page={page} title={title} description={description} type="article" jsonLd={data}>
+  <article class="article wrap">
+    <header class="article-head">
+      <nav class="crumbs" aria-label={lang === 'es' ? 'Migas de pan' : 'Breadcrumb'}>
+        <ol>
+          <li><a href={href(PAGES.home[lang])}>{home}</a></li>
+          <li aria-current="page">{label}</li>
+        </ol>
+      </nav>
+      <h1>{heading}</h1>
+      <p class="lead">{lead}</p>
+      <p class="meta">{updated} · Red King Software</p>
+    </header>
+    <div class="article-body">
+      <aside class="toc">
+        <nav aria-labelledby="toc-title">
+          <h2 id="toc-title">{tocTitle}</h2>
+          <ol>
+            {
+              toc.map(([id, text]) => (
+                <li>
+                  <a href={`#${id}`}>{text}</a>
+                </li>
+              ))
+            }
+          </ol>
+        </nav>
+      </aside>
+      <div class="prose">
+        <slot />
+      </div>
+    </div>
+  </article>
+</Layout>

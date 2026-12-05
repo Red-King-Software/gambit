@@ -1,0 +1,20 @@
+# Gambit website
+
+The site published at <https://red-king-software.github.io/gambit/>: a landing page, a guide and a
+page on how Gambit works, in English and Spanish. It is static [Astro](https://astro.build) with
+its own CSS and no client-side JavaScript.
+
+```sh
+cd site
+npm ci
+npm run dev      # http://localhost:4321/gambit/
+npm run build    # writes dist/
+```
+
+Both scripts first copy the screenshots and the crown from `docs/`, so the repository keeps one
+copy of each. The link preview images (`public/og.png`, `public/og-es.png`) are drawn with Chrome:
+after changing their text, run `npm ci` in the repository root and then `node scripts/og.mjs` here.
+
+Pages and their addresses in each language are listed in `src/site.ts`, which also feeds the
+language switch and the `hreflang` links. The workflow in `.github/workflows/site.yml` builds the
+site on pull requests and publishes it from `main`.

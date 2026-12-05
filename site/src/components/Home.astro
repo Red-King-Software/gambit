@@ -1,0 +1,514 @@
+---
+import Command from './Command.astro';
+import {Picture} from 'astro:assets';
+import Layout from '../layouts/Layout.astro';
+import {ORGANIZATION, PAGES, SITE, absolute, href, type Lang} from '../site';
+import summaryEn from '../assets/screenshots/report-summary.png';
+import summaryEs from '../assets/screenshots/report-summary.es.png';
+import piecesEn from '../assets/screenshots/report-pieces.png';
+import piecesEs from '../assets/screenshots/report-pieces.es.png';
+import terminalEn from '../assets/screenshots/terminal.png';
+import terminalEs from '../assets/screenshots/terminal.es.png';
+
+interface Props {
+  lang: Lang;
+}
+const {lang} = Astro.props;
+
+const TEXT = {
+  en: {
+    title: 'Gambit: find out which apps slow down your Shopify store',
+    description:
+      'Free, open-source tool that measures your Shopify store with Lighthouse and shows which apps and tags slow it down, how much, and which to look at first.',
+    kicker: 'Free and open source. Runs on your computer.',
+    h1: 'Find out which apps slow down your Shopify store',
+    lead: 'Gambit loads your store with Lighthouse, as a mid-range phone and as a desktop computer, works out who put every script on the page (the theme, each app, each tag, Shopify itself) and tells you in plain words how much processor time goes to apps and which ones to look at first.',
+    command: 'npx @red-king-software/gambit yourstore.com',
+    needs:
+      'Needs Node.js 22.19 or later and Google Chrome. No account, no API key and no access to your admin: it loads the public pages, like a visitor.',
+    guide: 'Read the guide',
+    github: 'View on GitHub',
+    summaryAlt:
+      'The top of the report: a tab for each device, a plain verdict, the page numbers rated Good, Needs work or Poor, and a bar that splits the processor time between apps and tags and the rest of the page',
+    summaryCaption: 'The top of a real report, from a public store we do not name.',
+    whatTitle: 'What the report tells you',
+    what: [
+      ['Who takes the processor time', 'One bar splits the time the phone spends running code and drawing the page: apps and tags in red, then Shopify, the page, the theme and the browser.'],
+      ['The weight of each app and tag', 'Very heavy, heavy, a bit heavy or light, from its processor time or the data it downloads, whichever is worse.'],
+      ['A plain verdict', 'Apps are too heavy, heavy or light. The theme and Shopify are shown for context but never count, because you cannot uninstall them.'],
+      ['Page numbers rated like Lighthouse', 'Speed score, Largest Contentful Paint, Total Blocking Time and data downloaded, each rated Good, Needs work or Poor with the limits Lighthouse uses.'],
+      ['Possible leftovers', 'App requests that fail, libraries loaded twice and legacy ScriptTags: code that often stays behind after an app is removed.'],
+      ['What you would gain', 'With --impact it loads the store again with each app blocked, and marks any gain smaller than the normal noise between runs.'],
+    ],
+    piecesTitle: 'Every app by name, heaviest first',
+    pieces: [
+      'Shopify prints a comment around every app block and app embed, and serves app files from paths of their own. Gambit reads those marks, follows which script loaded which, and adds the open third-party-web list of known vendors. The result is a list of apps and tags by name, not a list of domains.',
+      'Each row says which rule placed it, so you can check the attribution instead of trusting it.',
+    ],
+    method: 'How Gambit tells apps apart',
+    piecesAlt: 'Apps and tags, heaviest first, each with its weight in words',
+    terminalAlt: 'Terminal summary with mobile and desktop side by side',
+    terminalCaption: 'The same results in the terminal, mobile and desktop side by side. Save them as HTML, PDF or JSON.',
+    runTitle: 'Ways to run it',
+    runs: [
+      ['Mobile and desktop, then ask whether to save the report', 'npx @red-king-software/gambit yourstore.com'],
+      ['The home page, a collection and a product', 'npx @red-king-software/gambit yourstore.com --pages'],
+      ['What you would gain without each heavy app', 'npx @red-king-software/gambit yourstore.com --impact --runs 3 --impact-top 5'],
+      ['Before and after uninstalling an app', 'npx @red-king-software/gambit compare before.json after.json'],
+      ['Save without being asked, for scripts and CI', 'npx @red-king-software/gambit yourstore.com --save html,pdf --out reports'],
+    ],
+    weightTitle: 'How heavy is heavy',
+    weightIntro:
+      'Every app and tag gets a weight from its processor time on a simulated mid-range phone, or from the data it downloads, whichever is worse.',
+    weightHead: ['Weight', 'Processor time', 'or data'],
+    weights: [
+      ['Very heavy', '1000 ms or more', '1000 KB or more'],
+      ['Heavy', 'from 500 ms', 'from 500 KB'],
+      ['A bit heavy', 'from 150 ms', 'from 200 KB'],
+      ['Light', 'less than that', 'less than that'],
+    ],
+    verdicts: [
+      ['Apps are too heavy', 'at least one app or tag is very heavy, or together they take half of the processor time or more.'],
+      ['Apps are heavy', 'at least one is heavy, or together they take a quarter of the processor time or more.'],
+      ['Apps are light', 'anything else.'],
+    ],
+    dataTitle: 'Where the limits come from',
+    data: [
+      'The limits start from the ones Lighthouse uses for a whole page: about 2 seconds of main-thread work is good. One app that spends 1000 ms alone uses half of that budget.',
+      'On 4 December 2026 we ran Gambit on the home pages of 17 public, well-known Shopify stores. Across 799 apps and tags, the median used 34 ms of processor time and one in ten used 668 ms or more. The weights came out as 641 light, 89 a bit heavy, 33 heavy and 36 very heavy: they point at the few that matter, not at everything on the page.',
+    ],
+    faqTitle: 'Questions',
+    faq: [
+      ['Is Gambit free?', 'Yes. It is open source under the MIT license and runs on your own computer. There is no account, no plan and nothing to pay.'],
+      ['Does it change anything in my store?', 'No. It loads the public pages as a visitor would. With --impact it blocks an app’s files inside its own copy of Chrome, not in your store.'],
+      ['Does it need access to my Shopify admin?', 'No. No API key and no app to install: it only needs the address of the store.'],
+      ['Why are my numbers different from PageSpeed Insights?', 'Both run Lighthouse, but on different machines and networks, and two loads of the same page already differ. Compare runs made on the same machine, and repeat them when the result matters.'],
+      ['Does it work with headless stores?', 'Partly. Headless storefronts (Hydrogen and similar) have no app blocks, so apps are recognised only by their vendors’ domains. The report says so.'],
+      ['Is Gambit made by Shopify?', 'No. It is an independent open-source project by Red King Software, not affiliated with or endorsed by Shopify.'],
+    ],
+    endTitle: 'Measure your store',
+    endText: 'One command, about two minutes, and a report you can send to whoever maintains the store.',
+    issues: 'Found something wrong? Open an issue',
+  },
+  es: {
+    title: 'Gambit: descubre qué apps hacen lenta tu tienda Shopify',
+    description:
+      'Herramienta gratuita y de código abierto que mide tu tienda Shopify con Lighthouse y te dice qué apps y etiquetas la ralentizan, cuánto y por cuáles empezar.',
+    kicker: 'Gratis y de código abierto. Funciona en tu ordenador.',
+    h1: 'Descubre qué apps hacen lenta tu tienda Shopify',
+    lead: 'Gambit carga tu tienda con Lighthouse, como un móvil de gama media y como un ordenador, averigua quién ha puesto cada script en la página (el tema, cada app, cada etiqueta, el propio Shopify) y te dice con palabras sencillas cuánto tiempo de procesador se llevan las apps y por cuáles empezar.',
+    command: 'npx @red-king-software/gambit tutienda.com --lang es',
+    needs:
+      'Necesitas Node.js 22.19 o posterior y Google Chrome. Sin cuenta, sin clave de API y sin acceso a tu panel: carga las páginas públicas, como un visitante.',
+    guide: 'Leer la guía',
+    github: 'Ver en GitHub',
+    summaryAlt:
+      'La parte de arriba del informe: una pestaña para cada dispositivo, un veredicto claro, las cifras de la página valoradas como Bien, Mejorable o Mal, y una barra que reparte el tiempo de procesador entre apps y etiquetas y el resto de la página',
+    summaryCaption: 'La parte de arriba de un informe real, de una tienda pública que no nombramos.',
+    whatTitle: 'Lo que te dice el informe',
+    what: [
+      ['Quién se lleva el tiempo de procesador', 'Una barra reparte el tiempo que el móvil dedica a ejecutar código y dibujar la página: apps y etiquetas en rojo, y después Shopify, la página, el tema y el navegador.'],
+      ['El peso de cada app y etiqueta', 'Muy pesada, pesada, algo pesada o ligera, según su tiempo de procesador o los datos que descarga, lo que sea peor.'],
+      ['Un veredicto claro', 'Las apps pesan demasiado, bastante o poco. El tema y Shopify aparecen como contexto pero nunca cuentan, porque no se pueden desinstalar.'],
+      ['Cifras de la página como las valora Lighthouse', 'Nota de velocidad, Largest Contentful Paint, Total Blocking Time y datos descargados, cada una como Bien, Mejorable o Mal con los límites de Lighthouse.'],
+      ['Posibles restos', 'Peticiones de apps que fallan, librerías cargadas dos veces y ScriptTag antiguos: código que suele quedarse atrás al quitar una app.'],
+      ['Lo que ganarías', 'Con --impact vuelve a cargar la tienda bloqueando cada app, y marca cualquier ganancia menor que el ruido normal entre mediciones.'],
+    ],
+    piecesTitle: 'Cada app con su nombre, de más a menos pesada',
+    pieces: [
+      'Shopify pone un comentario alrededor de cada bloque y cada incrustación de app, y sirve los archivos de las apps desde rutas propias. Gambit lee esas marcas, sigue qué script cargó a cuál y añade la lista abierta de proveedores conocidos de third-party-web. El resultado es una lista de apps y etiquetas con su nombre, no una lista de dominios.',
+      'Cada fila dice qué regla la ha colocado ahí, así que puedes comprobar la atribución en vez de fiarte.',
+    ],
+    method: 'Cómo distingue Gambit unas apps de otras',
+    piecesAlt: 'Apps y etiquetas, de más a menos pesadas, cada una con su peso en palabras',
+    terminalAlt: 'Resumen en el terminal con móvil y escritorio lado a lado',
+    terminalCaption: 'Los mismos resultados en el terminal, móvil y escritorio lado a lado. Guárdalos en HTML, PDF o JSON.',
+    runTitle: 'Formas de usarlo',
+    runs: [
+      ['Móvil y escritorio, y después pregunta si guardar el informe', 'npx @red-king-software/gambit tutienda.com --lang es'],
+      ['La portada, una colección y un producto', 'npx @red-king-software/gambit tutienda.com --pages --lang es'],
+      ['Lo que ganarías sin cada app pesada', 'npx @red-king-software/gambit tutienda.com --impact --runs 3 --impact-top 5 --lang es'],
+      ['Antes y después de desinstalar una app', 'npx @red-king-software/gambit compare antes.json despues.json --lang es'],
+      ['Guardar sin que pregunte, para scripts y CI', 'npx @red-king-software/gambit tutienda.com --lang es --save html,pdf --out informes'],
+    ],
+    weightTitle: 'Cuánto es pesado',
+    weightIntro:
+      'Cada app y cada etiqueta recibe un peso según su tiempo de procesador en un móvil de gama media simulado, o según los datos que descarga, lo que sea peor.',
+    weightHead: ['Peso', 'Tiempo de procesador', 'o datos'],
+    weights: [
+      ['Muy pesada', '1000 ms o más', '1000 KB o más'],
+      ['Pesada', 'desde 500 ms', 'desde 500 KB'],
+      ['Algo pesada', 'desde 150 ms', 'desde 200 KB'],
+      ['Ligera', 'menos', 'menos'],
+    ],
+    verdicts: [
+      ['Las apps pesan demasiado', 'al menos una app o etiqueta es muy pesada, o entre todas se llevan la mitad del tiempo de procesador o más.'],
+      ['Las apps pesan bastante', 'al menos una es pesada, o entre todas se llevan una cuarta parte del tiempo de procesador o más.'],
+      ['Las apps pesan poco', 'todo lo demás.'],
+    ],
+    dataTitle: 'De dónde salen los límites',
+    data: [
+      'Los límites parten de los que usa Lighthouse para una página entera: unos 2 segundos de trabajo del hilo principal es lo bueno. Una sola app que gasta 1000 ms se come la mitad de ese presupuesto.',
+      'El 4 de diciembre de 2026 pasamos Gambit por la portada de 17 tiendas Shopify públicas y conocidas. Entre 799 apps y etiquetas, la mediana gastó 34 ms de procesador y una de cada diez gastó 668 ms o más. Salieron 641 ligeras, 89 algo pesadas, 33 pesadas y 36 muy pesadas: los pesos señalan las pocas que importan, no todo lo que hay en la página.',
+    ],
+    faqTitle: 'Preguntas',
+    faq: [
+      ['¿Gambit es gratis?', 'Sí. Es código abierto con licencia MIT y funciona en tu propio ordenador. Sin cuenta, sin planes y sin nada que pagar.'],
+      ['¿Cambia algo en mi tienda?', 'No. Carga las páginas públicas como lo haría un visitante. Con --impact bloquea los archivos de una app dentro de su propio Chrome, no en tu tienda.'],
+      ['¿Necesita acceso al panel de Shopify?', 'No. Ni clave de API ni app que instalar: solo necesita la dirección de la tienda.'],
+      ['¿Por qué mis cifras no coinciden con PageSpeed Insights?', 'Los dos usan Lighthouse, pero en máquinas y redes distintas, y dos cargas de la misma página ya dan cifras diferentes. Compara mediciones hechas en la misma máquina y repítelas si el resultado importa.'],
+      ['¿Funciona con tiendas headless?', 'En parte. Las tiendas headless (Hydrogen y similares) no tienen bloques de app, así que las apps solo se reconocen por los dominios de sus proveedores. El informe lo avisa.'],
+      ['¿Gambit es de Shopify?', 'No. Es un proyecto independiente de código abierto de Red King Software, sin relación con Shopify ni respaldo suyo.'],
+    ],
+    endTitle: 'Mide tu tienda',
+    endText: 'Un comando, unos dos minutos y un informe que puedes mandar a quien lleve la tienda.',
+    issues: '¿Algo no cuadra? Abre una incidencia',
+  },
+} as const;
+
+const t = TEXT[lang];
+/** Splits a sentence so its command-line flags (--impact) can be set as code. */
+const parts = (text: string) => text.split(/(--[a-z-]+)/);
+const summary = lang === 'es' ? summaryEs : summaryEn;
+const pieces = lang === 'es' ? piecesEs : piecesEn;
+const terminal = lang === 'es' ? terminalEs : terminalEn;
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'Gambit',
+    url: absolute(PAGES.home[lang]),
+    inLanguage: lang,
+    publisher: ORGANIZATION,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'Gambit',
+    description: t.description,
+    url: absolute(PAGES.home[lang]),
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Windows, macOS, Linux',
+    isAccessibleForFree: true,
+    offers: {'@type': 'Offer', price: '0', priceCurrency: 'USD'},
+    license: 'https://opensource.org/licenses/MIT',
+    downloadUrl: SITE.npm,
+    sameAs: [SITE.repo, SITE.npm],
+    author: ORGANIZATION,
+    inLanguage: ['en', 'es'],
+  },
+];
+---
+
+<Layout lang={lang} page="home" title={t.title} description={t.description} jsonLd={jsonLd}>
+  <section class="hero wrap">
+    <div class="hero-text">
+      <p class="kicker">{t.kicker}</p>
+      <h1>{t.h1}</h1>
+      <p class="lead">{t.lead}</p>
+      <Command text={t.command} />
+      <p class="note">{t.needs}</p>
+      <div class="actions">
+        <a class="button" href={href(PAGES.guide[lang])}>{t.guide}</a>
+        <a class="button quiet" href={SITE.repo}>{t.github}</a>
+      </div>
+    </div>
+    <figure class="shot hero-shot">
+      <Picture
+        src={summary}
+        alt={t.summaryAlt}
+        formats={['avif', 'webp']}
+        widths={[640, 960, 1280, 1600]}
+        sizes="(min-width: 64rem) 38rem, calc(100vw - 2.5rem)"
+        loading="eager"
+        fetchpriority="high"
+      />
+      <figcaption>{t.summaryCaption}</figcaption>
+    </figure>
+  </section>
+
+  <section class="band" aria-labelledby="what">
+    <div class="wrap split">
+      <h2 id="what">{t.whatTitle}</h2>
+      <dl class="features">
+        {
+          t.what.map(([term, text]) => (
+            <div>
+              <dt>{term}</dt>
+              <dd>{parts(text).map(part => (part.startsWith('--') ? <code>{part}</code> : part))}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+
+  <section class="wrap pieces" aria-labelledby="pieces">
+    <div class="pieces-text">
+      <h2 id="pieces">{t.piecesTitle}</h2>
+      {t.pieces.map(p => <p>{p}</p>)}
+      <p><a href={href(PAGES.method[lang])}>{t.method}</a></p>
+    </div>
+    <figure class="shot">
+      <Picture
+        src={pieces}
+        alt={t.piecesAlt}
+        formats={['avif', 'webp']}
+        widths={[640, 960, 1280, 1600]}
+        sizes="(min-width: 64rem) 40rem, calc(100vw - 2.5rem)"
+      />
+    </figure>
+  </section>
+
+  <section class="band" aria-labelledby="run">
+    <div class="wrap split">
+      <div>
+        <h2 id="run">{t.runTitle}</h2>
+        <figure class="shot terminal">
+          <Picture
+            src={terminal}
+            alt={t.terminalAlt}
+            formats={['avif', 'webp']}
+            widths={[480, 768, 1024]}
+            sizes="(min-width: 64rem) 24rem, calc(100vw - 2.5rem)"
+          />
+          <figcaption>{t.terminalCaption}</figcaption>
+        </figure>
+      </div>
+      <dl class="runs">
+        {
+          t.runs.map(([what, command]) => (
+            <div>
+              <dt>{what}</dt>
+              <dd>
+                <Command text={command} />
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+
+  <section class="wrap split weights" aria-labelledby="weight">
+    <div>
+      <h2 id="weight">{t.weightTitle}</h2>
+      <p>{t.weightIntro}</p>
+    </div>
+    <div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>{t.weightHead.map(h => <th scope="col">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {
+              t.weights.map(([w, ms, kb]) => (
+                <tr>
+                  <th scope="row">{w}</th>
+                  <td>{ms}</td>
+                  <td>{kb}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <ul class="verdicts">
+        {
+          t.verdicts.map(([v, when]) => (
+            <li>
+              <strong>{v}</strong>: {when}
+            </li>
+          ))
+        }
+      </ul>
+      <h3>{t.dataTitle}</h3>
+      {t.data.map(p => <p>{p}</p>)}
+      <p><a href={href(PAGES.method[lang])}>{t.method}</a></p>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="faq">
+    <div class="wrap split">
+      <h2 id="faq">{t.faqTitle}</h2>
+      <div class="faq">
+        {
+          t.faq.map(([q, a]) => (
+            <div>
+              <h3>{q}</h3>
+              <p>{parts(a).map(part => (part.startsWith('--') ? <code>{part}</code> : part))}</p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap end" aria-labelledby="end">
+    <h2 id="end">{t.endTitle}</h2>
+    <p>{t.endText}</p>
+    <Command text={t.command} />
+    <div class="actions">
+      <a class="button" href={SITE.repo}>{t.github}</a>
+      <a class="button quiet" href={`${SITE.repo}/issues`}>{t.issues}</a>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+    padding: 3.5rem 0 4rem;
+    align-items: center;
+  }
+
+  @media (min-width: 64rem) {
+    .hero {
+      grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+      gap: 3.5rem;
+      padding: 4.5rem 0 5rem;
+    }
+  }
+
+  .kicker {
+    color: var(--red-text);
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin-bottom: 1rem;
+  }
+
+  .lead {
+    font-size: 1.15rem;
+    color: var(--ink-2);
+    max-width: 36rem;
+    margin-bottom: 1.75rem;
+  }
+
+  .hero .note {
+    max-width: 34rem;
+  }
+
+  .band {
+    background: var(--card);
+    border-block: 1px solid var(--line);
+    padding: 4rem 0;
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  @media (min-width: 64rem) {
+    .split {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr);
+      gap: 4rem;
+    }
+  }
+
+  .features {
+    display: grid;
+    gap: 0 2.5rem;
+    margin: 0;
+  }
+
+  @media (min-width: 40rem) {
+    .features {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .features div {
+    padding: 1.1rem 0;
+    border-top: 1px solid var(--line);
+  }
+
+  dt {
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ink-2);
+  }
+
+  .pieces {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+    padding: 4.5rem 0;
+    align-items: center;
+  }
+
+  @media (min-width: 64rem) {
+    .pieces {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+      gap: 4rem;
+    }
+  }
+
+  .pieces-text p {
+    color: var(--ink-2);
+  }
+
+  .terminal {
+    margin-top: 1.5rem;
+    max-width: 26rem;
+  }
+
+  .runs {
+    margin: 0;
+    display: grid;
+    gap: 1.4rem;
+    align-content: start;
+  }
+
+  .runs :global(.command) {
+    margin: 0;
+  }
+
+  .weights {
+    padding: 4.5rem 0;
+  }
+
+  .verdicts {
+    padding-left: 1.2rem;
+    margin: 0 0 2rem;
+  }
+
+  .verdicts li {
+    margin-bottom: 0.45rem;
+  }
+
+  .faq {
+    display: grid;
+    gap: 1.75rem 2.5rem;
+  }
+
+  @media (min-width: 40rem) {
+    .faq {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .faq p {
+    color: var(--ink-2);
+    margin: 0;
+  }
+
+  .end {
+    padding: 4.5rem 0 5rem;
+    max-width: 46rem;
+    margin-inline: auto;
+  }
+
+  .end > p:not(.command) {
+    color: var(--ink-2);
+  }
+</style>

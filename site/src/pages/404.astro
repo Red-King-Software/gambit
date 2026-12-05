@@ -1,0 +1,27 @@
+---
+import Layout from '../layouts/Layout.astro';
+import {PAGES, href} from '../site';
+---
+
+<Layout
+  lang="en"
+  title="Page not found · Gambit"
+  description="This page does not exist. Gambit finds out which apps slow down your Shopify store."
+  noindex
+>
+  <section class="wrap missing">
+    <h1>Page not found</h1>
+    <p>This address does not exist, or it moved.</p>
+    <p lang="es">Esta página no existe o ha cambiado de sitio.</p>
+    <div class="actions">
+      <a class="button" href={href(PAGES.home.en)}>Gambit home</a>
+      <a class="button quiet" href={href(PAGES.home.es)} lang="es">Inicio en español</a>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .missing {
+    padding: 5rem 0 6rem;
+  }
+</style>

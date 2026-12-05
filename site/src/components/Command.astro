@@ -1,0 +1,10 @@
+---
+// A shell command to copy. It wraps only between words, never at the hyphens of the package name,
+// and one click selects all of it.
+interface Props {
+  text: string;
+}
+const words = Astro.props.text.split(' ');
+---
+
+<p class="command"><code>{words.map((word, i) => <>{i > 0 && ' '}<span>{word}</span></>)}</code></p>

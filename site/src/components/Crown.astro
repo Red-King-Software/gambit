@@ -1,0 +1,22 @@
+---
+// The Red King crown, the same drawing as docs/crown.svg.
+interface Props {
+  size?: number;
+}
+const {size = 22} = Astro.props;
+---
+
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 74 70"
+  width={size}
+  height={Math.round((size * 70) / 74)}
+  aria-hidden="true"
+  focusable="false"
+>
+  <g fill="#C8102E">
+    <path d="M0 70V0L21.07 36.49L24 70Z"></path>
+    <path d="M29 70L24.73 21.24L37 0L49.27 21.24L45 70Z"></path>
+    <path d="M74 70V0L52.93 36.49L50 70Z"></path>
+  </g>
+</svg>

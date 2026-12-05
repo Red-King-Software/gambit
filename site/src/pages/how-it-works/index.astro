@@ -1,0 +1,200 @@
+---
+import Article from '../../layouts/Article.astro';
+import {PAGES, SITE, href} from '../../site';
+
+const toc: [string, string][] = [
+  ['measure', 'What Gambit measures'],
+  ['attribution', 'Who put each script on the page'],
+  ['checked', 'What we saw on real stores'],
+  ['weights', 'Weights and verdict'],
+  ['noise', 'Noise between runs'],
+  ['limits', 'Limits'],
+];
+---
+
+<Article
+  lang="en"
+  page="method"
+  title="How Gambit works: attributing Shopify scripts to apps"
+  heading="How Gambit works"
+  description="How Gambit measures a Shopify store with Lighthouse, ties each script to the app, tag or theme that added it, and where its limits come from."
+  lead="Gambit answers one question for every request and every slice of processor time: who put this on the page? This page explains how it measures, the rules it follows and the data behind its limits."
+  toc={toc}
+>
+  <h2 id="measure">What Gambit measures</h2>
+  <p>
+    Gambit runs <a href="https://developer.chrome.com/docs/lighthouse/overview">Lighthouse</a> in Chrome on your computer
+    and keeps every request, the trace of the main thread and the HTML of the page.
+  </p>
+  <ul>
+    <li>
+      <strong>Mobile</strong> uses Lighthouse's mobile profile: a mid-range phone with a processor four times slower than
+      the machine running the test, and a slow 4G connection. Processor times are "phone milliseconds".
+    </li>
+    <li>
+      <strong>Desktop</strong> uses Lighthouse's desktop profile: a fast connection and no processor slowdown. The page
+      numbers use Lighthouse's desktop limits; the weights of apps keep the mobile ones, so fewer apps look heavy there.
+    </li>
+  </ul>
+  <p>
+    For each app and tag it adds up two things: <strong>processor time</strong>, the time the browser spends parsing,
+    compiling and running its scripts and on the work they trigger, and <strong>data</strong>, the bytes its requests
+    download, compressed, as they arrive.
+  </p>
+
+  <h2 id="attribution">Who put each script on the page</h2>
+  <p>
+    Shopify leaves clear marks in the HTML and in the addresses of a store with a Liquid theme. Gambit reads them in this
+    order:
+  </p>
+  <ol>
+    <li>
+      <strong>App blocks and app embeds.</strong> Shopify wraps each one in
+      <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code> comments. Every address inside belongs
+      to that app, and so do the inline scripts inside the block: Chrome records where each script starts in the page.
+    </li>
+    <li>
+      <strong>Theme app extensions</strong>: files under <code>cdn.shopify.com/extensions/&lt;id&gt;/</code>, matched to
+      the app whose block mentions the id, or by what the file loads and its name.
+    </li>
+    <li>
+      <strong>Web pixels</strong> (<code>/web-pixels@…/web-pixel-&lt;id&gt;@…</code>) and everything they load in their
+      sandbox.
+    </li>
+    <li><strong>Legacy ScriptTags</strong>, listed by Shopify in the page (<code>asyncLoad</code>).</li>
+    <li><strong>App proxies</strong>: <code>/apps/…</code> on the store's own domain.</li>
+    <li>
+      <strong>The theme</strong> (<code>/cdn/shop/t/&lt;n&gt;/</code>), <strong>the store content</strong> (images and
+      files) and <strong>Shopify</strong> itself, including the inline scripts Shopify prints in the page.
+    </li>
+    <li>
+      <strong>Public CDNs for libraries and fonts</strong> (jsDelivr, cdnjs, unpkg, Google Fonts…): the file belongs to
+      the app, tag or theme that loaded it, because anyone can load a file from them.
+    </li>
+    <li>
+      <strong>Known vendors</strong> from the open
+      <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a> dataset (Google Tag Manager, Meta,
+      TikTok…).
+    </li>
+    <li>Anything else belongs to the app whose script loaded it, or becomes a tag named after its domain.</li>
+  </ol>
+  <p>
+    Each row of the report says which rule placed it, and opening the row lists every rule that matched. The full rules
+    are in <a href={`${SITE.docs}/attribution.md`}>docs/attribution.md</a>.
+  </p>
+
+  <h2 id="checked">What we saw on real stores</h2>
+  <p>
+    On 4 December 2026 we loaded the home pages of 27 public, well-known stores with Lighthouse 13.7. Of those, 18 use a
+    Liquid theme, 7 are headless Shopify storefronts and 2 turned out not to be Shopify stores. On the 18 Liquid stores:
+  </p>
+  <ul>
+    <li>All 18 have app blocks, 115 in total. 15 of them contain no address at all, which is why the other rules exist.</li>
+    <li>25 of the 49 extension ids in the HTML were outside every block: app embeds add their scripts after the blocks.</li>
+    <li>
+      There were 276 app pixels and 127 custom pixels, running in web workers or sandboxed iframes. Each of those iframes
+      used about 1 ms of the page's main thread, because Chrome runs it in a separate process: pixels show up in data and
+      requests, and barely in processor time.
+    </li>
+    <li>All 18 still load legacy ScriptTags, 117 in total.</li>
+    <li>13 of the 18 use app proxies.</li>
+  </ul>
+  <p>
+    Later in December 2026, on 40 pages of 14 stores, inline scripts outside app blocks took 14.1 s of processor time, and 6.6 s of that
+    was Shopify's own: 5.2 s for the loader of the web pixels manager, 0.9 s for the dynamic checkout buttons and 0.4 s for
+    the exit interstitial. 13 of those 14 stores load files from public library CDNs, 190 files in all: 60 loaded by an
+    app, 27 by a tag, 61 by the theme or the HTML and 42 with nothing to say who.
+  </p>
+  <p>We do not publish store names or per-store results: the point is to know which patterns are reliable.</p>
+
+  <h2 id="weights">Weights and verdict</h2>
+  <p>
+    Lighthouse 13 rates "Minimize main-thread work" as good when the whole page needs about 2 s, and "Avoid enormous
+    network payloads" as good up to about 2.6 MB. One app or tag is only one of many things on a page, so Gambit's limits
+    are shares of those budgets:
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Weight</th><th scope="col">Processor time</th><th scope="col">or data</th><th scope="col">Why</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Very heavy</th><td>1000 ms or more</td><td>1000 KB or more</td><td>half of the page's good processor budget</td></tr>
+        <tr><th scope="row">Heavy</th><td>from 500 ms</td><td>from 500 KB</td><td>a quarter of it</td></tr>
+        <tr><th scope="row">A bit heavy</th><td>from 150 ms</td><td>from 200 KB</td><td>three of the 50 ms tasks browsers call long</td></tr>
+        <tr><th scope="row">Light</th><td>less</td><td>less</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The verdict is "apps are too heavy" when any app or tag is very heavy or apps and tags take 50% of the processor time
+    or more, "heavy" when any is heavy or they take 25% or more, and "light" otherwise. The theme, the page, Shopify and the
+    browser never count, because they are not something you can uninstall.
+  </p>
+  <p>On the home pages of 17 well-known Liquid stores (4 December 2026, one mobile run each), across 799 apps and tags:</p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Per app or tag</th><th scope="col">Median</th><th scope="col">75th percentile</th><th scope="col">90th</th><th scope="col">95th</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Processor time</th><td>34 ms</td><td>182 ms</td><td>668 ms</td><td>1406 ms</td></tr>
+        <tr><th scope="row">Data</th><td>17 KB</td><td>58 KB</td><td>198 KB</td><td>334 KB</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The weights came out as 641 light, 89 a bit heavy, 33 heavy and 36 very heavy. The verdicts were 14 "too heavy" and 3
+    "heavy": these are large brands with many apps and marketing tags, and their Lighthouse mobile scores were between 25
+    and 76. A smaller store with a few well-built apps should land on "heavy" or "light". The reasoning and the data are in
+    <a href={`${SITE.docs}/thresholds.md`}>docs/thresholds.md</a>.
+  </p>
+
+  <h2 id="noise">Noise between runs</h2>
+  <p>
+    Two loads of the same unchanged page already differ. To size that noise we loaded 17 stores twice, 20 to 30 minutes
+    apart, on the same machine and network, and compared each pair. <code>gambit compare</code> and <code>--impact</code>
+    mark any change no bigger than these margins as within noise:
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Number</th><th scope="col">Typical difference</th><th scope="col">9 of 10 stores within</th><th scope="col">Margin used</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Speed score</th><td>2 points</td><td>10 points</td><td>10 points</td></tr>
+        <tr><th scope="row">Largest Contentful Paint</th><td>14%</td><td>46%</td><td>50%</td></tr>
+        <tr><th scope="row">Total Blocking Time</th><td>26%</td><td>66%</td><td>70%</td></tr>
+        <tr><th scope="row">Data downloaded</th><td>0.7%</td><td>2.7%</td><td>5%</td></tr>
+        <tr><th scope="row">Processor time</th><td>10%</td><td>22%</td><td>25%</td></tr>
+        <tr><th scope="row">Share of apps and tags</th><td>1.4 points</td><td>2.6 points</td><td>5 points</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    For each app or tag found in both reports, the margin is 50 ms or 30% of its processor time before, whichever is
+    larger; 303 of 311 (97%) stayed within it. "Within noise" does not mean nothing changed: it means one load of each is
+    not enough to tell. With <code>--runs 3</code> or more, <code>--impact</code> uses the spread between your own runs
+    instead.
+  </p>
+
+  <h2 id="limits">Limits</h2>
+  <ul>
+    <li>Each page is one load on a simulated device. Results change from run to run: compare runs made on the same machine and network.</li>
+    <li>Code that an app or an agency pasted into theme files counts as theme, unless it loads a vendor Gambit can tie to an app.</li>
+    <li>A library loaded by one app and then used by others (a shared jQuery) counts for the app that loaded it.</li>
+    <li>Headless storefronts have no app blocks, so apps are recognised only by their vendors' domains.</li>
+    <li>
+      App names come from the block handle (<code>judge-me-reviews</code> becomes "Judge Me Reviews") and may differ from
+      the App Store. Web pixels are shown by id, because the page does not say which app owns them.
+    </li>
+  </ul>
+  <p>
+    If you have better data, <a href={`${SITE.repo}/issues`}>open an issue</a>: the limits are meant to be tuned, and
+    changes go in the changelog.
+  </p>
+
+  <div class="next">
+    <p>Next: <a href={href(PAGES.guide.en)}>a step-by-step guide to finding the apps that slow your store</a>.</p>
+  </div>
+</Article>

@@ -1,0 +1,83 @@
+---
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import {NAV, PAGES, SITE, absolute, href, type Lang, type PageKey} from '../site';
+// The same files global.css loads: preloading them keeps the text from moving when they arrive.
+import regular from '@fontsource/instrument-sans/files/instrument-sans-latin-400-normal.woff2?url';
+import semibold from '@fontsource/instrument-sans/files/instrument-sans-latin-600-normal.woff2?url';
+
+interface Props {
+  lang: Lang;
+  /** The page in PAGES, for the canonical address, `hreflang` and the language switch. */
+  page?: PageKey;
+  title: string;
+  description: string;
+  type?: 'website' | 'article';
+  /** schema.org objects, one JSON-LD block each. */
+  jsonLd?: object[];
+  noindex?: boolean;
+}
+
+const {lang, page, title, description, type = 'website', jsonLd = [], noindex = false} = Astro.props;
+const url = page ? absolute(PAGES[page][lang]) : undefined;
+const image = absolute(lang === 'es' ? '/og-es.png' : '/og.png');
+const locale = lang === 'es' ? 'es_ES' : 'en_US';
+const imageAlt =
+  lang === 'es'
+    ? 'Gambit: descubre qué apps hacen lenta tu tienda Shopify'
+    : 'Gambit: find out which apps slow down your Shopify store';
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <link rel="preload" href={regular} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={semibold} as="font" type="font/woff2" crossorigin />
+    <meta name="description" content={description} />
+    {url && <link rel="canonical" href={url} />}
+    {
+      page && (
+        <>
+          <link rel="alternate" hreflang="en" href={absolute(PAGES[page].en)} />
+          <link rel="alternate" hreflang="es" href={absolute(PAGES[page].es)} />
+          <link rel="alternate" hreflang="x-default" href={absolute(PAGES[page].en)} />
+        </>
+      )
+    }
+    {noindex && <meta name="robots" content="noindex" />}
+    {SITE.googleVerification && <meta name="google-site-verification" content={SITE.googleVerification} />}
+    <meta name="theme-color" content="#e6e9ee" />
+    <link rel="icon" href={href('/favicon.svg')} type="image/svg+xml" />
+    <link rel="sitemap" href={href('/sitemap-index.xml')} />
+
+    <meta property="og:site_name" content="Gambit" />
+    <meta property="og:type" content={type} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {url && <meta property="og:url" content={url} />}
+    <meta property="og:locale" content={locale} />
+    <meta property="og:locale:alternate" content={lang === 'es' ? 'en_US' : 'es_ES'} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+
+    {jsonLd.map(data => <script type="application/ld+json" set:html={JSON.stringify(data)} />)}
+  </head>
+  <body>
+    <a class="skip" href="#main">{NAV[lang].skip}</a>
+    <Header lang={lang} page={page} />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer lang={lang} />
+  </body>
+</html>
