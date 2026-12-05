@@ -62,4 +62,15 @@ Please do not open a public issue. Report it privately from the repository's Sec
 
 The workflow publishes with npm trusted publishing for this repository, or with an `NPM_TOKEN`
 secret (a granular token that can only publish this package) until trusted publishing is set
-up.
+up. The secret lives in the `npm` environment, which only runs for `v*` tags. Release tags
+cannot be moved or deleted, and a published GitHub release keeps its tag and files.
+
+## How the repository is protected (maintainers)
+
+- `main` changes only through squash-merged pull requests with the four CI jobs passing. If the CI
+  matrix changes, update the required checks in the "Protect main" ruleset.
+- Workflows pin each action to a commit, check out without keeping the token and get a read-only
+  token unless a job asks for more. Only actions from GitHub itself may run.
+- Dependabot proposes updates weekly, a week after each version comes out. CodeQL scans the code
+  and the workflows. Secret scanning blocks pushes that contain a token.
+- Workflows from first-time and outside contributors wait for a maintainer's approval.
