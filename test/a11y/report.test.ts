@@ -16,7 +16,7 @@ import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {renderHtml} from '../../src/report/html.js';
 import {writePdf} from '../../src/report/pdf.js';
 import {saveReports} from '../../src/save.js';
-import type {Report} from '../../src/types.js';
+import type {FormFactor, Report} from '../../src/types.js';
 import {report, withImpact} from '../fixtures/report.js';
 
 /** Mobile and desktop of the same store, as `gambit <url>` measures by default. */
@@ -24,6 +24,19 @@ function both(lang: 'en' | 'es'): Report[] {
   const desktop = withImpact(report(lang));
   desktop.formFactor = 'desktop';
   return [withImpact(report(lang)), desktop];
+}
+
+/** Home, a collection without Klaviyo and a product, as `gambit <url> --pages` measures them. */
+function pages(lang: 'en' | 'es', devices: FormFactor[] = ['mobile']): Report[] {
+  return ['/', '/collections/coffee', '/products/mug'].flatMap(path =>
+    devices.map(formFactor => {
+      const r = withImpact(report(lang));
+      r.url = r.finalUrl = `https://www.example-store.com${path}`;
+      r.formFactor = formFactor;
+      if (path === '/collections/coffee') r.pieces = r.pieces.filter(p => p.id !== 'app:klaviyo-email-marketing-sms');
+      return r;
+    }),
+  );
 }
 
 const require = createRequire(import.meta.url);
@@ -90,6 +103,9 @@ describe('HTML report accessibility (axe-core)', () => {
     {name: 'both profiles in English, mobile tab', html: () => renderHtml(both('en')), width: 1280, open: true},
     {name: 'both profiles in Spanish on a phone, desktop tab', html: () => renderHtml(both('es')), width: 390, open: true, tab: 'desktop'},
     {name: 'both profiles in print', html: () => renderHtml(both('en')), width: 1280, media: 'print' as const},
+    {name: 'three pages in English, all pages tab, everything open', html: () => renderHtml(pages('en')), width: 1280, open: true},
+    {name: 'three pages in Spanish on a phone, product tab', html: () => renderHtml(pages('es')), width: 390, open: true, tab: 'page3-mobile'},
+    {name: 'three pages on both devices, in print', html: () => renderHtml(pages('en', ['mobile', 'desktop'])), width: 1280, media: 'print' as const},
   ];
 
   it('catches a known problem, so a clean result means something', async () => {
@@ -110,7 +126,7 @@ describe('HTML report layout', () => {
     const page = await browser.newPage();
     try {
       for (const lang of ['en', 'es'] as const) {
-        const reports = {one: renderHtml(withImpact(report(lang))), both: renderHtml(both(lang))};
+        const reports = {one: renderHtml(withImpact(report(lang))), both: renderHtml(both(lang)), pages: renderHtml(pages(lang, ['mobile', 'desktop']))};
         for (const [name, html] of Object.entries(reports)) {
           for (const width of [320, 390, 768, 901, 1024, 1280]) {
             await page.setViewport({width, height: 900});
@@ -127,7 +143,7 @@ describe('HTML report layout', () => {
 });
 
 describe('PDF export', () => {
-  const pages = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
+  const pageCount = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
 
   it('prints every profile, the second on a new page', async () => {
     const dir = fs.mkdtempSync(join(tmpdir(), 'gambit-pdf-'));
@@ -140,7 +156,7 @@ describe('PDF export', () => {
       const two = fs.readFileSync(combined);
       expect(one.subarray(0, 5).toString()).toBe('%PDF-');
       expect(two.subarray(0, 5).toString()).toBe('%PDF-');
-      expect(pages(two)).toBeGreaterThan(pages(one));
+      expect(pageCount(two)).toBeGreaterThan(pageCount(one));
     } finally {
       fs.rmSync(dir, {recursive: true, force: true});
     }

@@ -7,6 +7,7 @@
 import {mkdirSync, statSync, unlinkSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import type {Strings} from './i18n.js';
+import {groupByPage} from './pages.js';
 import {renderHtml} from './report/html.js';
 import {writePdf, type PdfOptions} from './report/pdf.js';
 import type {FormFactor, Report} from './types.js';
@@ -15,15 +16,49 @@ export type SaveFormat = 'html' | 'pdf' | 'json';
 export const SAVE_FORMATS: readonly SaveFormat[] = ['html', 'pdf', 'json'];
 const LETTERS: Record<string, SaveFormat> = {h: 'html', p: 'pdf', j: 'json'};
 
-/** `gambit-example.com`, with `-desktop` for a desktop-only report. */
-export function reportBaseName(url: string, formFactor: FormFactor = 'mobile'): string {
+/** Longest page path kept in a file name. */
+const MAX_PATH_NAME = 60;
+
+/**
+ * `gambit-example.com`, then the page path for any page but the home page
+ * (`gambit-example.com-products-mug`), or `-pages` for a report of several pages, and `-desktop`
+ * for a desktop-only report.
+ */
+export function reportBaseName(url: string, formFactor: FormFactor = 'mobile', options: {pages?: boolean} = {}): string {
   let host = 'store';
+  let path = '';
   try {
-    host = new URL(url).hostname.replace(/^www\./, '');
+    const u = new URL(url);
+    host = u.hostname.replace(/^www\./, '');
+    path = u.pathname;
+    try {
+      // Letters with accents keep the letter: café → cafe.
+      path = decodeURIComponent(path).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    } catch {
+      /* keep it escaped */
+    }
   } catch {
     /* keep default */
   }
-  return `gambit-${host.replace(/[^a-z0-9.-]/gi, '_')}${formFactor === 'desktop' ? '-desktop' : ''}`;
+  const page = options.pages
+    ? 'pages'
+    : path
+        .split('/')
+        .filter(Boolean)
+        .join('-')
+        .replace(/[^a-z0-9.-]/gi, '_')
+        .slice(0, MAX_PATH_NAME)
+        .replace(/[-_.]+$/, '');
+  return [`gambit-${host.replace(/[^a-z0-9.-]/gi, '_')}`, page, formFactor === 'desktop' ? 'desktop' : ''].filter(Boolean).join('-');
+}
+
+/** The store as measured (after redirects), with the path that was asked for. */
+function nameUrl(report: Report): string {
+  try {
+    return new URL(new URL(report.url).pathname, report.finalUrl || report.url).href;
+  } catch {
+    return report.finalUrl || report.url;
+  }
 }
 
 const inOrder = (formats: Iterable<SaveFormat>) => SAVE_FORMATS.filter(f => new Set(formats).has(f));
@@ -111,13 +146,15 @@ export interface SaveOptions extends PdfOptions {
 }
 
 /**
- * Writes the chosen formats to `dir` (already checked): one HTML and one PDF with every profile,
- * and one JSON per profile so `gambit compare` reads them as before. Returns the files written.
+ * Writes the chosen formats to `dir` (already checked): one HTML and one PDF with every page and
+ * profile, and one JSON per page and profile so `gambit compare` reads them as before. Returns the
+ * files written.
  */
 export async function saveReports(reports: Report[], formats: SaveFormat[], dir: string, options: SaveOptions = {}): Promise<string[]> {
   const first = reports[0]!;
-  const url = first.finalUrl || first.url;
-  const base = join(dir, reportBaseName(url, reports.length === 1 ? first.formFactor : 'mobile'));
+  const pages = groupByPage(reports).length > 1;
+  const devices = new Set(reports.map(r => r.formFactor ?? 'mobile'));
+  const base = join(dir, reportBaseName(nameUrl(first), devices.size === 1 ? first.formFactor : 'mobile', {pages}));
   const files: string[] = [];
   const html = formats.includes('html') || formats.includes('pdf') ? renderHtml(reports) : '';
   if (formats.includes('html')) {
@@ -131,7 +168,7 @@ export async function saveReports(reports: Report[], formats: SaveFormat[], dir:
   }
   if (formats.includes('json')) {
     for (const r of reports) {
-      const file = join(dir, `${reportBaseName(url, r.formFactor)}.json`);
+      const file = join(dir, `${reportBaseName(nameUrl(r), r.formFactor)}.json`);
       writeFileSync(file, `${JSON.stringify(r, null, 2)}\n`);
       files.push(file);
     }

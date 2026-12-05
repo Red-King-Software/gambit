@@ -125,6 +125,40 @@ Blocking an app is a simulation. The real gain after uninstalling it can be diff
 if another app depends on it or if the app leaves code in the theme. Blocking a tag manager also
 blocks every tag it loads, so its gain can be larger than its own main-thread time.
 
+## Several pages
+
+Many apps only load on some pages: reviews and upsells on product pages, filters on collections.
+The home page alone misses them. Add `--pages` and Gambit also measures a collection and a product
+of the same store:
+
+```sh
+npx @red-king-software/gambit yourstore.com --pages
+```
+
+It finds them in the links of the pages it has already loaded, so it makes no extra requests: the
+first collection the page links to (or `/collections/all` if it links to none), then the first
+product on that collection. If the address you give is already a collection or a product, it adds
+the other one. A page it cannot find or load is left out, and the run goes on with the rest.
+
+To choose the pages yourself, give several addresses of the same store:
+
+```sh
+npx @red-king-software/gambit yourstore.com yourstore.com/collections/coffee yourstore.com/products/mug
+```
+
+Several pages are measured on mobile only, about a minute each. Add `--desktop` for desktop, or
+`--mobile --desktop` for both.
+
+The summary starts with the verdict of each page and a map of apps: each app or tag with its
+processor time on each page, so the ones that only load on product pages stand out. Then come the
+page numbers, one row per page. The HTML report has an *All pages* tab with the same table and map,
+and a tab with the full report of each page.
+
+The HTML and the PDF hold every page (`gambit-yourstore.com-pages.html`). The JSON is one file per
+page and device, named after the page: `gambit-yourstore.com.json`,
+`gambit-yourstore.com-collections-coffee.json`, `gambit-yourstore.com-products-mug.json`. With
+`--json`, Gambit prints a list with every page in the order measured.
+
 ## Before and after
 
 ```sh
@@ -149,8 +183,10 @@ Gambit also warns when the two reports are for different pages, profiles or Ligh
 
 ```text
 gambit <store-url> [options]
+gambit <page-url> <page-url>... [options]
 gambit compare <before.json> <after.json> [--lang en|es] [--json] [--out <dir>]
 
+  --pages             Also measure a collection and a product found on the store
   --mobile            Measure only with Lighthouse's mobile profile
   --desktop           Measure only with Lighthouse's desktop profile
   --save <formats>    Save without asking: html, pdf, json or all (--save html,pdf)
@@ -197,8 +233,8 @@ patterns on real stores.
 
 ## Limits
 
-- Gambit measures one load of one page, the URL you give it, on a simulated phone and desktop
-  computer. Try a product page or a collection too: apps are often heavier there.
+- Gambit measures one load of each page, on a simulated phone and desktop computer. Measure a
+  product page and a collection too (`--pages`): apps are often heavier there.
 - Desktop uses Lighthouse's desktop profile: a fast connection and no processor slowdown. The page
   numbers use Lighthouse's desktop limits, but the weight of each app and the verdict keep the
   mobile limits, so fewer apps look heavy there. Compare desktop with desktop.
@@ -236,6 +272,16 @@ import {runGambit, saveReports} from '@red-king-software/gambit';
 
 const reports = [await runGambit('yourstore.com'), await runGambit('yourstore.com', {formFactor: 'desktop'})];
 await saveReports(reports, ['html', 'pdf', 'json'], 'reports');
+```
+
+`runPages` measures several pages, as `--pages` or several addresses do. It returns every report,
+page by page, and leaves out a page it cannot find or load (`onPage` tells you which):
+
+```js
+import {runPages, saveReports} from '@red-king-software/gambit';
+
+const reports = await runPages(['yourstore.com'], {discover: true, formFactors: ['mobile']});
+await saveReports(reports, ['html', 'json'], 'reports');
 ```
 
 To compare two saved reports from code:

@@ -3,6 +3,7 @@ import {formatKB, formatMs, formatPercent, strings} from '../src/i18n.js';
 import {escapeHtml, renderHtml} from '../src/report/html.js';
 import {buildShare, rateBelow, rateScore} from '../src/report/summary.js';
 import {renderTerminal} from '../src/report/terminal.js';
+import type {FormFactor, Report} from '../src/types.js';
 import {report, withImpact} from './fixtures/report.js';
 
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -413,6 +414,121 @@ describe('both profiles', () => {
       ];
       expect(refs.length).toBeGreaterThan(0);
       for (const ref of refs) expect(ids, ref).toContain(ref);
+    }
+  });
+});
+
+describe('several pages', () => {
+  const STORE = 'https://www.example-store.com';
+  const EM_DASH = String.fromCharCode(0x2014);
+  /** Home, a collection without Klaviyo and a slower product page, on each device asked for. */
+  const pages = (lang: 'en' | 'es', devices: FormFactor[] = ['mobile'], impact = false): Report[] =>
+    ['/', '/collections/coffee', '/products/mug'].flatMap(path =>
+      devices.map(formFactor => {
+        const r = impact ? withImpact(report(lang)) : report(lang);
+        r.url = r.finalUrl = `${STORE}${path}`;
+        r.formFactor = formFactor;
+        if (path === '/collections/coffee') r.pieces = r.pieces.filter(p => p.id !== 'app:klaviyo-email-marketing-sms');
+        if (path === '/products/mug') r.metrics = {...r.metrics, performanceScore: 30, lcp: 5000};
+        return r;
+      }),
+    );
+  const oneLine = (s: string) => stripAnsi(s).replace(/\n {4}/g, ' ');
+
+  it('fits a map of apps in 80 columns, in both languages, with and without colour', () => {
+    for (const lang of ['en', 'es'] as const) {
+      for (const color of [false, true]) {
+        for (const devices of [['mobile'], ['mobile', 'desktop']] as FormFactor[][]) {
+          for (const impact of [false, true]) {
+            const out = stripAnsi(renderTerminal(pages(lang, devices, impact), {color}));
+            expect(Math.max(...out.split('\n').map(l => [...l].length))).toBeLessThanOrEqual(80);
+            for (const word of CHESS_WORDS) expect(out).not.toContain(word);
+            expect(out).not.toContain(EM_DASH);
+          }
+        }
+      }
+    }
+  });
+
+  it('gives the verdict of each page, where to start, each app on each page and a row of numbers per page', () => {
+    const out = stripAnsi(renderTerminal(pages('en'), {color: false}));
+    expect(out).toMatch(/^ {2}━━ Verdict by page ━+$/m);
+    expect(out).toMatch(/^ {2}Home ✗ 58% {5}Collection ✗ \d+% {5}Product ✗ 58%$/m);
+    expect(out).toMatch(/^ {2}✗ Apps are too heavy$/m);
+    expect(oneLine(out)).toMatch(/Start with Google Tag Manager: 1\.2\ss of processor time on its own \(Home\)\./);
+    expect(out).toMatch(/^ {2}━━ App map ━+ processor time on each page ━━$/m);
+    expect(out).toMatch(/^ +Home +Collection +Product +Data$/m);
+    // Klaviyo does not load on the collection; its weight shows as a mark without colour.
+    expect(out).toMatch(/^ {2}Klaviyo Email Marketing SMS +✗ 600\sms +· +✗ 600\sms +20\sKB$/m);
+    expect(out).toMatch(/^ {2}✗ heavy or very heavy {3}! a bit heavy {3}✓ light {3}· not loaded$/m);
+    expect(out).toMatch(/^ {2}━━ Numbers for each page ━+$/m);
+    expect(out).toMatch(/^ +Speed +Main content +Unresponsive +Data$/m);
+    expect(out).toMatch(/^ {2}Product +30\/100 ✗ +5\.0\ss ✗ +1\.5\ss ✗ /m);
+    expect(out).toMatch(/^ {2}━━ Possible leftovers ━+$/m);
+    // Each leftover once, not once per page.
+    const leftovers = out.slice(out.indexOf('Possible leftovers')).split('\n').filter(l => l.startsWith('  ! '));
+    expect(new Set(leftovers).size).toBe(leftovers.length);
+    const es = stripAnsi(renderTerminal(pages('es'), {color: false}));
+    expect(es).toMatch(/^ {2}Inicio ✗ 58\s% {5}Colección ✗ \d+\s% {5}Producto ✗ 58\s%$/m);
+    expect(es).toMatch(/━━ Mapa de apps ━+ procesador en cada página ━━$/m);
+  });
+
+  it('draws the weight as a colour chip when allowed', () => {
+    const out = renderTerminal(pages('en'), {color: true});
+    const klaviyo = out.split('\n').find(l => stripAnsi(l).includes('Klaviyo Email Marketing SMS'))!;
+    // Red (heavy) as a background, then the time.
+    expect(klaviyo).toContain('\x1b[48;2;222;72;81m  \x1b[0m 600');
+  });
+
+  it('shows each device in its own sections, and says where to start on which', () => {
+    const out = stripAnsi(renderTerminal(pages('en', ['mobile', 'desktop']), {color: false}));
+    expect(out).toMatch(/^ {2}━━ Verdict by page ━+ Mobile ━━$/m);
+    expect(out).toMatch(/^ {2}━━ Verdict by page ━+ Desktop ━━$/m);
+    expect(out.match(/━━ App map ━/g)).toHaveLength(2);
+    expect(oneLine(out)).toContain('(Home, mobile).');
+  });
+
+  it('lists what blocking each app would save on each page with --impact', () => {
+    const out = stripAnsi(renderTerminal(pages('en', ['mobile'], true), {color: false}));
+    expect(out).toMatch(/^ {2}━━ What you would gain ━+$/m);
+    expect(out).toMatch(/^ {2}Rebuy Personalization Engine +-900\sms +-900\sms +-900\sms$/m);
+  });
+
+  it('builds an HTML report with every page side by side, then a tab per page', () => {
+    const html = renderHtml(pages('en'));
+    expect(html).toMatch(/<div class="tabs" aria-label="Pages" hidden>/);
+    expect(html).toContain('<button type="button" id="tab-all" aria-controls="panel-all">All pages</button>');
+    expect(html).toContain('<button type="button" id="tab-page1-mobile" aria-controls="panel-page1-mobile">Home</button>');
+    expect(html).toContain('<button type="button" id="tab-page3-mobile" aria-controls="panel-page3-mobile">Product</button>');
+    expect(html).toContain('<section class="panel" id="panel-all" aria-labelledby="all-title">');
+    expect(html).toContain('<section class="panel" id="panel-page2-mobile" aria-labelledby="page2-mobile-profile">');
+    expect(html).toContain('<span class="pdetail">example-store.com/collections/coffee</span>');
+    expect(html).toMatch(/Start with Google Tag Manager: 1\.2\ss of processor time on its own \(Home\)\./);
+    // Klaviyo is the only app missing from a page.
+    expect(html.match(/<span class="sr">does not load<\/span>/g)).toHaveLength(1);
+    expect(html.match(/<h2[^>]*>What each number means<\/h2>/g)).toHaveLength(1);
+    expect(html).not.toContain(EM_DASH);
+    const both = renderHtml(pages('es', ['mobile', 'desktop']));
+    expect(both).toContain('aria-controls="panel-page2-desktop">Colección · Escritorio</button>');
+    expect(both).toContain('>Cifras de cada página (Escritorio)</h3>');
+  });
+
+  it('keeps every id unique and every reference pointing somewhere', () => {
+    for (const lang of ['en', 'es'] as const) {
+      const html = renderHtml(pages(lang, ['mobile', 'desktop'], true));
+      const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]!);
+      expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+      const refs = [
+        ...[...html.matchAll(/\s(?:aria-controls|aria-labelledby|aria-describedby|for)="([^"]+)"/g)].flatMap(m => m[1]!.split(' ')),
+        ...[...html.matchAll(/\shref="#([^"]+)"/g)].map(m => m[1]!),
+      ];
+      for (const ref of refs) expect(ids, ref).toContain(ref);
+      // The text between tags, from <body> to the one script at the end (the styles are in <head>).
+      const body = html.slice(html.indexOf('<body'), html.lastIndexOf('<script'));
+      expect(body.length).toBeGreaterThan(1000);
+      for (const piece of body.split('<')) {
+        for (const line of piece.slice(piece.indexOf('>') + 1).split('\n')) expect(line.split('·').length).toBeLessThanOrEqual(2);
+      }
     }
   });
 });

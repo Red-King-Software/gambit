@@ -6,6 +6,9 @@
  * look (light surfaces, Rojo Rey, Instrument Sans, the crown) with borders as well as shadows,
  * AA contrast, real tables and keyboard-friendly controls. Icons come from Phosphor (./icons.ts).
  *
+ * With several pages, a first tab shows them side by side (the numbers of each page and a map of
+ * each app's weight on every page), then a tab per page with the full report.
+ *
  * Layout rules: only the summary is raised; every other section sits flat on the page. Corners
  * are 16px for containers, 8px for blocks inside them, 3px for small marks, and weight badges
  * are pills. Rojo Rey is the only accent; green, amber and red appear only as ratings.
@@ -15,6 +18,7 @@ import {createRequire} from 'node:module';
 import {isPiece} from '../grade.js';
 import {formatDate, formatKB, formatMs, formatPercent, strings, type Lang, type Rating, type Strings} from '../i18n.js';
 import {unwrapProxy} from '../attribute/classify.js';
+import {groupByPage, pageKind, pagePath, pageTitles} from '../pages.js';
 import type {Evidence, FormFactor, Grade, Leftover, Piece, Report} from '../types.js';
 import {icon, type IconName} from './icons.js';
 import {METRIC_LIMITS, buildShare, byProfile, glossaryNumbers, rateBelow, rateScore} from './summary.js';
@@ -183,16 +187,20 @@ function leftoverCard(l: Leftover, report: Report, t: Strings, level: number): s
 
 interface PanelOptions {
   t: Strings;
-  /** Both profiles in one report: ids get the profile as prefix and headings go one level down. */
-  combined: boolean;
+  /**
+   * One of several panels (profiles or pages): ids get `key` as prefix, the panel gets `title` and
+   * the headings go one level down.
+   */
+  panel?: {key: string; title: string; detail: string};
   next: () => number;
 }
 
 /** Everything about one profile: summary, share, apps and tags, impact, leftovers, the rest. */
 function panelHtml(report: Report, o: PanelOptions): string {
   const lang = report.lang;
-  const {t, combined} = o;
-  const id = (name: string) => (combined ? `${report.formFactor}-${name}` : name);
+  const {t, panel} = o;
+  const combined = Boolean(panel);
+  const id = (name: string) => (panel ? `${panel.key}-${name}` : name);
   // In print both profiles show at once: the profile name keeps each section's name unique.
   const label = (name: string) => (combined ? `${id(name)} ${id('profile-name')}` : name);
   /** Heading tags: the verdict, the section titles and the leftover cards. */
@@ -277,8 +285,8 @@ function panelHtml(report: Report, o: PanelOptions): string {
     ? `<div class="leftovers">${report.leftovers.map(l => leftoverCard(l, report, t, Number(hc.slice(1)))).join('')}</div>`
     : `<p class="intro">${h(t.noLeftovers)}</p>`;
 
-  const profileTitle = combined
-    ? `<h2 class="ptitle" id="${id('profile')}"><span id="${id('profile-name')}">${h(t.profileTitle[report.formFactor])}</span> <span class="pdetail">${h(t.profileDetail[report.formFactor])}</span></h2>\n`
+  const profileTitle = panel
+    ? `<h2 class="ptitle" id="${id('profile')}"><span id="${id('profile-name')}">${h(panel.title)}</span> <span class="pdetail">${h(panel.detail)}</span></h2>\n`
     : '';
   const body = `${profileTitle}<section class="summary" aria-labelledby="${label('verdict')}">
 <div>
@@ -317,7 +325,120 @@ ${leftovers}
 <p class="intro">${h(t.otherIntro)}</p>
 <div class="tablewrap"><table class="data"><caption class="sr">${h(t.otherTitle)}</caption><thead><tr><th scope="col">${h(t.table.part)}</th><th scope="col" class="num">${h(t.table.mainThread)}</th><th scope="col" class="num">${h(t.table.transfer)}</th><th scope="col" class="num">${h(t.table.requests)}</th></tr></thead><tbody>${othersRows}</tbody></table></div>
 </section>`;
-  return combined ? `<section class="panel" id="panel-${report.formFactor}" aria-labelledby="${id('profile')}">\n${body}\n</section>` : body;
+  return panel ? `<section class="panel" id="panel-${panel.key}" aria-labelledby="${id('profile')}">\n${body}\n</section>` : body;
+}
+
+/** A page number with its rating in words, for a table cell. */
+function numberCell(label: string, value: string, rating: Rating | undefined, t: Strings): string {
+  const rated = rating ? `<span class="rate rate-${rating}">${icon(RATING_TONE[rating], 16)}${h(t.rating[rating])}</span>` : '';
+  return `<td class="num" data-label="${h(label)}"><span class="ncell"><b>${value}</b>${rated}</span></td>`;
+}
+
+/**
+ * The first tab with several pages: what to start with, then for each device the numbers of every
+ * page and a map of every app and tag with its time and weight on each page.
+ */
+function overviewHtml(pages: Report[][], titles: string[], formFactors: FormFactor[], t: Strings): string {
+  const first = pages[0]![0]!;
+  const lang = first.lang;
+  const several = formFactors.length > 1;
+  // Short plain titles: the glossary explains each number under its full name.
+  const cols = t.cli.numberColumns;
+
+  // Where to start: the heaviest app or tag that is not light, on any page and device.
+  let start: {text: string; ms: number} | undefined;
+  for (const [i, group] of pages.entries()) {
+    for (const r of group) {
+      const p = r.pieces.filter(isPiece).find(x => x.grade && x.grade !== 'light');
+      if (!p || (start && start.ms >= p.mainThreadMs)) continue;
+      const amount = p.gradeReason === 'transfer' ? t.amountBytes(formatKB(p.transferBytes, lang)) : t.amountTime(formatMs(p.mainThreadMs, lang));
+      const where = several ? `${titles[i]}, ${t.profile[r.formFactor]}` : titles[i]!;
+      start = {text: t.pages.startWith(ownerLabel(p, r, t), amount, where), ms: p.mainThreadMs};
+    }
+  }
+
+  const sections = formFactors.map(device => {
+    const rows = pages.flatMap((group, i) => {
+      const report = group.find(r => (r.formFactor ?? 'mobile') === device);
+      return report ? [{title: titles[i]!, report}] : [];
+    });
+    const suffix = several ? ` (${t.profileTitle[device]})` : '';
+    const key = `all-${device}`;
+
+    const pageRows = rows
+      .map(({title, report}) => {
+        const m = report.metrics;
+        const limits = METRIC_LIMITS[report.formFactor];
+        const tone = VERDICT_TONE[report.verdict];
+        const share = buildShare(report.pieces);
+        return `<tr><th scope="row"><span class="pname">${h(title)}</span><small>${h(pagePath(report.finalUrl || report.url))}</small></th>
+<td data-label="${h(t.pages.verdict)}"><span class="vcell"><span class="vsm tone-${tone}">${icon(tone, 18)}<span>${h(t.verdict[report.verdict])}</span></span><small>${h(t.cli.appsShare(formatPercent(share.piecesPercent, lang)))}</small></span></td>
+${numberCell(cols.score, m.performanceScore === null ? NONE : `${m.performanceScore}<small>/100</small>`, m.performanceScore === null ? undefined : rateScore(m.performanceScore), t)}
+${numberCell(cols.lcp, m.lcp === null ? NONE : h(formatMs(m.lcp, lang)), m.lcp === null ? undefined : rateBelow(m.lcp, limits.lcpMs), t)}
+${numberCell(cols.tbt, m.tbt === null ? NONE : h(formatMs(m.tbt, lang)), m.tbt === null ? undefined : rateBelow(m.tbt, limits.tbtMs), t)}
+${numberCell(cols.transfer, h(formatKB(report.totals.transferBytes, lang)), rateBelow(report.totals.transferBytes / 1024, limits.transferKB), t)}</tr>`;
+      })
+      .join('');
+    const numbersTable = `<div class="tablewrap"><table class="data"><caption class="sr">${h(t.pages.numbersTitle + suffix)}</caption>
+<thead><tr><th scope="col">${h(t.pages.page)}</th><th scope="col">${h(t.pages.verdict)}</th><th scope="col" class="num">${h(cols.score)}</th><th scope="col" class="num">${h(cols.lcp)}</th><th scope="col" class="num">${h(cols.tbt)}</th><th scope="col" class="num">${h(cols.transfer)}</th></tr></thead>
+<tbody>${pageRows}</tbody></table></div>`;
+
+    // Every app and tag, heaviest first; those light everywhere and under 1% of every page go in "more".
+    const byId = rows.map(r => new Map(r.report.pieces.filter(isPiece).map(x => [x.id, x])));
+    const maxOf = (id: string, key: 'mainThreadMs' | 'transferBytes') => Math.max(...byId.map(m => m.get(id)?.[key] ?? 0));
+    const ids = [...new Set(rows.flatMap(r => r.report.pieces.filter(x => isPiece(x) && (x.mainThreadMs > 0 || x.transferBytes > 0)).map(x => x.id)))];
+    ids.sort((a, b) => maxOf(b, 'mainThreadMs') - maxOf(a, 'mainThreadMs') || maxOf(b, 'transferBytes') - maxOf(a, 'transferBytes'));
+    const totals = rows.map(r => buildShare(r.report.pieces).totalMs);
+    const isMain = (id: string) => byId.some((m, i) => {
+      const x = m.get(id);
+      return x && ((x.grade && x.grade !== 'light') || (totals[i]! > 0 && x.mainThreadMs / totals[i]! >= MAIN_TABLE_SHARE));
+    });
+    const main = ids.filter(isMain);
+    const minor = ids.filter(id => !main.includes(id));
+    const mapRows = (list: string[]) =>
+      list
+        .map(id => {
+          const at = byId.findIndex(m => m.has(id));
+          const piece = byId[at]!.get(id)!;
+          const cells = byId
+            .map((m, i) => {
+              const x = m.get(id);
+              const label = h(rows[i]!.title);
+              if (!x) return `<td class="num" data-label="${label}"><span class="muted" aria-hidden="true">${NONE}</span><span class="sr">${h(t.pages.notLoaded)}</span></td>`;
+              return `<td class="num" data-label="${label}"><span class="mcell"><b>${h(formatMs(x.mainThreadMs, lang))}</b>${weightBadge(x.grade, t)}</span></td>`;
+            })
+            .join('');
+          return `<tr><th scope="row"><span class="pname">${h(ownerLabel(piece, rows[at]!.report, t))}</span><small>${h(t.kind[piece.kind])}</small></th>${cells}<td class="num" data-label="${h(t.table.transfer)}">${h(formatKB(maxOf(id, 'transferBytes'), lang))}</td></tr>`;
+        })
+        .join('');
+    const mapTable = (list: string[], caption: string) => `<div class="tablewrap"><table class="data map"><caption class="sr">${h(caption)}</caption>
+<thead><tr><th scope="col">${h(t.table.piece)}</th>${rows.map(r => `<th scope="col" class="num">${h(r.title)}</th>`).join('')}<th scope="col" class="num">${h(t.table.transfer)}</th></tr></thead>
+<tbody>${mapRows(list)}</tbody></table></div>`;
+    const map = main.length
+      ? `${mapTable(main, t.pages.mapTitle + suffix)}${minor.length ? `<details class="more"><summary>${h(t.morePieces(minor.length))}</summary>${mapTable(minor, t.morePieces(minor.length))}</details>` : ''}`
+      : minor.length
+        ? mapTable(minor, t.pages.mapTitle + suffix)
+        : `<p class="intro">${h(t.noPieces)}</p>`;
+
+    return `<section class="block" aria-labelledby="${key}-numbers">
+<h3 class="bt" id="${key}-numbers">${h(t.pages.numbersTitle + suffix)}</h3>
+${numbersTable}
+</section>
+
+<section class="block" aria-labelledby="${key}-map">
+<h3 class="bt" id="${key}-map">${h(t.pages.mapTitle + suffix)}</h3>
+<p class="intro">${h(t.pages.mapIntro)}</p>
+${map}
+</section>`;
+  });
+
+  const detail = `${t.pages.count(pages.length)}, ${t.cli.profiles(formFactors)}`;
+  return `<section class="panel" id="panel-all" aria-labelledby="all-title">
+<h2 class="ptitle" id="all-title"><span>${h(t.pages.all)}</span> <span class="pdetail">${h(detail)}</span></h2>
+<p class="intro">${h(t.pages.intro)}</p>
+${start ? `<p class="next">${icon('arrow')}<span>${h(start.text)}</span></p>` : ''}
+${sections.join('\n\n')}
+</section>`;
 }
 
 /**
@@ -325,20 +446,50 @@ ${leftovers}
  * Without JavaScript, and when printed, the profiles show one after the other.
  */
 export function renderHtml(input: Report | Report[]): string {
-  const reports = byProfile(input);
+  const pages = groupByPage(Array.isArray(input) ? input : [input]);
+  const several = pages.length > 1;
+  const reports = several ? pages.flat() : byProfile(input);
   const report = reports[0]!;
   const lang = report.lang;
   const t = strings(lang);
   const combined = reports.length > 1;
-  const formFactors: FormFactor[] = reports.map(r => r.formFactor ?? 'mobile');
+  const formFactors: FormFactor[] = (['mobile', 'desktop'] as const).filter(f => reports.some(r => (r.formFactor ?? 'mobile') === f));
   const site = host(report.finalUrl);
   let rowId = 0;
   const next = () => ++rowId;
-  const panels = reports.map(r => panelHtml(r, {t, combined, next})).join('\n\n');
+
+  // A tab for each panel: each profile of one page, or every page (and profile) after an overview.
+  const tabList: {key: string; label: string}[] = [];
+  let panels: string;
+  if (several) {
+    const titles = pageTitles(
+      pages.map(g => ({kind: pageKind(g[0]!.url), url: g[0]!.url})),
+      t,
+    );
+    tabList.push({key: 'all', label: t.pages.all});
+    const pagePanels = pages.flatMap((group, i) =>
+      group.map(r => {
+        const ff = r.formFactor ?? 'mobile';
+        const key = `page${i + 1}-${ff}`;
+        const title = formFactors.length > 1 ? `${titles[i]} · ${t.profileTitle[ff]}` : titles[i]!;
+        tabList.push({key, label: title});
+        return panelHtml(r, {t, panel: {key, title, detail: `${host(r.finalUrl)}${pagePath(r.finalUrl || r.url)}`}, next});
+      }),
+    );
+    panels = [overviewHtml(pages, titles, formFactors, t), ...pagePanels].join('\n\n');
+  } else {
+    panels = reports
+      .map(r => {
+        const ff = r.formFactor ?? 'mobile';
+        if (combined) tabList.push({key: ff, label: t.profileTitle[ff]});
+        return panelHtml(r, {t, panel: combined ? {key: ff, title: t.profileTitle[ff], detail: t.profileDetail[ff]} : undefined, next});
+      })
+      .join('\n\n');
+  }
   const tabs = combined
     ? `<h1 class="title">${h(t.reportFor)} <strong>${h(site)}</strong></h1>
-<div class="tabs" aria-label="${h(t.profileTabs)}" hidden>${reports
-        .map(r => `<button type="button" id="tab-${r.formFactor}" aria-controls="panel-${r.formFactor}">${h(t.profileTitle[r.formFactor])}</button>`)
+<div class="tabs" aria-label="${h(several ? t.pages.tabs : t.profileTabs)}" hidden>${tabList
+        .map(x => `<button type="button" id="tab-${x.key}" aria-controls="panel-${x.key}">${h(x.label)}</button>`)
         .join('')}</div>
 `
     : '';
@@ -382,7 +533,7 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:12p
 .tone-good{color:var(--good)}.tone-warn{color:var(--warn)}.tone-bad{color:var(--bad)}
 .summary .vt span{color:var(--ink)}
 .title{font-size:20px;font-weight:500;color:var(--ink-3);margin:0 0 20px}.title strong{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
-.tabs{display:flex;gap:4px;margin:0 0 28px;border-bottom:1px solid var(--line-strong)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 28px;border-bottom:1px solid var(--line-strong)}
 .tabs button{font:inherit;font-size:17px;font-weight:600;color:var(--ink-3);background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:10px 18px;cursor:pointer}
 .tabs button:hover{color:var(--ink)}.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--red)}
 .ptitle{font-size:24px;margin:0 0 18px}.ptitle .pdetail{font-size:16px;font-weight:400;color:var(--ink-3)}
@@ -422,6 +573,9 @@ h2,.bt{font-size:26px;margin-bottom:6px}
 .weight{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:999px;font-size:14px;font-weight:500;white-space:nowrap;border:1px solid transparent}
 .meter{display:inline-flex;gap:2px}.meter i{display:block;width:5px;height:12px;border-radius:1px;background:currentColor;opacity:.22}.meter i.on{opacity:1}
 .w-very-heavy{background:var(--bad-bg);color:var(--bad);border-color:#e0a7a2}.w-heavy{color:var(--bad);border-color:#d68d87}.w-a-bit-heavy{color:var(--warn);border-color:#d9b27a}.w-light{color:var(--good);border-color:#a9cdb8}
+.vcell{display:flex;flex-direction:column;gap:2px}.vsm{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.vsm svg{flex:none}.vsm span{color:var(--ink);font-weight:600}
+.ncell{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px}.ncell b,.data td>b{font-weight:600;color:var(--ink)}.ncell b small{display:inline;font-size:13px;font-weight:500}
+.mcell{display:inline-flex;align-items:center;justify-content:flex-end;gap:10px}.mcell b{font-weight:600;color:var(--ink)}
 .gain{font-weight:600;color:var(--good)}.gain.noise{font-weight:500;color:var(--ink-3)}
 .files-row td{background:var(--sunken);padding:4px 16px 16px}
 .how{font-size:14px;margin:10px 0 6px}.how b{color:var(--ink)}

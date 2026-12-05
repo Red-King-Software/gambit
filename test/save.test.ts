@@ -138,6 +138,31 @@ describe('saving', () => {
     expect(reportBaseName('not a url')).toBe('gambit-store');
   });
 
+  it('adds the page path for any page but the home page, or -pages for several', () => {
+    expect(reportBaseName('https://example-store.com/products/blue-mug/')).toBe('gambit-example-store.com-products-blue-mug');
+    expect(reportBaseName('https://example-store.com/en-us/collections/all', 'desktop')).toBe('gambit-example-store.com-en-us-collections-all-desktop');
+    expect(reportBaseName('https://example-store.com/products/caf%C3%A9')).toBe('gambit-example-store.com-products-cafe');
+    expect(reportBaseName('https://example-store.com/products/%E6%9D%AF')).toBe('gambit-example-store.com-products');
+    expect(reportBaseName(`https://example-store.com/products/${'a'.repeat(100)}`)).toBe(`gambit-example-store.com-products-${'a'.repeat(51)}`);
+    expect(reportBaseName('https://example-store.com/products/mug', 'mobile', {pages: true})).toBe('gambit-example-store.com-pages');
+    expect(reportBaseName('https://example-store.com/', 'desktop', {pages: true})).toBe('gambit-example-store.com-pages-desktop');
+  });
+
+  it('writes one HTML with every page and one JSON per page, named after the page asked for', async () => {
+    const dir = tempDir();
+    const page = (path: string, finalPath = path): Report => ({...report('en'), url: `https://example-store.com${path}`, finalUrl: `https://www.example-store.com${finalPath}`});
+    const reports = [page('/'), page('/collections/coffee'), page('/products/mug', '/products/mug?variant=1')];
+    const files = await saveReports(reports, ['html', 'json'], dir);
+    expect(files.map(f => f.slice(dir.length + 1))).toEqual([
+      'gambit-example-store.com-pages.html',
+      'gambit-example-store.com.json',
+      'gambit-example-store.com-collections-coffee.json',
+      'gambit-example-store.com-products-mug.json',
+    ]);
+    expect(readFileSync(files[0]!, 'utf8')).toContain('id="panel-all"');
+    expect(JSON.parse(readFileSync(files[3]!, 'utf8')).url).toBe('https://example-store.com/products/mug');
+  });
+
   it('writes one HTML with both profiles and one JSON per profile', async () => {
     const dir = tempDir();
     const reports = [report('en'), desktop('en')];

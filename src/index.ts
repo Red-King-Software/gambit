@@ -4,8 +4,10 @@
  *   import {runGambit, renderHtml} from '@red-king-software/gambit';
  *   const report = await runGambit('yourstore.com', {lang: 'en'});
  */
-export {runGambit, normalizeStoreUrl, VERSION} from './gambit.js';
-export type {GambitOptions, ProgressEvent} from './gambit.js';
+export {runGambit, runPages, normalizeStoreUrl, VERSION} from './gambit.js';
+export type {GambitOptions, PageEvent, PagesOptions, ProgressEvent} from './gambit.js';
+export {findPageLinks, groupByPage, pageKind, planPages} from './pages.js';
+export type {PageKind, PlannedPage} from './pages.js';
 export {analyze} from './analyze.js';
 export {COMPARE_MARGINS, compareReports, pieceMargin, readReport} from './compare.js';
 export type {Comparison, CompareWarning, NumberChange, PieceChange, PieceSide, ReportSide} from './compare.js';

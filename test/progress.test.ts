@@ -295,6 +295,88 @@ describe('live progress', () => {
   });
 });
 
+describe('several pages', () => {
+  const totalRuns = (r: Reporter) => (r as unknown as {totalRuns(): number | undefined}).totalRuns();
+
+  it('names each page, shows its path under it and leaves out one it cannot find', () => {
+    const {screen, clock, reporter, frame} = live('en', {profiles: ['mobile'], pages: ['Home', 'Collection', 'Product']});
+    reporter.intro('https://www.example.com/');
+    const intro = screen.text().split('\n');
+    expect(intro[1]).toMatch(/ {3}example\.com$/);
+    expect(intro[2]).toMatch(/ {3}3 pages, mobile$/);
+    reporter.page(0, 'https://www.example.com/');
+    reporter.gambit({type: 'baseline', run: 1, of: 1}, 0);
+    clock.advance(40);
+    reporter.gambit({type: 'analysed'}, 0);
+    reporter.page(1, 'https://www.example.com/collections/coffee');
+    reporter.gambit({type: 'baseline', run: 1, of: 1}, 1);
+    clock.advance(10);
+    const [step, path, , bar] = frame();
+    expect(step).toBe(row(step![2]!, 'Collection', 13, 'Loading the page with Lighthouse', '10 s'));
+    expect(path).toBe(`${' '.repeat(17)}/collections/coffee`);
+    // One run of three done, the second at 10 of the 40 s the first took.
+    expect(bar).toMatch(/ {2}41% {2}about 1 min left$/);
+    clock.advance(30);
+    reporter.gambit({type: 'analysed'}, 1);
+    reporter.missing(2);
+    expect(totalRuns(reporter)).toBe(2);
+    reporter.finish();
+    expect(screen.text().split('\n').slice(5)).toEqual([
+      row('✓', 'Home', 13, 'Page loaded with Lighthouse', '40 s'),
+      row('✓', 'Collection', 13, 'Page loaded with Lighthouse', '40 s'),
+      `${' '.repeat(17)}/collections/coffee`,
+      '  ! Product: none of the pages measured links to one, so it is left out.',
+    ]);
+  });
+
+  it('marks a page it could not measure, leaves out its runs and goes on', () => {
+    const {screen, clock, reporter} = live('es', {pages: ['Inicio', 'Colección']});
+    reporter.page(0, 'https://example.com/');
+    reporter.gambit({type: 'baseline', run: 1, of: 1}, 0);
+    clock.advance(5);
+    reporter.failed(0, 'Lighthouse could not load the page: ERRORED_DOCUMENT_REQUEST 404');
+    expect(totalRuns(reporter)).toBe(2);
+    reporter.page(1, 'https://example.com/collections/cafe');
+    reporter.gambit({type: 'baseline', run: 1, of: 1}, 2);
+    clock.advance(30);
+    reporter.gambit({type: 'analysed'}, 2);
+    reporter.finish();
+    const lines = screen.text().split('\n');
+    expect(lines[0]).toBe(row('✗', 'Inicio · Móvil', 25, 'Cargando la página con Lighthouse', '5 s'));
+    expect(lines.slice(1, 3).join(' ')).toMatch(/^ {4}Inicio no se pudo medir y queda fuera: Lighthouse could not load the page:/);
+    expect(lines).toContain(row('✓', 'Colección · Móvil', 25, 'Página cargada con Lighthouse', '30 s'));
+    expect(lines).toContain(`${' '.repeat(29)}/collections/cafe`);
+  });
+
+  it('never draws a line wider than a narrow terminal', () => {
+    const {clock, reporter, frame} = live('es', {pages: ['Inicio', 'Producto']}, 40);
+    reporter.page(1, `https://example.com/products/${'taza-'.repeat(20)}`);
+    reporter.gambit({type: 'baseline', run: 1, of: 1}, 3);
+    clock.advance(75);
+    for (const line of frame()) expect([...line].length).toBeLessThanOrEqual(39);
+  });
+
+  it('prints a line per page outside a terminal', () => {
+    let out = '';
+    const r = createReporter({write: s => (out += s)}, {t: strings('en'), lang: 'en', profiles: ['mobile', 'desktop'], pages: ['Home', 'Product'], baselineRuns: 1, impact: false, live: false});
+    r.intro('https://www.example.com/');
+    r.page(0, 'https://www.example.com/');
+    r.gambit({type: 'baseline', run: 1, of: 1}, 1);
+    r.failed(0, 'Lighthouse could not load the page');
+    r.missing(1);
+    expect(out).toBe(
+      [
+        'Analysing 2 pages of example.com on mobile and desktop',
+        'Home: https://www.example.com/',
+        '[Home, desktop] Loading the store with Lighthouse...',
+        'Home could not be measured and is left out: Lighthouse could not load the page',
+        'Product: none of the pages measured links to one, so it is left out.',
+        '',
+      ].join('\n'),
+    );
+  });
+});
+
 describe('links and times', () => {
   it('links a saved file so the terminal can open it', () => {
     const file = join(tmpdir(), 'gambit-example.com.html');
