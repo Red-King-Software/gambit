@@ -12,17 +12,23 @@
  */
 import type {AppBlock, PageFacts, PixelConfig} from '../types.js';
 
-const BLOCK_MARKER = /<!--\s*(BEGIN|END) app block(?::\s*shopify:\/\/apps\/([^/\s]+)\/blocks\/([^/\s]+)[^>]*?)?\s*-->/g;
+// A marker runs to the first `>` and its tail is checked in code. The page is untrusted, so the
+// tail is a single `[^>]` run (a lazy tail followed by `\s*-->` took quadratic time on a marker
+// padded with spaces) with a cap (without one, many markers with no `>` after them each scan to
+// the end of the page). Real markers are under 150 characters.
+const BLOCK_MARKER = /<!--\s*(BEGIN|END) app block([^>]{0,500})>/g;
+const BLOCK_DETAILS = /^:\s*shopify:\/\/apps\/([^/\s]+)\/blocks\/([^/\s]+)/;
+const JSON_ESCAPE = /\\\/|\\[uU]0026|&amp;/g;
 const EXTENSION_ID = /cdn\.shopify\.com\/extensions\/([0-9a-f-]{20,})\//gi;
 const URL_IN_TEXT = /(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}(?![a-z0-9(_-])(?::\d+)?(?:\/[^\s"'<>\\`)]*)?/gi;
 const RELATIVE_ATTR = /\b(?:src|href)\s*=\s*["'](\/[^/"'][^"']*)["']/gi;
 
-/** Undo the escaping Liquid's `json` filter applies inside inline scripts. */
+/**
+ * Undo the escaping Liquid's `json` filter applies inside inline scripts, in one pass, so an
+ * escaped ampersand followed by `amp;` stays `&amp;` instead of being unescaped twice.
+ */
 export function unescapeJsonText(text: string): string {
-  return text
-    .replace(/\\\//g, '/')
-    .replace(/\\u0026/gi, '&')
-    .replace(/&amp;/g, '&');
+  return text.replace(JSON_ESCAPE, escape => (escape === '\\/' ? '/' : '&'));
 }
 
 /** Absolute URL, or undefined if it cannot be parsed. */
@@ -55,7 +61,14 @@ export function parseAppBlocks(html: string, base: string): AppBlock[] {
   const blocks: AppBlock[] = [];
   const stack: {handle: string; block: string; start: number}[] = [];
   for (const match of html.matchAll(BLOCK_MARKER)) {
-    const [whole, edge, handle, block] = match;
+    const [whole, edge, tail = ''] = match;
+    // The tail ends the comment (`--`) and holds either the block details or only spaces.
+    if (!tail.endsWith('--')) continue;
+    const details = tail.slice(0, -2);
+    const named = BLOCK_DETAILS.exec(details);
+    if (!named && details.trim() !== '') continue;
+    const handle = named?.[1];
+    const block = named?.[2];
     const at = match.index ?? 0;
     if (edge === 'BEGIN' && handle) {
       stack.push({handle, block: block ?? '', start: at + whole.length});
