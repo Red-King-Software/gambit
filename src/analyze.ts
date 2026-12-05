@@ -35,6 +35,35 @@ function lineStarts(text: string): number[] {
   return starts;
 }
 
+/** Shopify marks the scripts it prints: `<script data-source-attribution="shopify.dynamic_checkout...">`. */
+const SHOPIFY_SCRIPT = /\bdata-source-attribution\s*=\s*["']?shopify\./i;
+/** The loader of Shopify's web pixels manager, printed without a mark. */
+const WPM_LOADER = /\bvar\s+wpmLoader\s*=/;
+
+/**
+ * The inline scripts Shopify prints in the page, as [start, end) offsets of their code. One pass
+ * from each `<script` to its `</script`, so a `<script` written inside code does not count.
+ */
+export function shopifyScripts(html: string): [number, number][] {
+  const lower = html.toLowerCase();
+  const found: [number, number][] = [];
+  let at = 0;
+  for (;;) {
+    const open = lower.indexOf('<script', at);
+    if (open < 0) break;
+    const tagEnd = lower.indexOf('>', open);
+    if (tagEnd < 0) break;
+    const close = lower.indexOf('</script', tagEnd);
+    const end = close < 0 ? html.length : close;
+    if (/[\s>/]/.test(lower.charAt(open + 7))) {
+      if (SHOPIFY_SCRIPT.test(html.slice(open, tagEnd + 1)) || WPM_LOADER.test(html.slice(tagEnd + 1, end))) found.push([tagEnd + 1, end]);
+    }
+    if (close < 0) break;
+    at = close + 8;
+  }
+  return found;
+}
+
 /** Blocking pattern for one URL of a piece, used by --impact. */
 export function patternFor(url: string, attribution: Attribution, storeHosts: Set<string>): string | undefined {
   if (attribution.blockPattern) return attribution.blockPattern;
@@ -121,15 +150,19 @@ export function analyze(run: RunInput): Analysis {
     urlEntry(p, url, a, recordByUrl.get(url)).mainThreadMs += ms;
   }
 
-  // Inline scripts: inside an app block they belong to that app; elsewhere, to the page.
+  // Inline scripts: inside an app block they belong to that app; the ones Shopify prints, to
+  // Shopify; the rest, to the page.
   if (run.inline.length) {
     const starts = lineStarts(run.html);
+    const shopifyCode = shopifyScripts(run.html);
     for (const slice of run.inline) {
       const offset = (starts[slice.line - 1] ?? Number.POSITIVE_INFINITY) + Math.max(0, slice.column - 1);
       const block = facts.appBlocks.find(b => offset >= b.range[0] && offset < b.range[1]);
       const a: Attribution = block
         ? {id: appIdForHandle(block.handle), kind: 'app', name: prettifyHandle(block.handle), evidence: 'app-block'}
-        : {id: 'page', kind: 'page', name: 'Page', evidence: 'document'};
+        : shopifyCode.some(([start, end]) => offset >= start && offset < end)
+          ? {id: 'shopify', kind: 'shopify', name: 'Shopify', evidence: 'shopify'}
+          : {id: 'page', kind: 'page', name: 'Page', evidence: 'document'};
       const p = pieceFor(a);
       p.mainThreadMs += slice.ms;
       if (block) urlEntry(p, `${run.documentUrl}#inline-${block.handle}`, a).mainThreadMs += slice.ms;

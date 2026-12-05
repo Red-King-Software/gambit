@@ -48,6 +48,37 @@ describe('analyze', () => {
     expect(piece('page')!.mainThreadMs).toBe(900 + 40);
   });
 
+  it('gives the inline scripts Shopify prints to Shopify', () => {
+    const html = [
+      '<html><head>',
+      '<script data-source-attribution="shopify.dynamic_checkout.dynamic.init">',
+      '  window.checkoutButtons = 1;',
+      '</script>',
+      "<script>document.write('<script>');",
+      '  var themeCode = 2;</script>',
+      '</head><body>',
+      '<script>(function(){var wpmLoader=function(){',
+      '  return 3;',
+      '}})();</script>',
+      '</body></html>',
+    ].join('\n');
+    const line = (snippet: string) => html.slice(0, html.indexOf(snippet)).split('\n').length;
+    const a = analyze({
+      finalUrl: PAGE,
+      documentUrl: PAGE,
+      html,
+      records: [],
+      mainThreadByUrl: new Map(),
+      inline: [
+        {line: line('window.checkoutButtons'), column: 3, ms: 100},
+        {line: line('var themeCode'), column: 3, ms: 20},
+        {line: line('return 3'), column: 3, ms: 300},
+      ],
+    });
+    expect(a.pieces.find(p => p.id === 'shopify')?.mainThreadMs).toBe(400);
+    expect(a.pieces.find(p => p.id === 'page')?.mainThreadMs).toBe(20);
+  });
+
   it('lists every installed app block, even with nothing measured', () => {
     expect(piece('app:postscript-sms-marketing')).toBeDefined();
     expect(piece('app:consentmo-gdpr')).toBeDefined();
@@ -77,7 +108,7 @@ describe('possible leftovers', () => {
     const jquery = analysis.leftovers.find(l => l.type === 'duplicate-library');
     expect(jquery?.library).toBe('jQuery');
     expect(jquery?.urls).toHaveLength(2);
-    expect(jquery?.pieceIds).toContain('app:rebuy-personalization-engine');
+    expect(jquery?.pieceIds).toEqual(['app:rebuy-personalization-engine', 'theme']);
   });
 
   it('groups legacy ScriptTags in one entry', () => {
