@@ -1,110 +1,140 @@
-# <img src="docs/crown.svg" width="30" alt=""> Gambit
+<p align="center">
+  <img src="docs/crown.svg" width="64" alt="">
+</p>
 
-[![CI](https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg)](https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml)
-[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-c8102e)](LICENSE)
+<h1 align="center">Gambit</h1>
 
-Descubre qué apps hacen lenta tu tienda Shopify. [Read in English](README.md).
-Guía y web: [red-king-software.github.io/gambit](https://red-king-software.github.io/gambit/es/).
+<p align="center">
+  <strong>Descubre qué apps hacen lenta tu tienda Shopify.</strong><br>
+  Con una sola orden ves, con palabras sencillas, cuánto tiempo de procesador se llevan las apps y por cuáles empezar.
+</p>
 
-Gambit mide qué apps y etiquetas de terceros ralentizan una tienda Shopify. Carga la tienda con
-Lighthouse en un móvil y en un ordenador simulados, averigua quién ha puesto cada script y cada
-petición en la página (el tema, cada app, cada etiqueta, el propio Shopify) y te dice, con
-palabras sencillas, cuánto tiempo de procesador se llevan las apps y por cuáles empezar.
+<p align="center">
+  <a href="https://www.npmjs.com/package/@red-king-software/gambit"><img src="https://img.shields.io/npm/v/%40red-king-software%2Fgambit?color=c8102e&label=npm" alt="Versión en npm"></a>
+  <a href="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml"><img src="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/node/v/%40red-king-software%2Fgambit?color=4b5563&label=node" alt="Node.js 22.19 o posterior">
+  <a href="https://github.com/Red-King-Software/gambit/blob/main/LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-4b5563" alt="Licencia MIT"></a>
+</p>
+
+<p align="center">
+  <a href="https://red-king-software.github.io/gambit/es/">Web</a>
+  &nbsp;·&nbsp;
+  <a href="https://red-king-software.github.io/gambit/es/guias/que-app-ralentiza-tu-tienda-shopify/">Guía</a>
+  &nbsp;·&nbsp;
+  <a href="https://red-king-software.github.io/gambit/es/como-funciona/">Cómo funciona</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Red-King-Software/gambit/blob/main/README.md">Read in English</a>
+</p>
 
 ![La parte de arriba del informe: una pestaña para cada dispositivo, un veredicto claro, las cifras de la página valoradas como Bien, Mejorable o Mal, y una barra que reparte el tiempo de procesador entre apps y etiquetas y el resto de la página](docs/screenshots/report-summary.es.png)
 
+- **Mide** la tienda con Lighthouse, como un móvil de gama media y como un ordenador.
+- **Atribuye** cada script y cada petición de la página a quien la puso: el tema, cada app, cada
+  etiqueta, el propio Shopify.
+- **Explica** con palabras sencillas cuánto tiempo de procesador se llevan las apps, cuánto pesa
+  cada una y por cuál empezar.
+
 ## Empezar
 
-Necesitas Node.js 22.19 o posterior y Google Chrome (o Chromium) instalado.
+Necesitas **Node.js 22.19** o posterior y **Google Chrome** (o Chromium).
 
 ```sh
 npx @red-king-software/gambit tutienda.com --lang es
 ```
 
-Gambit carga la tienda dos veces, como un móvil de gama media y como un ordenador, y muestra los
-resultados en el terminal. Después pregunta si quieres guardar el informe, y dónde:
+1. Gambit carga la tienda dos veces, como un móvil y como un ordenador. Unos dos minutos, uno por
+   dispositivo.
+2. Muestra los resultados en el terminal.
+3. Pregunta si quieres guardar el informe, y dónde:
 
 ```text
 ¿Guardar el informe? h = HTML, p = PDF, j = JSON, varios a la vez (hp), Intro = no: hp
 Carpeta (Intro = C:\Users\tu-usuario): informes
 ```
 
-- **HTML**: un informe en un solo archivo, con una pestaña para cada dispositivo. Puedes abrirlo
-  sin conexión o mandarlo a quien quieras. Sin peticiones externas y sin rastreo.
-- **PDF**: el mismo informe, listo para imprimir o adjuntar a un correo, con cada dispositivo en
-  sus propias páginas. Lo genera Chrome.
-- **JSON**: los datos, para tus propios scripts y para `gambit compare`, un archivo por
-  dispositivo (`gambit-tutienda.com.json` y `gambit-tutienda.com-desktop.json`).
+<img src="docs/screenshots/progress.es.png" width="620" alt="Gambit midiendo una tienda: móvil hecho, escritorio cargando, 68 % hecho y quedan unos 40 s">
 
-Cada análisis tarda unos dos minutos, uno por dispositivo. Añade `--mobile` o `--desktop` para
-medir solo uno. Los informes salen en inglés salvo que añadas `--lang es`.
+## Tareas habituales
 
-Mientras mide, Gambit muestra cada paso con su dispositivo y su tiempo, y una barra con lo que lleva
-hecho y, en cuanto termina una medición, lo que queda:
+Aquí `gambit` es la forma corta de `npx @red-king-software/gambit`. Para escribir solo `gambit`,
+instálalo una vez con `npm install -g @red-king-software/gambit`. Los informes salen en inglés
+salvo que añadas `--lang es`.
 
-![Gambit midiendo una tienda: móvil hecho, escritorio cargando, 68 % hecho y quedan unos 40 s](docs/screenshots/progress.es.png)
+| Quiero... | Ejecuta |
+| --- | --- |
+| Medir la portada en móvil y en escritorio | `gambit tutienda.com --lang es` |
+| Medir solo un dispositivo | `gambit tutienda.com --mobile` (o `--desktop`) |
+| [Medir también una colección y un producto](#varias-páginas) | `gambit tutienda.com --pages` |
+| [Elegir yo las páginas](#varias-páginas) | `gambit tutienda.com tutienda.com/products/taza` |
+| [Ver lo que ganaría sin cada app](#lo-que-ganarías-sin-cada-app) | `gambit tutienda.com --impact` |
+| [Comparar antes y después de un cambio](#antes-y-después) | `gambit compare antes.json despues.json` |
+| [Guardar sin que pregunte, en un script o en CI](#opciones) | `gambit tutienda.com --save html,pdf --out informes` |
+| [Usar los resultados en mi propio código](#usarlo-desde-código) | `import {runGambit} from '@red-king-software/gambit'` |
 
-En CI, en una tubería o con `NO_COLOR` o `TERM=dumb`, escribe en su lugar una línea por paso.
-Los archivos que guarda son enlaces que puedes pulsar en los terminales que los admiten.
+## Qué obtienes
 
-Para guardar sin que pregunte, en un script o en CI, dile qué y dónde:
+| Salida | Qué es |
+| --- | --- |
+| **Terminal** | Un resumen: el veredicto, quién se lleva el tiempo, las cifras de la página, las apps y etiquetas más pesadas y los posibles restos. |
+| **HTML** | Un solo archivo con una pestaña para cada dispositivo. Puedes abrirlo sin conexión o mandarlo a quien quieras: sin peticiones externas y sin rastreo. |
+| **PDF** | El mismo informe, listo para imprimir o adjuntar a un correo, con cada dispositivo en sus propias páginas. Lo genera Chrome. |
+| **JSON** | Los datos, para tus propios scripts y para `gambit compare`, un archivo por dispositivo: `gambit-tutienda.com.json` y `gambit-tutienda.com-desktop.json`. |
 
-```sh
-npx @red-king-software/gambit tutienda.com --lang es --save html,pdf --out informes
-```
-
-Gambit comprueba la carpeta antes de cargar la tienda, así que una errata no te cuesta una
-medición.
+<img src="docs/screenshots/terminal.es.png" width="560" alt="Resumen en el terminal, con el móvil y el escritorio uno al lado del otro">
 
 ## Cómo leer el informe
 
-### ¿Quién se lleva el tiempo?
+### Veredicto
 
-El tiempo de procesador es lo que el móvil dedica a ejecutar
-código, aplicar estilos y dibujar la página mientras carga en un móvil de gama media (perfil móvil
-de Lighthouse: procesador simulado 4 veces más lento y 4G lento). Lighthouse lo llama trabajo del
-hilo principal. Una barra lo reparte en porcentajes: apps y etiquetas juntas en rojo, y después
-Shopify, la propia página (HTML, estilos, scripts en línea), el tema y el trabajo que el navegador
-no asocia a ningún archivo, en grises.
+El informe empieza por uno de estos tres veredictos. Cuando alguna app o etiqueta pesa más que
+*Ligera*, además dice por cuál empezar.
+
+| Veredicto | Cuándo |
+| --- | --- |
+| **Las apps pesan demasiado** | Al menos una app o etiqueta es muy pesada, o entre todas se llevan la mitad del tiempo de procesador o más. |
+| **Las apps pesan bastante** | Al menos una es pesada, o entre todas se llevan una cuarta parte del tiempo de procesador o más. |
+| **Las apps pesan poco** | Todo lo demás. |
+
+El tema, Shopify y la página aparecen como contexto, pero nunca cuentan para el veredicto.
 
 ### Cifras de la página
 
-La nota de velocidad, el tiempo hasta ver lo principal (LCP), el tiempo
-sin responder (TBT) y los datos descargados, cada una valorada como Bien, Mejorable o
-Mal con los límites que usa el propio Lighthouse.
+La nota de velocidad, el tiempo hasta ver lo principal (LCP), el tiempo sin responder (TBT) y los
+datos descargados, cada una valorada como **Bien**, **Mejorable** o **Mal** con los límites que usa
+el propio Lighthouse.
+
+### ¿Quién se lleva el tiempo?
+
+Una barra reparte el tiempo de procesador en porcentajes: apps y etiquetas juntas en rojo, y después
+Shopify, la propia página (HTML, estilos, scripts en línea), el tema y el trabajo que el navegador
+no asocia a ningún archivo, en grises.
+
+El tiempo de procesador es lo que un móvil de gama media dedica a ejecutar código, aplicar estilos y
+dibujar la página mientras carga (perfil móvil de Lighthouse: procesador 4 veces más lento y 4G
+lento). Lighthouse lo llama trabajo del hilo principal.
 
 ### Peso de cada app o etiqueta
 
-Cada app y cada etiqueta recibe un peso según su tiempo de
-procesador o los datos que descarga, lo que sea peor:
+Cada app y cada etiqueta recibe un peso según su tiempo de procesador o los datos que descarga, lo
+que sea peor:
 
 | Peso | Tiempo de procesador | o datos |
 | --- | --- | --- |
-| Muy pesada | 1000 ms o más | 1000 KB o más |
-| Pesada | desde 500 ms | desde 500 KB |
-| Algo pesada | desde 150 ms | desde 200 KB |
-| Ligera | menos | menos |
-
-### Veredicto
-
-- Las apps pesan demasiado: al menos una app o etiqueta es muy pesada, o entre todas se llevan
-  la mitad del tiempo de procesador o más.
-- Las apps pesan bastante: al menos una es pesada, o entre todas se llevan una cuarta parte
-  del tiempo de procesador o más.
-- Las apps pesan poco: todo lo demás.
-
-El tema, Shopify y la página aparecen como contexto, pero nunca cuentan para el veredicto. El
-informe termina con un pequeño glosario, y en [docs/thresholds.md](docs/thresholds.md) se explica
-de dónde salen estas cifras (en inglés).
+| **Muy pesada** | 1000 ms o más | 1000 KB o más |
+| **Pesada** | desde 500 ms | desde 500 KB |
+| **Algo pesada** | desde 150 ms | desde 200 KB |
+| **Ligera** | menos | menos |
 
 ![Apps y etiquetas, de más a menos pesadas, cada una con su peso en palabras](docs/screenshots/report-pieces.es.png)
 
 ### Posibles restos
 
-Gambit señala código que a menudo se queda atrás al quitar una app:
-peticiones de apps que fallan (404, 500...), librerías cargadas más de una vez (dos copias de
-jQuery, por ejemplo) y ScriptTag antiguos. Son pistas, no certezas: compruébalas una a una antes
-de quitar nada.
+Gambit señala código que a menudo se queda atrás al quitar una app: peticiones de apps que fallan
+(404, 500...), librerías cargadas más de una vez (dos copias de jQuery, por ejemplo) y ScriptTag
+antiguos. Son pistas, no certezas: compruébalas una a una antes de quitar nada.
+
+El informe termina con un pequeño glosario, y en [docs/thresholds.md](docs/thresholds.md) se explica
+de dónde salen estas cifras (en inglés).
 
 ## Lo que ganarías sin cada app
 
@@ -112,9 +142,13 @@ de quitar nada.
 npx @red-king-software/gambit tutienda.com --impact --runs 3 --impact-top 5 --lang es
 ```
 
-Con `--impact`, Gambit vuelve a cargar la tienda bloqueando cada app o etiqueta pesada (con
-`blockedUrlPatterns` de Chrome, así que en tu tienda no cambia nada) y compara las medianas: tiempo
-de hilo principal, Total Blocking Time, Largest Contentful Paint, puntuación y bytes.
+Con `--impact`, Gambit vuelve a cargar la tienda bloqueando cada app o etiqueta pesada y compara las
+medianas: tiempo de hilo principal, Total Blocking Time, Largest Contentful Paint, puntuación y
+bytes. En tu tienda no cambia nada: Chrome bloquea los archivos (`blockedUrlPatterns`). El
+resultado es la columna *Si la quitas* del informe.
+
+<details>
+<summary>Ruido, mediciones y qué significa bloquear una app</summary>
 
 Los resultados de Lighthouse varían de una medición a otra, incluso en la misma página. Gambit marca
 como *dentro del ruido* cualquier ganancia menor que esa variación. Con una medición por prueba
@@ -129,6 +163,8 @@ ejemplo si otra app depende de ella o si la app deja código en el tema. Bloquea
 etiquetas bloquea también todas las etiquetas que carga, así que su ganancia puede superar su propio
 tiempo de hilo principal.
 
+</details>
+
 ## Varias páginas
 
 Muchas apps solo cargan en algunas páginas: las reseñas y las ventas cruzadas en las fichas de
@@ -139,32 +175,36 @@ Gambit mide también una colección y un producto de la misma tienda:
 npx @red-king-software/gambit tutienda.com --pages --lang es
 ```
 
-Los encuentra en las páginas que ya ha cargado, así que no hace peticiones de más: la primera
-colección a la que enlaza la página (o `/collections/all` si no enlaza ninguna) y luego el primer
-producto de esa colección. Donde un script dibuja los productos, lee sus direcciones en el código
-de la página. Las tarjetas regalo van al final. Si la dirección que le das ya es una colección o un
-producto, añade la otra. Una página que no encuentra o no puede cargar se queda fuera, y sigue con
-las demás.
-
 Para elegir tú las páginas, dale varias direcciones de la misma tienda:
 
 ```sh
 npx @red-king-software/gambit tutienda.com tutienda.com/collections/cafe tutienda.com/products/taza --lang es
 ```
 
-Varias páginas se miden solo en móvil, más o menos un minuto cada una. Añade `--desktop` para
-escritorio, o `--mobile --desktop` para los dos.
-
 El resumen empieza por el veredicto de cada página y un mapa de apps: cada app o etiqueta con su
 tiempo de procesador en cada página, para que destaquen las que solo cargan en las fichas de
-producto. Después vienen las cifras, una fila por página. El informe HTML tiene una pestaña *Todas
-las páginas* con la misma tabla y el mismo mapa, y una pestaña con el informe completo de cada
-página.
+producto. El informe HTML tiene una pestaña *Todas las páginas* con la misma tabla y el mismo mapa,
+y una pestaña con el informe completo de cada página.
+
+<details>
+<summary>Cómo elige Gambit las páginas, los dispositivos y los nombres de archivo</summary>
+
+Gambit encuentra las páginas en las que ya ha cargado, así que no hace peticiones de más: la primera
+colección a la que enlaza la página (o `/collections/all` si no enlaza ninguna) y luego el primer
+producto de esa colección. Donde un script dibuja los productos, lee sus direcciones en el código
+de la página. Las tarjetas regalo van al final. Si la dirección que le das ya es una colección o un
+producto, añade la otra. Una página que no encuentra o no puede cargar se queda fuera, y sigue con
+las demás.
+
+Varias páginas se miden solo en móvil, más o menos un minuto cada una. Añade `--desktop` para
+escritorio, o `--mobile --desktop` para los dos.
 
 El HTML y el PDF llevan todas las páginas (`gambit-tutienda.com-pages.html`). El JSON es un archivo
 por página y dispositivo, con el nombre de la página: `gambit-tutienda.com.json`,
 `gambit-tutienda.com-collections-cafe.json`, `gambit-tutienda.com-products-taza.json`. Con `--json`,
 Gambit escribe una lista con todas las páginas en el orden en que las midió.
+
+</details>
 
 ## Antes y después
 
@@ -175,17 +215,22 @@ npx @red-king-software/gambit tutienda.com --lang es --save json --out despues
 npx @red-king-software/gambit compare antes/gambit-tutienda.com.json despues/gambit-tutienda.com.json --lang es
 ```
 
-Cada JSON tiene un dispositivo. Para escritorio, compara los archivos `-desktop.json`.
-
 `gambit compare` pone dos informes JSON uno al lado del otro: las cifras de la página antes y
 después, las apps y etiquetas que dejaron de cargar, las nuevas y los mayores cambios. También
 guarda la comparación como `gambit-compare-<tienda>.json`.
+
+<details>
+<summary>Dispositivos y ruido</summary>
+
+Cada JSON tiene un dispositivo. Para escritorio, compara los archivos `-desktop.json`.
 
 Cada informe suele ser una sola carga, y dos cargas de la misma página sin cambios ya difieren. Los
 cambios que no superan lo que medimos entre dos cargas así se marcan *dentro del ruido* (los
 márgenes y cómo los medimos están en [docs/thresholds.md](docs/thresholds.md#comparing-two-reports),
 en inglés). Gambit avisa también si los dos informes son de páginas, perfiles o versiones de
 Lighthouse distintos.
+
+</details>
 
 ## Opciones
 
@@ -210,19 +255,32 @@ gambit compare <antes.json> <después.json> [--lang en|es] [--json] [--out <carp
 ```
 
 Gambit solo pregunta cuando se ejecuta en un terminal. En un script, en CI o con `--json` guarda
-solo lo que diga `--save`. Con los dos dispositivos, `--json` escribe una lista con el informe del
-móvil primero.
+solo lo que diga `--save`, y con los dos dispositivos `--json` escribe una lista con el informe del
+móvil primero. Comprueba la carpeta antes de cargar la tienda, así que una errata no te cuesta una
+medición.
 
-Códigos de salida: `0` si la medición termina, `1` si falla el análisis o el guardado y `2` si los
-argumentos no son válidos o Gambit no puede escribir en la carpeta. Con `NO_COLOR=1` el terminal sale sin colores, y con `GAMBIT_DEBUG=1` se muestran los
-errores completos.
+En CI, en una tubería o con `NO_COLOR` o `TERM=dumb`, escribe una línea por paso en lugar de la
+barra de progreso. Los archivos que guarda son enlaces que puedes pulsar en los terminales que los
+admiten.
 
-![Resumen en el terminal, con el móvil y el escritorio uno al lado del otro](docs/screenshots/terminal.es.png)
+| Código de salida | Significado |
+| --- | --- |
+| `0` | La medición ha terminado. |
+| `1` | Ha fallado el análisis o el guardado. |
+| `2` | Los argumentos no son válidos, o Gambit no puede escribir en la carpeta. |
+
+Con `NO_COLOR=1` el terminal sale sin colores, y con `GAMBIT_DEBUG=1` se muestran los errores
+completos.
 
 ## Cómo sabe Gambit qué app es cada cosa
 
-Shopify deja marcas claras en el HTML y en las URL de una tienda con tema Liquid, y Gambit las lee
-en este orden:
+Shopify deja marcas claras en el HTML y en las URL de una tienda con tema Liquid. Gambit las lee en
+un orden fijo, de los bloques de app a los proveedores conocidos, y cada fila del informe dice qué
+regla la colocó ("bloque de app en el HTML", "proveedor conocido"...). Al abrir la fila aparecen
+todas las reglas que encajaron.
+
+<details>
+<summary>Las nueve reglas, por orden</summary>
 
 1. **Bloques de app y app embeds**: los comentarios `<!-- BEGIN app block: shopify://apps/<handle>/... -->`.
    Todas las URL de dentro son de esa app, igual que los scripts en línea del bloque.
@@ -239,11 +297,13 @@ en este orden:
    TikTok...).
 9. Lo demás es de la app que lo cargó o, si no, de una etiqueta con el nombre de su dominio.
 
-Cada fila del informe dice qué regla la colocó ("bloque de app en el HTML", "proveedor
-conocido"...) y, al abrirla, todas las reglas que encajaron. En [docs/attribution.md](docs/attribution.md) están los detalles y lo que vimos al
-comprobar estos patrones en tiendas reales (en inglés).
+En [docs/attribution.md](docs/attribution.md) están los detalles y lo que vimos al comprobar estos
+patrones en tiendas reales (en inglés).
 
-## Límites
+</details>
+
+<details>
+<summary>Límites</summary>
 
 - Gambit mide una carga de cada página, en un móvil y un ordenador simulados. Mide también una
   ficha de producto y una colección (`--pages`): muchas apps pesan más ahí.
@@ -263,6 +323,8 @@ comprobar estos patrones en tiendas reales (en inglés).
   "Judge Me Reviews") y pueden no coincidir exactamente con la App Store. Los píxeles web aparecen
   por su número, porque la página no dice de qué app son.
 
+</details>
+
 ## Usarlo desde código
 
 ```js
@@ -272,12 +334,16 @@ const report = await runGambit('tutienda.com', {lang: 'es'});
 console.log(report.verdict, report.pieces.slice(0, 5));
 ```
 
-El JSON usa códigos cortos en inglés que no cambian con el idioma. `verdict` es `too-heavy` (las
-apps pesan demasiado), `heavy` (pesan bastante) o `light` (pesan poco). Cada app y etiqueta de
-`pieces` tiene un `grade`: `very-heavy` (muy pesada), `heavy` (pesada), `a-bit-heavy` (algo
-pesada) o `light` (ligera). `totals.appsPercent` es el porcentaje entero del tiempo de procesador
-que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe y usa el
-veredicto.
+El JSON usa códigos cortos en inglés que no cambian con el idioma:
+
+| Campo | Valores |
+| --- | --- |
+| `verdict` | `too-heavy` (las apps pesan demasiado), `heavy` (pesan bastante) o `light` (pesan poco) |
+| `pieces[].grade` | `very-heavy` (muy pesada), `heavy` (pesada), `a-bit-heavy` (algo pesada) o `light` (ligera) |
+| `totals.appsPercent` | El porcentaje entero del tiempo de procesador que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe y usa el veredicto. |
+
+<details>
+<summary>Escritorio, guardar, varias páginas y comparar desde código</summary>
 
 `formFactor: 'desktop'` mide en escritorio. `renderHtml` y `renderTerminal` aceptan un informe o
 varios (`renderTerminal` acepta además `width`, 80 por defecto, y `logo: false` para empezar por el
@@ -300,7 +366,7 @@ const reports = await runPages(['tutienda.com'], {lang: 'es', discover: true, fo
 await saveReports(reports, ['html', 'json'], 'informes');
 ```
 
-Para comparar dos informes guardados desde código:
+Para comparar dos informes guardados:
 
 ```js
 import {compareReports, readReport} from '@red-king-software/gambit';
@@ -308,6 +374,8 @@ import {compareReports, readReport} from '@red-king-software/gambit';
 const c = compareReports(readReport('antes.json'), readReport('despues.json'));
 console.log(c.pieces.filter(p => p.status === 'gone'), c.page.mainThreadMs);
 ```
+
+</details>
 
 ## Desarrollo
 
@@ -320,7 +388,8 @@ npm run test:live   # carga tiendas Shopify públicas reales con Lighthouse (nec
 ```
 
 `npm run test:live` comprueba las reglas de atribución en tiendas reales. Puedes elegir las tiendas
-con `GAMBIT_LIVE_STORES=una.com,otra.com`.
+con `GAMBIT_LIVE_STORES=una.com,otra.com`. Para contribuir, consulta
+[CONTRIBUTING.md](CONTRIBUTING.md) (en inglés).
 
 ## Licencia y marcas
 

@@ -1,108 +1,140 @@
-# <img src="docs/crown.svg" width="30" alt=""> Gambit
+<p align="center">
+  <img src="docs/crown.svg" width="64" alt="">
+</p>
 
-[![CI](https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg)](https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml)
-[![MIT license](https://img.shields.io/badge/license-MIT-c8102e)](LICENSE)
+<h1 align="center">Gambit</h1>
 
-Find out which apps slow down your Shopify store. [Leer en español](README.es.md).
-Guide and website: [red-king-software.github.io/gambit](https://red-king-software.github.io/gambit/).
+<p align="center">
+  <strong>Find out which apps slow down your Shopify store.</strong><br>
+  Run one command and see, in plain words, how much processor time goes to apps and which ones to look at first.
+</p>
 
-Gambit measures which apps and third-party tags slow down a Shopify store. It loads the store with
-Lighthouse on a simulated phone and on a desktop computer, works out who put every script and
-request on the page (the theme, each app, each tag, Shopify itself) and tells you, in plain words,
-how much processor time goes to apps and which ones to look at first.
+<p align="center">
+  <a href="https://www.npmjs.com/package/@red-king-software/gambit"><img src="https://img.shields.io/npm/v/%40red-king-software%2Fgambit?color=c8102e&label=npm" alt="npm version"></a>
+  <a href="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml"><img src="https://github.com/Red-King-Software/gambit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/node/v/%40red-king-software%2Fgambit?color=4b5563&label=node" alt="Node.js 22.19 or later">
+  <a href="https://github.com/Red-King-Software/gambit/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-4b5563" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="https://red-king-software.github.io/gambit/">Website</a>
+  &nbsp;·&nbsp;
+  <a href="https://red-king-software.github.io/gambit/guides/find-slow-shopify-apps/">Guide</a>
+  &nbsp;·&nbsp;
+  <a href="https://red-king-software.github.io/gambit/how-it-works/">How it works</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Red-King-Software/gambit/blob/main/README.es.md">Leer en español</a>
+</p>
 
 ![The top of the report: a tab for each device, a plain verdict, the page numbers rated Good, Needs work or Poor, and a bar that splits the processor time between apps and tags and the rest of the page](docs/screenshots/report-summary.png)
 
+- **Measures** the store with Lighthouse, as a mid-range phone and as a desktop computer.
+- **Attributes** every script and request on the page to whoever put it there: the theme, each app,
+  each tag, Shopify itself.
+- **Explains** in plain words how much processor time goes to apps, how heavy each one is and which
+  to look at first.
+
 ## Quick start
 
-You need Node.js 22.19 or later and Google Chrome (or Chromium) installed.
+You need **Node.js 22.19** or later and **Google Chrome** (or Chromium).
 
 ```sh
 npx @red-king-software/gambit yourstore.com
 ```
 
-Gambit loads the store twice, as a mid-range phone and as a desktop computer, and shows the
-results in the terminal. Then it asks whether to save the report, and where:
+1. Gambit loads the store twice, as a phone and as a desktop computer. About two minutes, one per
+   device.
+2. It shows the results in the terminal.
+3. It asks whether to save the report, and where:
 
 ```text
 Save the report? h = HTML, p = PDF, j = JSON, several at once (hp), Enter = no: hp
 Folder (Enter = C:\Users\you): reports
 ```
 
-- **HTML**: a single, self-contained report with a tab for each device. You can open it offline or
-  send it to someone. No external requests, no tracking.
-- **PDF**: the same report, ready to print or attach to an email, with each device on its own
-  pages. Chrome makes it.
-- **JSON**: the data for your own scripts and for `gambit compare`, one file per device
-  (`gambit-yourstore.com.json` and `gambit-yourstore.com-desktop.json`).
+<img src="docs/screenshots/progress.png" width="620" alt="Gambit measuring a store: mobile done, desktop loading, 68% done and about 40 s left">
 
-A run takes about two minutes, one per device. Add `--mobile` or `--desktop` to measure only one.
-Reports are in English by default; add `--lang es` for Spanish.
+## Common tasks
 
-While it measures, Gambit shows each step with its device and time, and a bar with the share of
-the work done and, once a run has finished, the time left:
+Here `gambit` is short for `npx @red-king-software/gambit`. To type just `gambit`, install it once
+with `npm install -g @red-king-software/gambit`.
 
-![Gambit measuring a store: mobile done, desktop loading, 68% done and about 40 s left](docs/screenshots/progress.png)
+| I want to... | Run |
+| --- | --- |
+| Measure the home page on phone and desktop | `gambit yourstore.com` |
+| Measure only one device | `gambit yourstore.com --mobile` (or `--desktop`) |
+| [Also measure a collection and a product](#several-pages) | `gambit yourstore.com --pages` |
+| [Choose the pages myself](#several-pages) | `gambit yourstore.com yourstore.com/products/mug` |
+| [See what I would gain without each app](#what-you-would-gain-without-each-app) | `gambit yourstore.com --impact` |
+| [Compare before and after a change](#before-and-after) | `gambit compare before.json after.json` |
+| [Save without being asked, in a script or CI](#options) | `gambit yourstore.com --save html,pdf --out reports` |
+| Get the report in Spanish | `gambit yourstore.com --lang es` |
+| [Use the results in my own code](#use-it-from-code) | `import {runGambit} from '@red-king-software/gambit'` |
 
-In CI, in a pipe, or with `NO_COLOR` or `TERM=dumb`, it prints one plain line per step instead.
-The files it saves are links you can click in terminals that support them.
+## What you get
 
-To save without being asked, in a script or in CI, say what and where:
+| Output | What it is |
+| --- | --- |
+| **Terminal** | A summary: the verdict, who takes the time, the page numbers, the heaviest apps and tags and possible leftovers. |
+| **HTML** | One self-contained file with a tab for each device. Open it offline or send it to someone: no external requests, no tracking. |
+| **PDF** | The same report, ready to print or attach to an email, each device on its own pages. Chrome makes it. |
+| **JSON** | The data for your own scripts and for `gambit compare`, one file per device: `gambit-yourstore.com.json` and `gambit-yourstore.com-desktop.json`. |
 
-```sh
-npx @red-king-software/gambit yourstore.com --save html,pdf --out reports
-```
-
-Gambit checks the folder before it loads the store, so a typo does not cost a measurement.
+<img src="docs/screenshots/terminal.png" width="560" alt="Terminal summary with mobile and desktop side by side">
 
 ## Reading the report
 
-### Who takes the time?
+### Verdict
 
-Processor time is what the phone spends running code, applying styles and
-drawing the page while it loads on a mid-range phone (Lighthouse mobile profile: simulated 4x
-slower processor and slow 4G). Lighthouse calls it main-thread work. One bar splits it in
-percentages: apps and tags together in red, then Shopify, the page itself (HTML, styles, inline
-scripts), the theme and work the browser does not tie to any file, in greys.
+The report opens with one of three verdicts. When an app or tag weighs more than *Light*, it also
+names the one to start with.
+
+| Verdict | When |
+| --- | --- |
+| **Apps are too heavy** | At least one app or tag is very heavy, or together they take half of the processor time or more. |
+| **Apps are heavy** | At least one is heavy, or together they take a quarter of the processor time or more. |
+| **Apps are light** | Anything else. |
+
+The theme, Shopify and the page are shown for context but never count towards the verdict.
 
 ### Page numbers
 
-The speed score, the time until the main content shows (LCP), the time the page
-cannot respond (TBT) and the data downloaded, each rated Good, Needs work or Poor with
-the limits Lighthouse itself uses.
+The speed score, the time until the main content shows (LCP), the time the page cannot respond
+(TBT) and the data downloaded, each rated **Good**, **Needs work** or **Poor** with the limits
+Lighthouse itself uses.
+
+### Who takes the time?
+
+One bar splits the processor time in percentages: apps and tags together in red, then Shopify, the
+page itself (HTML, styles, inline scripts), the theme and work the browser does not tie to any file,
+in greys.
+
+Processor time is what a mid-range phone spends running code, applying styles and drawing the page
+while it loads (Lighthouse mobile profile: a 4x slower processor and slow 4G). Lighthouse calls it
+main-thread work.
 
 ### Weight of each app or tag
 
-Every app and tag gets a weight, from its processor time or the data
-it downloads, whichever is worse:
+Every app and tag gets a weight from its processor time or the data it downloads, whichever is
+worse:
 
 | Weight | Processor time | or data |
 | --- | --- | --- |
-| Very heavy | 1000 ms or more | 1000 KB or more |
-| Heavy | from 500 ms | from 500 KB |
-| A bit heavy | from 150 ms | from 200 KB |
-| Light | less than that | less than that |
-
-### Verdict
-
-- Apps are too heavy: at least one app or tag is very heavy, or together they take half of the
-  processor time or more.
-- Apps are heavy: at least one is heavy, or together they take a quarter of the processor time
-  or more.
-- Apps are light: anything else.
-
-The theme, Shopify and the page are shown for context but never count towards the verdict. The
-report ends with a short glossary, and [docs/thresholds.md](docs/thresholds.md) explains where
-these numbers come from.
+| **Very heavy** | 1000 ms or more | 1000 KB or more |
+| **Heavy** | from 500 ms | from 500 KB |
+| **A bit heavy** | from 150 ms | from 200 KB |
+| **Light** | less than that | less than that |
 
 ![Apps and tags, heaviest first, each with its weight in words](docs/screenshots/report-pieces.png)
 
 ### Possible leftovers
 
-Gambit points out code that often stays behind after an app is removed:
-app requests that fail (404, 500...), libraries loaded more than once (two copies of jQuery, for
-example) and legacy ScriptTags. These are hints, not certainties: check each one before you
-remove anything.
+Gambit points out code that often stays behind after an app is removed: app requests that fail
+(404, 500...), libraries loaded more than once (two copies of jQuery, for example) and legacy
+ScriptTags. These are hints, not certainties: check each one before you remove anything.
+
+The report ends with a short glossary, and [docs/thresholds.md](docs/thresholds.md) explains where
+these numbers come from.
 
 ## What you would gain without each app
 
@@ -110,9 +142,13 @@ remove anything.
 npx @red-king-software/gambit yourstore.com --impact --runs 3 --impact-top 5
 ```
 
-With `--impact`, Gambit loads the store again with each app or heavy tag blocked (Chrome's
-`blockedUrlPatterns`, so nothing is changed in your store) and compares the median results:
-main-thread time, Total Blocking Time, Largest Contentful Paint, performance score and bytes.
+With `--impact`, Gambit loads the store again with each app or heavy tag blocked and compares the
+median results: main-thread time, Total Blocking Time, Largest Contentful Paint, performance score
+and bytes. Nothing changes in your store: Chrome blocks the files (`blockedUrlPatterns`). The result
+is the *If you remove it* column of the report.
+
+<details>
+<summary>Noise, runs and what blocking an app means</summary>
 
 Lighthouse results vary from one run to the next, even on the same page. Gambit marks any gain
 smaller than that variation as *within noise*. With one run per measurement it uses 25% of the
@@ -126,6 +162,8 @@ Blocking an app is a simulation. The real gain after uninstalling it can be diff
 if another app depends on it or if the app leaves code in the theme. Blocking a tag manager also
 blocks every tag it loads, so its gain can be larger than its own main-thread time.
 
+</details>
+
 ## Several pages
 
 Many apps only load on some pages: reviews and upsells on product pages, filters on collections.
@@ -136,30 +174,34 @@ of the same store:
 npx @red-king-software/gambit yourstore.com --pages
 ```
 
-It finds them in the pages it has already loaded, so it makes no extra requests: the first
-collection the page links to (or `/collections/all` if it links to none), then the first product
-on that collection. Where a script draws the products, it reads their addresses in the page's code.
-Gift cards come last. If the address you give is already a collection or a product, it adds the
-other one. A page it cannot find or load is left out, and the run goes on with the rest.
-
 To choose the pages yourself, give several addresses of the same store:
 
 ```sh
 npx @red-king-software/gambit yourstore.com yourstore.com/collections/coffee yourstore.com/products/mug
 ```
 
+The summary starts with the verdict of each page and a map of apps: each app or tag with its
+processor time on each page, so the ones that only load on product pages stand out. The HTML report
+has an *All pages* tab with the same table and map, and a tab with the full report of each page.
+
+<details>
+<summary>How Gambit picks the pages, devices and file names</summary>
+
+Gambit finds the pages in the ones it has already loaded, so it makes no extra requests: the first
+collection the page links to (or `/collections/all` if it links to none), then the first product
+on that collection. Where a script draws the products, it reads their addresses in the page's code.
+Gift cards come last. If the address you give is already a collection or a product, it adds the
+other one. A page it cannot find or load is left out, and the run goes on with the rest.
+
 Several pages are measured on mobile only, about a minute each. Add `--desktop` for desktop, or
 `--mobile --desktop` for both.
-
-The summary starts with the verdict of each page and a map of apps: each app or tag with its
-processor time on each page, so the ones that only load on product pages stand out. Then come the
-page numbers, one row per page. The HTML report has an *All pages* tab with the same table and map,
-and a tab with the full report of each page.
 
 The HTML and the PDF hold every page (`gambit-yourstore.com-pages.html`). The JSON is one file per
 page and device, named after the page: `gambit-yourstore.com.json`,
 `gambit-yourstore.com-collections-coffee.json`, `gambit-yourstore.com-products-mug.json`. With
 `--json`, Gambit prints a list with every page in the order measured.
+
+</details>
 
 ## Before and after
 
@@ -170,16 +212,21 @@ npx @red-king-software/gambit yourstore.com --save json --out after
 npx @red-king-software/gambit compare before/gambit-yourstore.com.json after/gambit-yourstore.com.json
 ```
 
-Each JSON holds one device. For desktop, compare the `-desktop.json` files.
-
 `gambit compare` puts two JSON reports side by side: the page numbers before and after, the apps
 and tags that stopped loading, the new ones and the biggest changes. It also saves the comparison
 as `gambit-compare-<store>.json`.
+
+<details>
+<summary>Devices and noise</summary>
+
+Each JSON holds one device. For desktop, compare the `-desktop.json` files.
 
 Each report is usually one load, and two loads of the same page with nothing changed already
 differ. Changes no bigger than what we measured between two such loads are marked *within noise*
 (the margins and how we measured them are in [docs/thresholds.md](docs/thresholds.md#comparing-two-reports)).
 Gambit also warns when the two reports are for different pages, profiles or Lighthouse versions.
+
+</details>
 
 ## Options
 
@@ -204,18 +251,28 @@ gambit compare <before.json> <after.json> [--lang en|es] [--json] [--out <dir>]
 ```
 
 Gambit only asks when it runs in a terminal. In a script, in CI or with `--json` it saves only what
-`--save` says. With both devices, `--json` prints a list with the mobile report first.
+`--save` says, and with both devices `--json` prints a list with the mobile report first. It checks
+the folder before it loads the store, so a typo does not cost a measurement.
 
-Exit codes: `0` when the measurement finishes, `1` if the analysis or saving fails, `2` for invalid
-arguments or a folder Gambit cannot write to.
+In CI, in a pipe, or with `NO_COLOR` or `TERM=dumb`, it prints one plain line per step instead of
+the progress bar. The files it saves are links you can click in terminals that support them.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | The measurement finished. |
+| `1` | The analysis or saving failed. |
+| `2` | Invalid arguments, or a folder Gambit cannot write to. |
+
 Set `NO_COLOR=1` to turn off colours in the terminal, or `GAMBIT_DEBUG=1` to print full errors.
-
-![Terminal summary with mobile and desktop side by side](docs/screenshots/terminal.png)
 
 ## How Gambit knows which app is which
 
-Shopify leaves clear marks in the HTML and in the URLs of a Liquid store, and Gambit reads them in
-this order:
+Shopify leaves clear marks in the HTML and in the URLs of a Liquid store. Gambit reads them in a
+fixed order, from app blocks to known vendors, and each row of the report says which rule placed it
+("app block in the HTML", "known vendor"...). Opening the row lists every rule that matched.
+
+<details>
+<summary>The nine rules, in order</summary>
 
 1. **App blocks and app embeds**: `<!-- BEGIN app block: shopify://apps/<handle>/... -->` comments.
    Every URL inside belongs to that app, and so do inline scripts inside the block.
@@ -231,12 +288,13 @@ this order:
    dataset (Google Tag Manager, Meta, TikTok...).
 9. Anything else belongs to the app that loaded it, or becomes a tag named after its domain.
 
-Each row of the report says which rule placed it ("app block in the HTML", "known vendor"...), and
-opening the row lists every rule that matched.
 [docs/attribution.md](docs/attribution.md) has the details and what we saw when we checked these
 patterns on real stores.
 
-## Limits
+</details>
+
+<details>
+<summary>Limits</summary>
 
 - Gambit measures one load of each page, on a simulated phone and desktop computer. Measure a
   product page and a collection too (`--pages`): apps are often heavier there.
@@ -254,6 +312,8 @@ patterns on real stores.
   and may not match the App Store listing exactly. Web pixels are shown by id, because the page
   does not say which app owns them.
 
+</details>
+
 ## Use it from code
 
 ```js
@@ -263,10 +323,16 @@ const report = await runGambit('yourstore.com', {lang: 'en'});
 console.log(report.verdict, report.pieces.slice(0, 5));
 ```
 
-The JSON uses short codes that do not change with the language. `verdict` is `too-heavy`, `heavy`
-or `light`. Each app and tag in `pieces` has a `grade`: `very-heavy`, `heavy`, `a-bit-heavy` or
-`light`. `totals.appsPercent` is the whole percent of processor time that apps and tags take
-together, the same number the report shows and the verdict uses.
+The JSON uses short codes that do not change with the language:
+
+| Field | Values |
+| --- | --- |
+| `verdict` | `too-heavy`, `heavy` or `light` |
+| `pieces[].grade` | `very-heavy`, `heavy`, `a-bit-heavy` or `light` |
+| `totals.appsPercent` | The whole percent of processor time that apps and tags take together, the same number the report shows and the verdict uses. |
+
+<details>
+<summary>Desktop, saving, several pages and comparing from code</summary>
 
 `formFactor: 'desktop'` measures desktop. `renderHtml` and `renderTerminal` take one report or
 several (`renderTerminal` also takes `width`, 80 by default, and `logo: false` to start at the
@@ -289,7 +355,7 @@ const reports = await runPages(['yourstore.com'], {discover: true, formFactors: 
 await saveReports(reports, ['html', 'json'], 'reports');
 ```
 
-To compare two saved reports from code:
+To compare two saved reports:
 
 ```js
 import {compareReports, readReport} from '@red-king-software/gambit';
@@ -297,6 +363,8 @@ import {compareReports, readReport} from '@red-king-software/gambit';
 const c = compareReports(readReport('before.json'), readReport('after.json'));
 console.log(c.pieces.filter(p => p.status === 'gone'), c.page.mainThreadMs);
 ```
+
+</details>
 
 ## Development
 
@@ -309,7 +377,7 @@ npm run test:live   # loads real public Shopify stores with Lighthouse (needs Ch
 ```
 
 `npm run test:live` checks the attribution rules on real stores. You can choose the stores with
-`GAMBIT_LIVE_STORES=one.com,two.com`.
+`GAMBIT_LIVE_STORES=one.com,two.com`. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and trademarks
 
