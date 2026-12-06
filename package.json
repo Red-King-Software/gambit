@@ -1,6 +1,6 @@
 {
   "name": "@red-king-software/gambit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Find out which apps slow down your Shopify store.",
   "keywords": [
     "shopify",
@@ -12,7 +12,7 @@
     "cli",
     "ecommerce"
   ],
-  "homepage": "https://github.com/Red-King-Software/gambit#readme",
+  "homepage": "https://red-king-software.github.io/gambit/",
   "bugs": {
     "url": "https://github.com/Red-King-Software/gambit/issues"
   },
