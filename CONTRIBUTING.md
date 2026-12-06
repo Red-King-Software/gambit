@@ -54,16 +54,18 @@ Please do not open a public issue. Report it privately from the repository's Sec
 ## Releasing (maintainers)
 
 1. In a pull request, set the new version with `npm version 0.2.0 --no-git-tag-version` and move
-   the changes in `CHANGELOG.md` under a heading with that version and the date.
+   the changes in `CHANGELOG.md` under a heading with that version and the date. Check that
+   `npm version` left `publishConfig` in `package.json`: it can drop it.
 2. After it is merged, publish a GitHub release from `main` with the tag `v0.2.0` and the
    changelog entry as notes. A version with a suffix (`0.2.0-beta.1`) is a pre-release.
 3. The Release workflow checks that the tag matches `package.json`, runs the checks and publishes
    to npm with provenance. Pre-releases go to the `next` tag.
 
-The workflow publishes with npm trusted publishing for this repository, or with an `NPM_TOKEN`
-secret (a granular token that can only publish this package) until trusted publishing is set
-up. The secret lives in the `npm` environment, which only runs for `v*` tags. Release tags
-cannot be moved or deleted, and a published GitHub release keeps its tag and files.
+The workflow publishes with npm trusted publishing: on npmjs.com, the package trusts this
+repository's `release.yml` in the `npm` environment, which only runs for `v*` tags. There is no npm
+token in the repository. If the workflow file or the environment is renamed, the trusted publisher
+on npmjs.com has to be created again, since its fields cannot be changed. Release tags cannot be
+moved or deleted, and a published GitHub release keeps its tag and files.
 
 ## How the repository is protected (maintainers)
 
