@@ -54,17 +54,6 @@ Carpeta (Intro = C:\Users\tu-usuario): informes
 
 <img src="docs/screenshots/progress.es.png" width="620" alt="Gambit midiendo una tienda: móvil hecho, escritorio cargando, 68 % hecho y quedan unos 40 s">
 
-## Qué obtienes
-
-| Salida | Qué es |
-| --- | --- |
-| **Terminal** | Un resumen: el veredicto, quién se lleva el tiempo, las cifras de la página, las apps y etiquetas más pesadas y los posibles restos. |
-| **HTML** | Un solo archivo con una pestaña para cada dispositivo. Puedes abrirlo sin conexión o mandarlo a quien quieras: sin peticiones externas y sin rastreo. |
-| **PDF** | El mismo informe, listo para imprimir o adjuntar a un correo, con cada dispositivo en sus propias páginas. Lo genera Chrome. |
-| **JSON** | Los datos, para tus propios scripts y para `gambit compare`, un archivo por dispositivo: `gambit-tutienda.com.json` y `gambit-tutienda.com-desktop.json`. |
-
-<img src="docs/screenshots/terminal.es.png" width="620" alt="Resumen en el terminal, con el móvil y el escritorio uno al lado del otro">
-
 ## Tareas habituales
 
 Aquí `gambit` es la forma corta de `npx @red-king-software/gambit`. Para escribir solo `gambit`,
@@ -81,6 +70,17 @@ salvo que añadas `--lang es`.
 | [Comparar antes y después de un cambio](#antes-y-después) | `gambit compare antes.json despues.json` |
 | [Guardar sin que pregunte, en un script o en CI](#opciones) | `gambit tutienda.com --save html,pdf --out informes` |
 | [Usar los resultados en mi propio código](#usarlo-desde-código) | `import {runGambit} from '@red-king-software/gambit'` |
+
+## Qué obtienes
+
+| Salida | Qué es |
+| --- | --- |
+| **Terminal** | Un resumen: el veredicto, quién se lleva el tiempo, las cifras de la página, las apps y etiquetas más pesadas y los posibles restos. |
+| **HTML** | Un solo archivo con una pestaña para cada dispositivo. Puedes abrirlo sin conexión o mandarlo a quien quieras: sin peticiones externas y sin rastreo. |
+| **PDF** | El mismo informe, listo para imprimir o adjuntar a un correo, con cada dispositivo en sus propias páginas. Lo genera Chrome. |
+| **JSON** | Los datos, para tus propios scripts y para `gambit compare`, un archivo por dispositivo: `gambit-tutienda.com.json` y `gambit-tutienda.com-desktop.json`. |
+
+<img src="docs/screenshots/terminal.es.png" width="560" alt="Resumen en el terminal, con el móvil y el escritorio uno al lado del otro">
 
 ## Cómo leer el informe
 

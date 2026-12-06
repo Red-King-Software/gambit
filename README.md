@@ -54,17 +54,6 @@ Folder (Enter = C:\Users\you): reports
 
 <img src="docs/screenshots/progress.png" width="620" alt="Gambit measuring a store: mobile done, desktop loading, 68% done and about 40 s left">
 
-## What you get
-
-| Output | What it is |
-| --- | --- |
-| **Terminal** | A summary: the verdict, who takes the time, the page numbers, the heaviest apps and tags and possible leftovers. |
-| **HTML** | One self-contained file with a tab for each device. Open it offline or send it to someone: no external requests, no tracking. |
-| **PDF** | The same report, ready to print or attach to an email, each device on its own pages. Chrome makes it. |
-| **JSON** | The data for your own scripts and for `gambit compare`, one file per device: `gambit-yourstore.com.json` and `gambit-yourstore.com-desktop.json`. |
-
-<img src="docs/screenshots/terminal.png" width="620" alt="Terminal summary with mobile and desktop side by side">
-
 ## Common tasks
 
 Here `gambit` is short for `npx @red-king-software/gambit`. To type just `gambit`, install it once
@@ -81,6 +70,17 @@ with `npm install -g @red-king-software/gambit`.
 | [Save without being asked, in a script or CI](#options) | `gambit yourstore.com --save html,pdf --out reports` |
 | Get the report in Spanish | `gambit yourstore.com --lang es` |
 | [Use the results in my own code](#use-it-from-code) | `import {runGambit} from '@red-king-software/gambit'` |
+
+## What you get
+
+| Output | What it is |
+| --- | --- |
+| **Terminal** | A summary: the verdict, who takes the time, the page numbers, the heaviest apps and tags and possible leftovers. |
+| **HTML** | One self-contained file with a tab for each device. Open it offline or send it to someone: no external requests, no tracking. |
+| **PDF** | The same report, ready to print or attach to an email, each device on its own pages. Chrome makes it. |
+| **JSON** | The data for your own scripts and for `gambit compare`, one file per device: `gambit-yourstore.com.json` and `gambit-yourstore.com-desktop.json`. |
+
+<img src="docs/screenshots/terminal.png" width="560" alt="Terminal summary with mobile and desktop side by side">
 
 ## Reading the report
 
