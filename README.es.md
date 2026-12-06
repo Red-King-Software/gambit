@@ -330,7 +330,9 @@ Shopify es una marca registrada de Shopify Inc. Gambit es un proyecto independie
 abierto y no está afiliado, respaldado ni patrocinado por Shopify Inc. Lighthouse es un proyecto de
 Google que se usa aquí bajo la licencia Apache 2.0. Los nombres de apps y proveedores pertenecen a
 sus dueños y solo se muestran para identificar el código que sirven. Los iconos del informe son de
-[Phosphor Icons](https://phosphoricons.com) (MIT).
+[Phosphor Icons](https://phosphoricons.com) (MIT), y su tipografía es
+[Instrument Sans](https://github.com/Instrument/instrument-sans), de The Instrument Sans Project
+Authors, incrustada en el informe HTML bajo la SIL Open Font License 1.1.
 
 Las capturas de este README son de una tienda pública real medida el 4 y el 5 de diciembre de 2026. No la
 nombramos: la idea es enseñar el informe, no juzgar una tienda.
