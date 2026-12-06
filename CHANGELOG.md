@@ -6,6 +6,8 @@ All notable changes to Gambit are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Added
 
 - Several pages of one store in a run. `--pages` also measures a collection and a product, found
@@ -28,6 +30,8 @@ All notable changes to Gambit are recorded here. The format follows
 - The saved files of a page other than the home page are named after its path
   (`gambit-yourstore.com-products-mug.json`), so the files of several pages do not overwrite each
   other. The HTML and PDF of several pages are `gambit-yourstore.com-pages`.
+- The package's homepage is the website, <https://red-king-software.github.io/gambit/>, with a
+  guide to finding the apps that slow a store and how Gambit works, in English and Spanish.
 
 ### Fixed
 
@@ -98,5 +102,6 @@ First public version.
 - Unit tests for attribution, grading, leftovers, impact and reports, an accessibility check
   (`npm run test:a11y`), and live tests against real public Shopify stores (`npm run test:live`).
 
-[Unreleased]: https://github.com/Red-King-Software/gambit/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Red-King-Software/gambit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Red-King-Software/gambit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Red-King-Software/gambit/releases/tag/v0.1.0
