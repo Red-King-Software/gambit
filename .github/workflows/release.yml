@@ -1,7 +1,9 @@
 name: Release
 
 # Publishes the package to npm when a GitHub release is published. The release tag must match
-# package.json (v0.1.0 for version 0.1.0). Provenance links the published package to this run.
+# package.json (v0.1.0 for version 0.1.0). It publishes with npm trusted publishing (OIDC): npm
+# accepts this workflow, in the npm environment, for this repository, so no npm token is stored
+# anywhere. Provenance links the published package to this run.
 on:
   release:
     types: [published]
@@ -16,13 +18,14 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The npm environment only accepts v* tags and holds the NPM_TOKEN secret, so no other
-    # workflow or branch can publish.
+    # The npm environment only accepts v* tags, and npm's trusted publisher names this workflow
+    # and this environment, so no other workflow or branch can publish.
     environment:
       name: npm
       url: https://www.npmjs.com/package/@red-king-software/gambit
     permissions:
       contents: read
+      # The OIDC token npm exchanges for a short-lived publish token, also used for provenance.
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,7 +58,3 @@ jobs:
           # Pre-releases (0.2.0-beta.1) go to the "next" tag, so `npx` keeps installing the latest stable.
           tag=$(node -p "require('./package.json').version.includes('-') ? 'next' : 'latest'")
           npm publish --provenance --access public --tag "$tag"
-        env:
-          # Not needed once npm trusted publishing is set up for this repository, this workflow
-          # and the npm environment.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
