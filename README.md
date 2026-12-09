@@ -75,7 +75,7 @@ with `npm install -g @red-king-software/gambit`.
 
 | Output | What it is |
 | --- | --- |
-| **Terminal** | A summary: the verdict, who takes the time, the page numbers, the heaviest apps and tags and possible leftovers. |
+| **Terminal** | A summary: the verdict, who takes the time, the page numbers, the heaviest apps and tags, possible leftovers, and the theme and media. |
 | **HTML** | One self-contained file with a tab for each device. Open it offline or send it to someone: no external requests, no tracking. |
 | **PDF** | The same report, ready to print or attach to an email, each device on its own pages. Chrome makes it. |
 | **JSON** | The data for your own scripts and for `gambit compare`, one file per device: `gambit-yourstore.com.json` and `gambit-yourstore.com-desktop.json`. |
@@ -132,6 +132,16 @@ worse:
 Gambit points out code that often stays behind after an app is removed: app requests that fail
 (404, 500...), libraries loaded more than once (two copies of jQuery, for example) and legacy
 ScriptTags. These are hints, not certainties: check each one before you remove anything.
+
+### Theme and media
+
+Everything the page loads apart from apps and tags, in four groups: the theme's own code (its
+scripts and stylesheets), images, videos and fonts. Each group shows how many files, the processor
+time and the data, and each file gets a weight on the same scale as apps. The section also names
+the largest element on screen (LCP): an image, a video or text, with its size and who loaded it.
+
+Images, videos and fonts that an app or a tag loads stay with that app or tag. Video players from
+YouTube, Vimeo or Wistia count as tags for now. This section does not change the verdict.
 
 The report ends with a short glossary, and [docs/thresholds.md](docs/thresholds.md) explains where
 these numbers come from.
@@ -330,6 +340,7 @@ The JSON uses short codes that do not change with the language:
 | `verdict` | `too-heavy`, `heavy` or `light` |
 | `pieces[].grade` | `very-heavy`, `heavy`, `a-bit-heavy` or `light` |
 | `totals.appsPercent` | The whole percent of processor time that apps and tags take together, the same number the report shows and the verdict uses. |
+| `themeAndMedia` | `themeCode`, `images`, `videos` and `fonts`, each with `count`, `transferBytes`, `mainThreadMs` and its `files`, heaviest first, each with a `grade`. `lcp` is the largest element on screen: `type` (`image`, `video` or `text`), its file and who loaded it. Reports from 0.2 and older do not have it. |
 
 <details>
 <summary>Desktop, saving, several pages and comparing from code</summary>

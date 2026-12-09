@@ -6,7 +6,15 @@ import type {Report} from '../../src/types.js';
 import {HTML, MAIN_THREAD, PAGE, RECORDS} from './store.js';
 
 export function report(lang: 'en' | 'es'): Report {
-  const a = analyze({finalUrl: PAGE, documentUrl: PAGE, html: HTML, records: RECORDS, mainThreadByUrl: MAIN_THREAD, inline: []});
+  const a = analyze({
+    finalUrl: PAGE,
+    documentUrl: PAGE,
+    html: HTML,
+    records: RECORDS,
+    mainThreadByUrl: MAIN_THREAD,
+    inline: [],
+    lcp: {type: 'image', url: 'https://www.example-store.com/cdn/shop/files/hero.jpg?v=1&width=750', label: 'div.banner > img'},
+  });
   return {
     tool: {name: 'gambit', version: '0.0.0-test', lighthouseVersion: '13.7.0'},
     url: PAGE,
@@ -20,6 +28,7 @@ export function report(lang: 'en' | 'es'): Report {
     verdict: a.verdict,
     pieces: a.pieces,
     leftovers: a.leftovers,
+    themeAndMedia: a.themeAndMedia,
     warnings: [],
   };
 }

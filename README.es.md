@@ -75,7 +75,7 @@ salvo que añadas `--lang es`.
 
 | Salida | Qué es |
 | --- | --- |
-| **Terminal** | Un resumen: el veredicto, quién se lleva el tiempo, las cifras de la página, las apps y etiquetas más pesadas y los posibles restos. |
+| **Terminal** | Un resumen: el veredicto, quién se lleva el tiempo, las cifras de la página, las apps y etiquetas más pesadas, los posibles restos, y el tema y la multimedia. |
 | **HTML** | Un solo archivo con una pestaña para cada dispositivo. Puedes abrirlo sin conexión o mandarlo a quien quieras: sin peticiones externas y sin rastreo. |
 | **PDF** | El mismo informe, listo para imprimir o adjuntar a un correo, con cada dispositivo en sus propias páginas. Lo genera Chrome. |
 | **JSON** | Los datos, para tus propios scripts y para `gambit compare`, un archivo por dispositivo: `gambit-tutienda.com.json` y `gambit-tutienda.com-desktop.json`. |
@@ -132,6 +132,18 @@ que sea peor:
 Gambit señala código que a menudo se queda atrás al quitar una app: peticiones de apps que fallan
 (404, 500...), librerías cargadas más de una vez (dos copias de jQuery, por ejemplo) y ScriptTag
 antiguos. Son pistas, no certezas: compruébalas una a una antes de quitar nada.
+
+### Tema y multimedia
+
+Todo lo que carga la página aparte de las apps y las etiquetas, en cuatro grupos: el código del
+propio tema (sus scripts y hojas de estilo), las imágenes, los vídeos y las fuentes. Cada grupo
+muestra cuántos archivos tiene, su tiempo de procesador y sus datos, y cada archivo tiene un peso
+con la misma escala que las apps. La sección dice también cuál es el elemento más grande de la
+pantalla (LCP): una imagen, un vídeo o un texto, con su tamaño y quién lo carga.
+
+Las imágenes, los vídeos y las fuentes que carga una app o una etiqueta se quedan con ella. Los
+reproductores de YouTube, Vimeo o Wistia cuentan por ahora como etiquetas. Esta sección no cambia
+el veredicto.
 
 El informe termina con un pequeño glosario, y en [docs/thresholds.md](docs/thresholds.md) se explica
 de dónde salen estas cifras (en inglés).
@@ -341,6 +353,7 @@ El JSON usa códigos cortos en inglés que no cambian con el idioma:
 | `verdict` | `too-heavy` (las apps pesan demasiado), `heavy` (pesan bastante) o `light` (pesan poco) |
 | `pieces[].grade` | `very-heavy` (muy pesada), `heavy` (pesada), `a-bit-heavy` (algo pesada) o `light` (ligera) |
 | `totals.appsPercent` | El porcentaje entero del tiempo de procesador que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe y usa el veredicto. |
+| `themeAndMedia` | `themeCode` (código del tema), `images`, `videos` y `fonts`, cada uno con `count`, `transferBytes`, `mainThreadMs` y sus `files`, de más a menos pesado, cada uno con su `grade`. `lcp` es el elemento más grande de la pantalla: `type` (`image`, `video` o `text`), su archivo y quién lo carga. Los informes de la 0.2 y anteriores no lo tienen. |
 
 <details>
 <summary>Escritorio, guardar, varias páginas y comparar desde código</summary>

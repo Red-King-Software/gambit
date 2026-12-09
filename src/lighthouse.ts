@@ -5,9 +5,12 @@
 import * as chromeLauncher from 'chrome-launcher';
 import lighthouse from 'lighthouse';
 import desktopConfig from 'lighthouse/core/config/desktop-config.js';
+import {LCPNetworkRecord} from 'lighthouse/core/computed/lcp-network-record.js';
 import {MainThreadTasks} from 'lighthouse/core/computed/main-thread-tasks.js';
 import {NetworkRecords} from 'lighthouse/core/computed/network-records.js';
+import {ProcessedNavigation} from 'lighthouse/core/computed/processed-navigation.js';
 import {getAttributableURLForTask, getJavaScriptURLs} from 'lighthouse/core/lib/tracehouse/task-summary.js';
+import type {LcpInput} from './media.js';
 import type {FormFactor, Metrics, NetRecord} from './types.js';
 
 export interface RunOptions {
@@ -39,6 +42,8 @@ export interface RunData {
   /** Main-thread time by URL, already multiplied by the CPU slowdown Lighthouse simulates. */
   mainThreadByUrl: Map<string, number>;
   inline: InlineSlice[];
+  /** The Largest Contentful Paint element, if Lighthouse found one. */
+  lcp?: LcpInput;
   totalMainThreadMs: number;
   metrics: Metrics;
   warnings: string[];
@@ -136,6 +141,7 @@ export async function runLighthouse(url: string, options: RunOptions = {}): Prom
         target: r.sessionTargetType,
       }));
 
+    const lcp = await largestPaint(artifacts, context, lhr.audits['lcp-breakdown-insight']?.details);
     const score = lhr.categories.performance?.score;
     return {
       requestedUrl: lhr.requestedUrl ?? url,
@@ -148,6 +154,7 @@ export async function runLighthouse(url: string, options: RunOptions = {}): Prom
       records,
       mainThreadByUrl,
       inline,
+      ...(lcp ? {lcp} : {}),
       totalMainThreadMs: total,
       metrics: {
         performanceScore: typeof score === 'number' ? Math.round(score * 100) : null,
@@ -162,6 +169,40 @@ export async function runLighthouse(url: string, options: RunOptions = {}): Prom
   } finally {
     await chrome.kill();
   }
+}
+
+/**
+ * The element Chrome painted as the Largest Contentful Paint: image or text (from the trace), the
+ * image it loaded (Lighthouse matches the paint to its request) and a short label (from the LCP
+ * breakdown insight). Undefined when the trace has no LCP.
+ */
+async function largestPaint(artifacts: {Trace: unknown; DevtoolsLog: unknown}, context: never, details: unknown): Promise<LcpInput | undefined> {
+  try {
+    const navigation = (await ProcessedNavigation.request(artifacts.Trace as never, context)) as unknown as {
+      largestContentfulPaintEvt?: {args?: {data?: {type?: string}}};
+    };
+    const event = navigation.largestContentfulPaintEvt;
+    if (!event) return undefined;
+    const record = (await LCPNetworkRecord.request({trace: artifacts.Trace, devtoolsLog: artifacts.DevtoolsLog} as never, context).catch(() => undefined)) as
+      | {url?: string}
+      | undefined;
+    const type = event.args?.data?.type;
+    const label = lcpLabel(details);
+    return {
+      type: type === 'text' || (type !== 'image' && !record?.url) ? 'text' : 'image',
+      ...(record?.url ? {url: record.url} : {}),
+      ...(label ? {label} : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The node label of the LCP element, from the details of `lcp-breakdown-insight`. */
+function lcpLabel(details: unknown): string | undefined {
+  const items = (details as {items?: {type?: string; nodeLabel?: string}[]} | undefined)?.items ?? [];
+  const label = items.find(i => i?.type === 'node')?.nodeLabel?.replace(/\s+/g, ' ').trim();
+  return label || undefined;
 }
 
 /** Position of the inline script a task belongs to, from the nearest event that has one. */

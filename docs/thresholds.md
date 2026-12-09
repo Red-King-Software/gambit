@@ -145,6 +145,13 @@ A change is shown as "within noise" when it is no bigger than the margin. That d
 nothing changed: it means one load of each is not enough to tell. Make both reports on the same
 machine and network, and repeat them if the result matters.
 
+## Theme and media files
+
+The *Theme and media* section weighs each file of the theme's code and each image, video and font
+with the same limits as an app or tag: 150, 500 and 1000 ms of processor time, or 200, 500 and
+1000 KB of data. They are a starting point. Whether a single image, video or font needs limits of
+its own is still to be checked on real stores (issue #65). The section never changes the verdict.
+
 ## Caveats
 
 - These figures describe one sample of well-known stores on one day. They are not a benchmark and

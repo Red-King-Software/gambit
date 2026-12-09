@@ -86,6 +86,24 @@ export interface Strings {
   piecesIntro: string;
   otherTitle: string;
   otherIntro: string;
+  /** The theme and media section. */
+  media: {
+    title: string;
+    intro: string;
+    groups: {themeCode: string; storefrontCode: string; images: string; videos: string; fonts: string};
+    /** Weight of one file (in Spanish the words agree with "archivo", not with "app"). */
+    grade: Record<Grade, string>;
+    /** Table column: how many files. */
+    files: string;
+    /** "12 files", for screen readers and the terminal. */
+    fileCount: (n: number) => string;
+    /** Terminal: title of the list of the heaviest files. */
+    heaviest: string;
+    /** The Largest Contentful Paint element; `time` is when it appeared, if known. */
+    lcpImage: (time: string | null, file: string | null, size: string | null, owner: string | null) => string;
+    lcpVideo: (time: string | null, file: string | null, size: string | null, owner: string | null) => string;
+    lcpText: (time: string | null, label: string | null) => string;
+  };
   noPieces: string;
   moreUrls: (n: number) => string;
   morePieces: (n: number) => string;
@@ -309,6 +327,20 @@ const en: Strings = {
   piecesIntro: 'Heaviest first. “Show files” lists what each one loads and how Gambit knew it was theirs.',
   otherTitle: 'The rest of the page',
   otherIntro: 'Code that is not an app or a tag: the theme, the page itself, Shopify and work the browser does not tie to any file.',
+  media: {
+    title: 'Theme and media',
+    intro: 'What the page loads apart from apps and tags: the theme’s own code and the images, videos and fonts of the store. Each file has a weight, on the same scale as apps. This section does not change the verdict.',
+    groups: {themeCode: 'Theme code', storefrontCode: 'Storefront code', images: 'Images', videos: 'Videos', fonts: 'Fonts'},
+    grade: {'very-heavy': 'Very heavy', heavy: 'Heavy', 'a-bit-heavy': 'A bit heavy', light: 'Light'},
+    files: 'Files',
+    fileCount: n => (n === 1 ? '1 file' : `${n} files`),
+    heaviest: 'Heaviest files',
+    lcpImage: (time, file, size, owner) =>
+      `The largest element on screen${time ? `, painted at ${time},` : ''} is an image${file ? `: ${file}` : ''}${size || owner ? ` (${[size, owner].filter(Boolean).join(', ')})` : ''}.`,
+    lcpVideo: (time, file, size, owner) =>
+      `The largest element on screen${time ? `, painted at ${time},` : ''} is a video${file ? `: ${file}` : ''}${size || owner ? ` (${[size, owner].filter(Boolean).join(', ')})` : ''}.`,
+    lcpText: (time, label) => `The largest element on screen${time ? `, painted at ${time},` : ''} is text${label ? `: “${label}”` : ''}.`,
+  },
   noPieces: 'Gambit found no apps or third-party tags on this page.',
   moreUrls: n => `and ${n} more`,
   morePieces: n => `Show ${n} lighter apps and tags`,
@@ -616,6 +648,20 @@ const es: Strings = {
   piecesIntro: 'De más a menos pesada. «Ver archivos» muestra lo que carga cada una y cómo supo Gambit que era suya.',
   otherTitle: 'El resto de la página',
   otherIntro: 'Código que no es de ninguna app ni etiqueta: el tema, la propia página, Shopify y el trabajo que el navegador no asocia a ningún archivo.',
+  media: {
+    title: 'Tema y multimedia',
+    intro: 'Lo que carga la página aparte de las apps y las etiquetas: el código del propio tema y las imágenes, vídeos y fuentes de la tienda. Cada archivo tiene un peso, con la misma escala que las apps. Esta sección no cambia el veredicto.',
+    groups: {themeCode: 'Código del tema', storefrontCode: 'Código de la tienda', images: 'Imágenes', videos: 'Vídeos', fonts: 'Fuentes'},
+    grade: {'very-heavy': 'Muy pesado', heavy: 'Pesado', 'a-bit-heavy': 'Algo pesado', light: 'Ligero'},
+    files: 'Archivos',
+    fileCount: n => (n === 1 ? '1 archivo' : `${n} archivos`),
+    heaviest: 'Archivos más pesados',
+    lcpImage: (time, file, size, owner) =>
+      `El elemento más grande de la pantalla${time ? `, que aparece a los ${time},` : ''} es una imagen${file ? `: ${file}` : ''}${size || owner ? ` (${[size, owner].filter(Boolean).join(', ')})` : ''}.`,
+    lcpVideo: (time, file, size, owner) =>
+      `El elemento más grande de la pantalla${time ? `, que aparece a los ${time},` : ''} es un vídeo${file ? `: ${file}` : ''}${size || owner ? ` (${[size, owner].filter(Boolean).join(', ')})` : ''}.`,
+    lcpText: (time, label) => `El elemento más grande de la pantalla${time ? `, que aparece a los ${time},` : ''} es un texto${label ? `: «${label}»` : ''}.`,
+  },
   noPieces: 'Gambit no encontró apps ni etiquetas de terceros en esta página.',
   moreUrls: n => `y ${n} más`,
   morePieces: n => `Ver otras ${n} apps y etiquetas más ligeras`,

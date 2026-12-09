@@ -1,17 +1,19 @@
 /**
  * Terminal summary in sections, each under a title rule: the verdict for each device and where to
  * start, who takes the processor time, the page numbers rated in words, the heaviest apps and tags
- * with a bar for their processor time, what blocking each one would save (--impact) and the
- * possible leftovers. With mobile and desktop, both side by side. 80 columns unless told otherwise.
+ * with a bar for their processor time, what blocking each one would save (--impact), the possible
+ * leftovers, and the theme and media (the first device only). With mobile and desktop, both side
+ * by side. 80 columns unless told otherwise.
  *
  * With several pages, a map instead: the verdict of each page, then each app and tag with its
  * processor time on every page, coloured by its weight there, then the numbers of each page.
  */
 import {isPiece} from '../grade.js';
 import {formatKB, formatMs, formatPercent, strings, type Lang, type Rating, type Strings} from '../i18n.js';
+import {fileName, heaviestMedia} from '../media.js';
 import {groupByPage, pageKind, pageTitles} from '../pages.js';
 import type {FormFactor, Grade, Leftover, Piece, Report, Verdict} from '../types.js';
-import {ownerLabel} from './html.js';
+import {lcpSentence, mediaGroups, mediaOwner, ownerLabel} from './html.js';
 import {logoLines} from './logo.js';
 import {METRIC_LIMITS, buildShare, byProfile, rateBelow, rateScore, type Share} from './summary.js';
 
@@ -29,6 +31,7 @@ export interface TerminalOptions {
 const RESET = '\x1b[0m';
 const TOP_PIECES = 10;
 const MAX_LEFTOVERS = 6;
+const TOP_MEDIA = 3;
 const BRAND = '#c8102e';
 // Text colours chosen for at least 4:1 contrast on white and on the dark defaults of Windows
 // Terminal and VS Code (#0c0c0c, #1e1e1e): the terminal background is unknown.
@@ -191,6 +194,42 @@ function leftoverLines(reports: Report[], t: Strings, p: Painter, width: number)
   return lines;
 }
 
+/** The theme and media of one report: files, time and data of each group, the LCP element and the heaviest files. */
+function mediaLines(report: Report, t: Strings, p: Painter, width: number, note: string): string[] {
+  const groups = mediaGroups(report, t);
+  if (!groups.length) return [];
+  const lang = report.lang;
+  const lines = ['', ruler(p, width)(t.media.title, note)];
+  const nameWidth = Math.max(...groups.map(([name]) => visible(name))) + 2;
+  const filesWidth = Math.max(visible(t.media.files), ...groups.map(([, g]) => String(g.count).length)) + 2;
+  const timeWidth = 10;
+  const dataWidth = 10;
+  lines.push(p.dim(`  ${' '.repeat(nameWidth)}${padStart(t.media.files, filesWidth)}${padStart(t.cli.columns.time, timeWidth)}${padStart(t.cli.columns.data, dataWidth)}`));
+  for (const [name, g] of groups) {
+    const time = g.mainThreadMs >= 1 ? formatMs(g.mainThreadMs, lang) : p.dim('-');
+    const data = g.transferBytes > 0 ? formatKB(g.transferBytes, lang) : p.dim('-');
+    lines.push(`  ${padEnd(name, nameWidth)}${padStart(String(g.count), filesWidth)}${padStart(time, timeWidth)}${padStart(data, dataWidth)}`);
+  }
+  const lcp = lcpSentence(report, t);
+  if (lcp) lines.push('', ...wrapWords(lcp, width, `  ${p.fg(BRAND, '▌')} `, '    '));
+  const top = heaviestMedia(report.themeAndMedia!, TOP_MEDIA);
+  if (top.length) {
+    lines.push('', p.dim(`  ${t.media.heaviest}`));
+    const gradeWidth = Math.max(...Object.values(t.media.grade).map(visible)) + 1;
+    const owners = top.map(f => mediaOwner(f, report, t) ?? '');
+    // File name and owner share what the weight, time and data columns leave.
+    const room = width - 2 - (2 + gradeWidth) - 1 - 2 * 9;
+    const ownerWidth = Math.min(Math.max(...owners.map(visible)), Math.floor(room / 2));
+    const fileWidth = Math.min(36, room - ownerWidth);
+    for (const [i, f] of top.entries()) {
+      const weight = p.fg(GRADE_COLOR[f.grade], `● ${padEnd(t.media.grade[f.grade], gradeWidth)}`);
+      const time = f.mainThreadMs >= 1 ? p.bold(formatMs(f.mainThreadMs, lang)) : '';
+      lines.push(`  ${weight}${fit(fileName(f.url), fileWidth)} ${p.dim(fit(owners[i]!, ownerWidth))}${padStart(time, 9)}${padStart(p.dim(formatKB(f.transferBytes, lang)), 9)}`.trimEnd());
+    }
+  }
+  return lines;
+}
+
 /** The terminal summary for one profile, or for mobile and desktop side by side, or for several pages. */
 export function renderTerminal(input: Report | Report[], opts: TerminalOptions): string {
   const pages = groupByPage(Array.isArray(input) ? input : [input]);
@@ -330,8 +369,9 @@ export function renderTerminal(input: Report | Report[], opts: TerminalOptions):
     }
   }
 
-  // Possible leftovers, by name.
-  lines.push(...leftoverLines(reports, t, p, width), '');
+  // Possible leftovers, by name, then the theme and media of the first device.
+  lines.push(...leftoverLines(reports, t, p, width));
+  lines.push(...mediaLines(first, t, p, width, many ? t.cli.weightOn(t.profile[ff(first)]) : ''), '');
   return lines.join('\n');
 }
 

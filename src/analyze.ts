@@ -6,7 +6,8 @@ import {appIdForHandle, createClassifier, prettifyHandle, unwrapProxy} from './a
 import {parsePage} from './attribute/html.js';
 import {gradePiece, isPiece, splitTime, verdict} from './grade.js';
 import {findLeftovers} from './leftovers.js';
-import type {Attribution, Leftover, NetRecord, PageFacts, Piece, Totals, Verdict} from './types.js';
+import {themeAndMedia, type LcpInput} from './media.js';
+import type {Attribution, Leftover, NetRecord, PageFacts, Piece, ThemeAndMedia, Totals, Verdict} from './types.js';
 
 /** What analyze() needs from a Lighthouse run (a subset of RunData, easy to build in tests). */
 export interface RunInput {
@@ -16,6 +17,8 @@ export interface RunInput {
   records: NetRecord[];
   mainThreadByUrl: Map<string, number>;
   inline: {line: number; column: number; ms: number}[];
+  /** The Largest Contentful Paint element, if Lighthouse found one. */
+  lcp?: LcpInput;
 }
 
 export interface Analysis {
@@ -24,6 +27,7 @@ export interface Analysis {
   leftovers: Leftover[];
   verdict: Verdict;
   totals: Totals;
+  themeAndMedia: ThemeAndMedia;
 }
 
 /** Report order: apps and tags first, then the theme, the page, Shopify, content and the browser. */
@@ -186,10 +190,11 @@ export function analyze(run: RunInput): Analysis {
     }
   }
 
-  const leftovers = findLeftovers(run.records, url => {
+  const ownerOf = (url: string) => {
     const a = classifier.classify(url);
     return a ? pieces.get(a.id) : undefined;
-  });
+  };
+  const leftovers = findLeftovers(run.records, ownerOf);
 
   return {
     facts,
@@ -202,5 +207,6 @@ export function analyze(run: RunInput): Analysis {
       requests: run.records.length,
       appsPercent: splitTime(list).appsPercent,
     },
+    themeAndMedia: themeAndMedia(list, run.lcp, ownerOf),
   };
 }
