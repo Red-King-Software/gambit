@@ -93,7 +93,7 @@ loaded them; if nobody can be found, they become "App proxy /apps/<path>". **See
 | --- | --- |
 | `/cdn/shop/t/<n>/...`, `cdn.shopify.com/s/files/.../t/<n>/assets/` | Theme |
 | `cdn.shopify.com/oxygen-v2/...` | Storefront code (headless) |
-| `/cdn/shop/files/`, `/products/`, `/collections/`... and `cdn.shopify.com/s/files/` | Store content |
+| `/cdn/shop/files/`, `/products/`, `/collections/`, `/videos/`... and `cdn.shopify.com/s/files/`, `cdn.shopify.com/videos/c/` | Store content |
 | `/cdn/shopifycloud/`, `/cdn/wpm/`, `cdn.shopify.com/*`, `*.shopify.com`, `*.shopifysvc.com`, `shop.app`, store endpoints such as `/cart`, `/checkouts`, `/api` | Shopify |
 | Inline scripts Shopify prints outside blocks: those marked `data-source-attribution="shopify.…"` (dynamic checkout buttons, the exit interstitial) and the loader of the web pixels manager (`var wpmLoader=`) | Shopify |
 | The HTML document (parsing, style, layout, the other inline scripts outside blocks) | Page |

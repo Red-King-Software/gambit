@@ -88,6 +88,7 @@ export async function measurePage(input: string, options: GambitOptions = {}): P
     verdict: analysis.verdict,
     pieces: analysis.pieces,
     leftovers: analysis.leftovers,
+    themeAndMedia: analysis.themeAndMedia,
     impact,
     warnings,
   };

@@ -44,7 +44,7 @@ const PIXEL_PATH = /\/web-pixels@[^/]+\/(?:(app|custom)\/)?web-pixel-([^@/]+)@/i
 const THEME_PATH = /^\/cdn\/shop\/t\/\d+\/|^\/s\/files\/.+\/t\/\d+\/(assets|compiled_assets)\//i;
 /** Hydrogen storefronts deployed on Oxygen serve their own code from here. */
 export const OXYGEN_PATH = /^\/oxygen(?:-v\d+)?\//i;
-const CONTENT_PATH = /^\/cdn\/shop\/(files|products|collections|articles|blogs|pages|images)\/|^\/s\/files\//i;
+const CONTENT_PATH = /^\/cdn\/shop\/(files|products|collections|articles|blogs|pages|images|videos)\/|^\/s\/files\/|^\/videos\/c\//i;
 const PLATFORM_PATH = /^\/cdn\/(shopifycloud|wpm)\/|^\/shopifycloud\/|^\/(checkouts|cart|account|services|wpm|\.well-known|api|search|recommendations|sf_private_access_tokens)\b/i;
 const PROXY = /^https?:\/\/cdn\.shopify\.com\/proxy\/[0-9a-f]{16,}\/(.+)$/i;
 const APP_PROXY_PATH = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?apps\/([^/?#]+)/i;

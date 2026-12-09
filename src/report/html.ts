@@ -18,8 +18,9 @@ import {createRequire} from 'node:module';
 import {isPiece} from '../grade.js';
 import {formatDate, formatKB, formatMs, formatPercent, strings, type Lang, type Rating, type Strings} from '../i18n.js';
 import {unwrapProxy} from '../attribute/classify.js';
+import {fileName} from '../media.js';
 import {groupByPage, pageKind, pagePath, pageTitles} from '../pages.js';
-import type {Evidence, FormFactor, Grade, Leftover, Piece, Report} from '../types.js';
+import type {Evidence, FormFactor, Grade, Leftover, MediaFile, MediaGroup, Piece, Report} from '../types.js';
 import {icon, type IconName} from './icons.js';
 import {METRIC_LIMITS, buildShare, byProfile, glossaryNumbers, rateBelow, rateScore} from './summary.js';
 
@@ -94,10 +95,10 @@ function mainEvidence(p: Pick<Piece, 'evidence'>): Evidence | undefined {
 }
 
 /** The weight of an app or tag: always a word, plus a three-step meter for scanning. */
-export function weightBadge(grade: Grade | undefined, t: Strings): string {
+export function weightBadge(grade: Grade | undefined, t: Strings, words: Record<Grade, string> = t.grade): string {
   if (!grade) return '';
   const steps = [1, 2, 3].map(i => `<i${i <= LEVEL[grade] ? ' class="on"' : ''}></i>`).join('');
-  return `<span class="weight w-${grade}"><span class="meter" aria-hidden="true">${steps}</span>${h(t.grade[grade])}</span>`;
+  return `<span class="weight w-${grade}"><span class="meter" aria-hidden="true">${steps}</span>${h(words[grade])}</span>`;
 }
 
 function signed(value: number, format: (v: number) => string): string {
@@ -112,6 +113,50 @@ function urlList(p: Piece, t: Strings, lang: Lang): string {
     return `<li><span class="u" title="${h(u.url)}">${h(u.url.replace(/^https?:\/\//, ''))}</span><span class="meta">${meta.filter(Boolean).map(x => `<span>${x}</span>`).join('')}</span></li>`;
   });
   const more = p.urls.length > URLS_PER_PIECE ? `<li class="muted">${h(t.moreUrls(p.urls.length - URLS_PER_PIECE))}</li>` : '';
+  return `<ul class="urls">${rows.join('')}${more}</ul>`;
+}
+
+/** Who loaded a file of the theme and media section: an app or tag by name, the theme, Shopify... */
+export function mediaOwner(f: {ownerId?: string}, report: Pick<Report, 'facts' | 'pieces'>, t: Strings): string | null {
+  const piece = report.pieces.find(p => p.id === f.ownerId);
+  if (!piece) return null;
+  return isPiece(piece) || piece.kind === 'theme' ? ownerLabel(piece, report, t) : t.kind[piece.kind];
+}
+
+const LCP_LABEL_LENGTH = 80;
+
+/** One sentence on the Largest Contentful Paint element, or null if Lighthouse found none. */
+export function lcpSentence(report: Report, t: Strings): string | null {
+  const lcp = report.themeAndMedia?.lcp;
+  if (!lcp) return null;
+  const time = report.metrics.lcp === null ? null : formatMs(report.metrics.lcp, report.lang);
+  if (lcp.type === 'text') {
+    const label = lcp.label && [...lcp.label].length > LCP_LABEL_LENGTH ? `${[...lcp.label].slice(0, LCP_LABEL_LENGTH - 1).join('')}…` : lcp.label;
+    return t.media.lcpText(time, label ?? null);
+  }
+  const size = lcp.transferBytes === undefined ? null : formatKB(lcp.transferBytes, report.lang);
+  return (lcp.type === 'video' ? t.media.lcpVideo : t.media.lcpImage)(time, lcp.url ? fileName(lcp.url) : null, size, mediaOwner(lcp, report, t));
+}
+
+/** The groups of the theme and media section, in report order, with their names. */
+export function mediaGroups(report: Report, t: Strings): [name: string, group: MediaGroup][] {
+  const m = report.themeAndMedia;
+  if (!m) return [];
+  return [
+    [report.facts.headless ? t.media.groups.storefrontCode : t.media.groups.themeCode, m.themeCode],
+    [t.media.groups.images, m.images],
+    [t.media.groups.videos, m.videos],
+    [t.media.groups.fonts, m.fonts],
+  ];
+}
+
+function mediaList(files: MediaFile[], report: Report, t: Strings, lang: Lang, showOwner: boolean): string {
+  const rows = files.slice(0, URLS_PER_PIECE).map(f => {
+    const owner = showOwner ? mediaOwner(f, report, t) : null;
+    const meta = [weightBadge(f.grade, t, t.media.grade), h(formatKB(f.transferBytes, lang)), f.mainThreadMs >= 1 ? h(formatMs(f.mainThreadMs, lang)) : '', owner ? h(owner) : ''];
+    return `<li><span class="u" title="${h(f.url)}">${h(f.url.replace(/^https?:\/\//, ''))}</span><span class="meta">${meta.filter(Boolean).map(x => `<span>${x}</span>`).join('')}</span></li>`;
+  });
+  const more = files.length > URLS_PER_PIECE ? `<li class="muted">${h(t.moreUrls(files.length - URLS_PER_PIECE))}</li>` : '';
   return `<ul class="urls">${rows.join('')}${more}</ul>`;
 }
 
@@ -281,6 +326,26 @@ function panelHtml(report: Report, o: PanelOptions): string {
     ? `<section class="block" aria-labelledby="${label('impact-title')}"><${hb} class="bt" id="${id('impact-title')}">${h(t.impactTitle)}</${hb}><p class="intro">${h(t.impactIntro(report.impact.runs))}</p>${impactTable}<p class="notice">${icon('warn')}<span>${h(t.impactNoise)}</span></p></section>`
     : `<section class="block" aria-labelledby="${label('impact-title')}"><${hb} class="bt" id="${id('impact-title')}">${h(t.impactTitle)}</${hb}><p class="intro">${h(t.impactNotRun)}</p></section>`;
 
+  const lcp = lcpSentence(report, t);
+  const mediaRows = mediaGroups(report, t)
+    .map(([name, g], i) => {
+      const rowId = `files-${ctx.next()}`;
+      return `<tr><th scope="row"><span class="pname">${h(name)}</span>${filesButton(rowId, g.files.length, t)}</th><td class="num" data-label="${h(t.media.files)}">${g.count}</td><td class="num" data-label="${h(t.table.mainThread)}">${h(formatMs(g.mainThreadMs, lang))}</td><td class="num" data-label="${h(t.table.transfer)}">${h(formatKB(g.transferBytes, lang))}</td></tr>${
+        g.files.length ? `<tr class="files-row" id="${rowId}" hidden><td colspan="4">${mediaList(g.files, report, t, lang, i > 0)}</td></tr>` : ''
+      }`;
+    })
+    .join('');
+  const mediaSection = report.themeAndMedia
+    ? `<section class="block" aria-labelledby="${label('media-title')}">
+<${hb} class="bt" id="${id('media-title')}">${h(t.media.title)}</${hb}>
+<p class="intro">${h(t.media.intro)}</p>
+${lcp ? `<p class="lcp">${h(lcp)}</p>
+` : ''}<div class="tablewrap"><table class="data"><caption class="sr">${h(t.media.title)}</caption><thead><tr><th scope="col">${h(t.table.part)}</th><th scope="col" class="num">${h(t.media.files)}</th><th scope="col" class="num">${h(t.table.mainThread)}</th><th scope="col" class="num">${h(t.table.transfer)}</th></tr></thead><tbody>${mediaRows}</tbody></table></div>
+</section>
+
+`
+    : '';
+
   const leftovers = report.leftovers.length
     ? `<div class="leftovers">${report.leftovers.map(l => leftoverCard(l, report, t, Number(hc.slice(1)))).join('')}</div>`
     : `<p class="intro">${h(t.noLeftovers)}</p>`;
@@ -320,7 +385,7 @@ ${impactSection}
 ${leftovers}
 </section>
 
-<section class="block" aria-labelledby="${label('other-title')}">
+${mediaSection}<section class="block" aria-labelledby="${label('other-title')}">
 <${hb} class="bt" id="${id('other-title')}">${h(t.otherTitle)}</${hb}>
 <p class="intro">${h(t.otherIntro)}</p>
 <div class="tablewrap"><table class="data"><caption class="sr">${h(t.otherTitle)}</caption><thead><tr><th scope="col">${h(t.table.part)}</th><th scope="col" class="num">${h(t.table.mainThread)}</th><th scope="col" class="num">${h(t.table.transfer)}</th><th scope="col" class="num">${h(t.table.requests)}</th></tr></thead><tbody>${othersRows}</tbody></table></div>
@@ -551,6 +616,7 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:12p
 section.block{margin-top:56px}
 h2,.bt{font-size:26px;margin-bottom:6px}
 .intro{margin:0 0 18px;max-width:70ch;color:var(--ink-2)}
+.lcp{margin:0 0 18px;max-width:70ch;color:var(--ink);font-weight:500}
 .muted{color:var(--ink-3)}
 .bar{display:flex;gap:3px;height:28px;border-radius:var(--r-sm);overflow:hidden;margin:4px 0 18px}
 .bar span{min-width:4px}
@@ -571,6 +637,7 @@ h2,.bt{font-size:26px;margin-bottom:6px}
 .files{margin-top:6px;padding:2px 0;border:0;background:none;font:inherit;font-size:14px;color:var(--red-text);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .files:hover{color:var(--red)}
 .weight{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:999px;font-size:14px;font-weight:500;white-space:nowrap;border:1px solid transparent}
+.urls .meta{align-items:center}.urls .weight{gap:6px;padding:1px 8px;font-size:13px}.urls .meter i{width:4px;height:10px}
 .meter{display:inline-flex;gap:2px}.meter i{display:block;width:5px;height:12px;border-radius:1px;background:currentColor;opacity:.22}.meter i.on{opacity:1}
 .w-very-heavy{background:var(--bad-bg);color:var(--bad);border-color:#e0a7a2}.w-heavy{color:var(--bad);border-color:#d68d87}.w-a-bit-heavy{color:var(--warn);border-color:#d9b27a}.w-light{color:var(--good);border-color:#a9cdb8}
 .vcell{display:flex;flex-direction:column;gap:2px}.vsm{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.vsm svg{flex:none}.vsm span{color:var(--ink);font-weight:600}

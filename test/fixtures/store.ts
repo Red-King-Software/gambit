@@ -67,7 +67,7 @@ Shopify.theme = {"name":"Production","id":140000000001,"schema_name":"Dawn","sch
 </script>
 </body></html>`;
 
-const rec = (url: string, extra: Partial<NetRecord> = {}): NetRecord => ({
+export const rec = (url: string, extra: Partial<NetRecord> = {}): NetRecord => ({
   url,
   resourceType: 'Script',
   statusCode: 200,

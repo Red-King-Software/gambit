@@ -168,6 +168,25 @@ describe('HTML report', () => {
     expect(OLD_CODES).not.toContain(r.verdict);
     for (const p of r.pieces) if (p.grade) expect(OLD_CODES).not.toContain(p.grade);
     expect(JSON.stringify(r)).not.toMatch(/"(squares|boardSquares)"/);
+    expect(r.themeAndMedia!.themeCode.files[0]!.grade).toBe('a-bit-heavy');
+  });
+
+  it('shows the theme and media after the leftovers, and leaves it out of older reports', () => {
+    const html = renderHtml(report('en'));
+    expect(html.indexOf('id="leftovers-title"')).toBeLessThan(html.indexOf('id="media-title"'));
+    expect(html.indexOf('id="media-title"')).toBeLessThan(html.indexOf('id="other-title"'));
+    expect(html).toMatch(/<p class="lcp">The largest element on screen, painted at 4\.2\ss, is an image: hero\.jpg \(120\sKB, Store content\)\.<\/p>/);
+    for (const name of ['Theme code', 'Images', 'Videos', 'Fonts']) expect(html).toContain(`<span class="pname">${name}</span>`);
+    const old = report('en');
+    delete old.themeAndMedia;
+    expect(renderHtml(old)).not.toContain('media-title');
+  });
+
+  it('weighs files with words that agree with “archivo” in Spanish', () => {
+    const html = renderHtml(report('es'));
+    const section = html.slice(html.indexOf('id="media-title"'), html.indexOf('id="other-title"'));
+    expect(section).toContain('Algo pesado</span>');
+    expect(section).not.toMatch(/(Algo pesada|Ligera)<\/span>/);
   });
 });
 
@@ -198,7 +217,7 @@ describe('terminal report', () => {
   it('puts each part under a title rule, in order', () => {
     const out = renderTerminal(withImpact(report('es')), {color: false});
     const titles = [...out.matchAll(/^ {2}━━ (.+?) ━/gm)].map(m => m[1]);
-    expect(titles).toEqual(['Veredicto', '¿Quién se lleva el tiempo?', 'Cifras de la página', 'Apps y etiquetas más pesadas', 'Lo que ganarías', 'Posibles restos']);
+    expect(titles).toEqual(['Veredicto', '¿Quién se lleva el tiempo?', 'Cifras de la página', 'Apps y etiquetas más pesadas', 'Lo que ganarías', 'Posibles restos', 'Tema y multimedia']);
     expect(out).toMatch(/^ {2}✗ Las apps pesan demasiado {2}58\s% del procesador para apps$/m);
     expect(out).toMatch(/^ {2}▌ Empieza por Google Tag Manager: /m);
   });
@@ -219,6 +238,18 @@ describe('terminal report', () => {
     const many = report('en');
     many.leftovers = Array.from({length: 9}, (_, i) => ({...many.leftovers[0]!, pieceIds: [`app:gone-${i}`]}));
     expect(renderTerminal(many, {color: false})).toContain('    and 3 more in the HTML report');
+  });
+
+  it('ends with the theme and media: totals, the largest element and the heaviest files', () => {
+    const out = renderTerminal(report('es'), {color: false});
+    const block = out.slice(out.indexOf('━━ Tema y multimedia'));
+    expect(block).toMatch(/^ {2}Código del tema +\d+ +\d/m);
+    expect(block).toMatch(/^ {2}Vídeos +0 +- +-$/m);
+    expect(block.replace(/\n +/g, ' ')).toMatch(/es una imagen: hero\.jpg \(120\sKB, Contenido de la tienda\)\./);
+    expect(block).toMatch(/^ {2}● Algo pesado +global\.js +Tema · Dawn +300\sms/m);
+    const old = report('es');
+    delete old.themeAndMedia;
+    expect(renderTerminal(old, {color: false})).not.toContain('Tema y multimedia');
   });
 
   it('uses the width it is given, from 60 columns', () => {

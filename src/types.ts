@@ -173,6 +173,62 @@ export interface ImpactResult {
   patterns: string[];
 }
 
+/** What a file of the theme and media section is. */
+export type MediaType = 'image' | 'video' | 'font';
+
+/** One theme file, image, video or font, with its weight. */
+export interface MediaFile {
+  url: string;
+  /** Owner id and kind of the piece the file belongs to, e.g. `theme`, `content`, `shopify`. */
+  ownerId: string;
+  ownerKind: Kind;
+  resourceType: string;
+  transferBytes: number;
+  mainThreadMs: number;
+  grade: Grade;
+  /** Why this grade (which threshold was crossed). */
+  gradeReason?: 'main-thread' | 'transfer';
+}
+
+/** All the files of one kind: the theme's code, or the images, videos or fonts of the page. */
+export interface MediaGroup {
+  count: number;
+  transferBytes: number;
+  mainThreadMs: number;
+  /** Heaviest first. */
+  files: MediaFile[];
+}
+
+/** The element Chrome painted as the Largest Contentful Paint. */
+export interface LcpElement {
+  /**
+   * What Chrome painted: an image (a picture, a poster, a background), a video (Chrome reports its
+   * first frame as an image; Gambit tells them apart by the file) or a block of text.
+   */
+  type: 'image' | 'video' | 'text';
+  /** Short description from Lighthouse: the visible text, the alt text or a CSS selector. */
+  label?: string;
+  /** The image, when Chrome loaded one for the element. */
+  url?: string;
+  transferBytes?: number;
+  ownerId?: string;
+  ownerKind?: Kind;
+}
+
+/**
+ * The parts of the page that are not apps or tags: the theme's own code and the images, videos
+ * and fonts the theme, the store and Shopify load. Apps and tags keep their files; this section
+ * does not change the verdict.
+ */
+export interface ThemeAndMedia {
+  /** The theme's scripts and stylesheets (the storefront code on a headless store). */
+  themeCode: MediaGroup;
+  images: MediaGroup;
+  videos: MediaGroup;
+  fonts: MediaGroup;
+  lcp?: LcpElement;
+}
+
 export interface Report {
   tool: {name: 'gambit'; version: string; lighthouseVersion: string};
   url: string;
@@ -186,6 +242,8 @@ export interface Report {
   verdict: Verdict;
   pieces: Piece[];
   leftovers: Leftover[];
+  /** Missing in reports saved by Gambit 0.2 and older. */
+  themeAndMedia?: ThemeAndMedia;
   impact?: {runs: number; baseline: BaselineSpread};
   warnings: string[];
 }

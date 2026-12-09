@@ -6,6 +6,19 @@ All notable changes to Gambit are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A *Theme and media* section in the terminal, HTML and PDF reports, and `themeAndMedia` in the
+  JSON: the theme's own code and the images, videos and fonts that are not part of an app or a tag,
+  in four groups with their files, data and processor time. Each file gets a weight on the app
+  scale. The section also names the largest element on screen (LCP), an image, a video or text,
+  with its size and who loaded it. It does not change the verdict.
+
+### Fixed
+
+- Videos uploaded to the store (`cdn.shopify.com/videos/c/...` and `/cdn/shop/videos/...`) are store
+  content. They used to count as Shopify.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
