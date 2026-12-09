@@ -59,6 +59,22 @@ interface TaskLike {
 
 const LIGHTHOUSE_EVAL = '_lighthouse-eval.js';
 
+/**
+ * The only audits Gambit reads: the five metrics, which carry the whole performance score, the LCP
+ * breakdown (the label of the largest element) and `charset`, which makes Lighthouse keep the HTML
+ * of the page (MainDocumentContent). Lighthouse skips the gatherers that no other audit needs, so
+ * a run is faster. The performance score does not change: other audits carry no weight in it.
+ */
+export const AUDITS = [
+  'first-contentful-paint',
+  'largest-contentful-paint',
+  'total-blocking-time',
+  'cumulative-layout-shift',
+  'speed-index',
+  'lcp-breakdown-insight',
+  'charset',
+];
+
 function numeric(lhr: {audits: Record<string, {numericValue?: number} | undefined>}, id: string): number | null {
   const v = lhr.audits[id]?.numericValue;
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -89,9 +105,9 @@ export async function runLighthouse(url: string, options: RunOptions = {}): Prom
         port: chrome.port,
         logLevel: 'error',
         output: 'json',
-        onlyCategories: ['performance'],
-        // `charset` makes Lighthouse keep the HTML of the page (MainDocumentContent).
-        onlyAudits: ['charset'],
+        onlyAudits: AUDITS,
+        // Only the report of Lighthouse shows it, and it takes more than a second.
+        disableFullPageScreenshot: true,
         blockedUrlPatterns: options.blockedUrlPatterns,
       }, options.formFactor === 'desktop' ? desktopConfig : undefined),
     );
