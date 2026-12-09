@@ -40,26 +40,52 @@ You need Node.js 22.19 or later and Chrome or Chromium.
   `docs/thresholds.md`.
 - Update `CHANGELOG.md` when users will notice the change.
 
-## Labels
+## Issues and labels
 
-Issues use a `type`-style label (`bug`, `enhancement`, `documentation`...), an `area:` label for
-the part of the code, and sometimes a `priority:` or `status:` label. `good first issue` marks
-small, well-defined tasks.
+Every issue has a type (**Bug**, **Feature** or **Task**), an `area:` label for the part of the code
+and the milestone of the version it is planned for. Open issues also have a priority:
+`priority: high` (do next), `priority: medium` (planned for the coming versions) or
+`priority: low` (nice to have). A `status:` label says when an issue waits on something, such as
+data from real stores. `bug`, `enhancement` and `documentation` stay as labels for search, and
+`good first issue` marks small, well-defined tasks.
 
 ## Reporting a security problem
 
 Please do not open a public issue. Report it privately from the repository's Security tab
 ("Report a vulnerability"). [SECURITY.md](SECURITY.md) explains what to include.
 
+## Versions
+
+Gambit follows [Semantic Versioning](https://semver.org/) and releases soon after changes are
+merged, instead of saving them for a big version:
+
+| Version | When |
+| --- | --- |
+| **Patch** (0.2.1) | Fixes and small changes that keep every option, report and JSON field working as before. |
+| **Minor** (0.3.0) | New features. Until 1.0.0, also any change that can break a script: a CLI option or a JSON field renamed or removed, a code that changes. The changelog says so under *Changed*. |
+| **Beta** (0.3.0-beta.1) | A bigger feature to try before the stable version. npm publishes it to the `next` tag (`npx @red-king-software/gambit@next`), so `npx` keeps installing the stable one. |
+| **Major** (1.0.0, 2.0.0) | 1.0.0 once the CLI options and the JSON format are promised not to break. After that, a major version for any change that breaks them. |
+
+Each planned version has a milestone, and every pull request users will notice adds a line under
+*Unreleased* in `CHANGELOG.md`.
+
 ## Releasing (maintainers)
 
-1. In a pull request, set the new version with `npm version 0.2.0 --no-git-tag-version` and move
-   the changes in `CHANGELOG.md` under a heading with that version and the date. Check that
-   `npm version` left `publishConfig` in `package.json`: it can drop it.
-2. After it is merged, publish a GitHub release from `main` with the tag `v0.2.0` and the
-   changelog entry as notes. A version with a suffix (`0.2.0-beta.1`) is a pre-release.
-3. The Release workflow checks that the tag matches `package.json`, runs the checks and publishes
-   to npm with provenance. Pre-releases go to the `next` tag.
+1. From a clean checkout, run `npm run release -- patch`, `minor`, `major` or `beta`. It starts
+   from `origin/main`, makes the branch `release/v<version>` with the new version in
+   `package.json` and `package-lock.json` and, for a stable version, the *Unreleased* changes moved
+   under a heading with the version and the date, with the comparison links. Then it commits,
+   pushes and opens the release pull request with your git identity and `gh` login. A beta leaves
+   the changelog as it is: its notes are the *Unreleased* changes. `npm run release -- minor
+   --dry-run` shows the version and the notes without changing anything.
+2. Merge the release pull request when CI passes.
+3. The Tag release workflow tags the merged commit (`v0.3.0`), publishes the GitHub release with
+   the changelog entry as notes (a beta as a pre-release) and starts the Release workflow. Release
+   checks that the tag matches `package.json`, runs the checks and publishes to npm with
+   provenance.
+
+Publishing a GitHub release by hand, or starting the Release workflow from the Actions tab for a
+tag, also publishes it. A version already on npm is not published again.
 
 The workflow publishes with npm trusted publishing: on npmjs.com, the package trusts this
 repository's `release.yml` in the `npm` environment, which only runs for `v*` tags. There is no npm
