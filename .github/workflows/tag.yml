@@ -1,0 +1,54 @@
+name: Tag release
+
+# When a release pull request is merged (a new version in package.json on main), tags the commit,
+# publishes the GitHub release with the changelog entry as notes (a beta as a pre-release) and
+# starts the Release workflow for the new tag. A release made with the workflow token starts no
+# other workflow by itself, so this one starts Release explicitly.
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+
+permissions: {}
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Create the tag and the GitHub release.
+      contents: write
+      # Start the Release workflow.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Tag, release and start publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
+            echo "package.json has version $version, which is not a release version."
+            exit 1
+          fi
+          tag="v$version"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag already exists: nothing to release."
+            exit 0
+          fi
+          node scripts/release.ts notes "$version" > "$RUNNER_TEMP/notes.md"
+          flags=()
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+          gh workflow run release.yml --ref "$tag"
+          echo "Released $tag. The Release workflow checks it and publishes it to npm." >> "$GITHUB_STEP_SUMMARY"
