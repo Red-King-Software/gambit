@@ -30,7 +30,7 @@ const SHARED_ROOTS = new Set([
   'cloudfront.net', 'amazonaws.com', 'googleapis.com', 'gstatic.com', 'jsdelivr.net', 'unpkg.com',
   'cloudflare.com', 'azureedge.net', 'akamaihd.net', 'akamaized.net', 'fastly.net', 'herokuapp.com',
   'firebaseapp.com', 'web.app', 'vercel.app', 'netlify.app', 'b-cdn.net', 'github.io', 'windows.net',
-  'googleusercontent.com', 'appspot.com', 'digitaloceanspaces.com', 'cdninstagram.com', 'jquery.com',
+  'googleusercontent.com', 'appspot.com', 'digitaloceanspaces.com', 'cdninstagram.com', 'jquery.com', 'kxcdn.com',
 ]);
 const SHARED_ENTITY_CATEGORIES = new Set(['cdn', 'hosting']);
 /**

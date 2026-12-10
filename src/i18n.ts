@@ -160,7 +160,14 @@ export interface Strings {
   amountTime: (value: string) => string;
   amountBytes: (value: string) => string;
   /** Names Gambit makes up when the page gives none. */
-  names: {appPixel: (id: string) => string; customPixel: (id: string) => string; appExtension: (id: string) => string; appProxy: (path: string) => string};
+  names: {
+    appPixel: (id: string) => string;
+    customPixel: (id: string) => string;
+    /** An app pixel named after the app or tag it works for. */
+    namedPixel: (owner: string) => string;
+    appExtension: (id: string) => string;
+    appProxy: (path: string) => string;
+  };
   // Terminal
   cli: {
     loading: (url: string, formFactors: FormFactor[]) => string;
@@ -292,6 +299,7 @@ const en: Strings = {
     document: 'HTML document',
     'video-player': 'video player placed by the theme',
     'pasted-code': 'code pasted in the theme',
+    'config-id': 'named by an ID in its settings',
   },
   shareSummary: (pieces, percent) =>
     pieces === 0
@@ -465,6 +473,7 @@ const en: Strings = {
   amountBytes: value => `${value} downloaded`,
   names: {
     appPixel: id => `App pixel ${id}`,
+    namedPixel: owner => `Pixel · ${owner}`,
     customPixel: id => `Custom pixel ${id}`,
     appExtension: id => `App extension ${id}`,
     appProxy: path => `App proxy ${path}`,
@@ -616,6 +625,7 @@ const es: Strings = {
     document: 'documento HTML',
     'video-player': 'reproductor de vídeo puesto por el tema',
     'pasted-code': 'código pegado en el tema',
+    'config-id': 'nombrado por un ID de su configuración',
   },
   shareSummary: (pieces, percent) =>
     pieces === 0
@@ -791,6 +801,7 @@ const es: Strings = {
   amountBytes: value => `${value} descargados`,
   names: {
     appPixel: id => `Píxel de app ${id}`,
+    namedPixel: owner => `Píxel · ${owner}`,
     customPixel: id => `Píxel personalizado ${id}`,
     appExtension: id => `Extensión de app ${id}`,
     appProxy: path => `Proxy de app ${path}`,

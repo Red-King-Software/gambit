@@ -74,7 +74,21 @@ iframes used about 1 ms of main-thread time on the page: Chrome runs them in a s
 pixels show up in KB and requests, and barely in processor time. That is a property of Shopify's
 sandbox, not a gap in Gambit.
 
-Pixels are named by id ("App pixel 1234"): the page does not say which app owns a pixel.
+The page does not say which app owns a pixel, so pixels are named by id ("App pixel 1234"), with
+one exception. The pixel list also holds each app pixel's settings, which usually include an account
+or pixel ID: a Klaviyo company ID, a Meta pixel ID, a Clarity project ID. When one of those IDs
+appears, as a whole word, in the URL of a request that belongs to exactly one app or tag of the page,
+the pixel takes its name ("Pixel · Klaviyo Email Marketing SMS"), labelled "named by an ID in its
+settings". The pixel stays a piece of its own: the evidence is weaker than an app block.
+
+Only settings that look like IDs count: 6 characters or more, with a digit or with upper and lower
+case letters, or 8 digits or more. Words such as `default` or `custom` matched unrelated requests.
+Requests to the store's own domain, public library CDNs and shared hosting do not count either.
+
+**Seen:** on 10 December 2026, on 47 pages of 16 stores, 46 of the 168 app pixels that loaded took
+a name this way, after 10 different apps and tags. Each app (`apiClientId`) took the same name on
+every store where it was named. Matching every setting of 5 characters or more named more pixels,
+but some after the wrong app or after a CDN, so the rule above is stricter.
 
 ### 6. Legacy ScriptTags
 

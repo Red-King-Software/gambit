@@ -39,7 +39,9 @@ export type Evidence =
   /** A video player (YouTube, Vimeo...) placed by the page's HTML or the theme, not by an app. */
   | 'video-player'
   /** An inline script outside app blocks whose id, globals or URLs name one app or tag of the page. */
-  | 'pasted-code';
+  | 'pasted-code'
+  /** An app pixel named after the app or tag whose requests carry an account ID from its settings. */
+  | 'config-id';
 
 /** One network request, as Gambit needs it. */
 export interface NetRecord {

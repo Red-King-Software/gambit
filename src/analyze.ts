@@ -5,6 +5,7 @@
 import {appIdForHandle, createClassifier, domainLabel, nameTokens, prettifyHandle, unwrapProxy} from './attribute/classify.js';
 import {parsePage} from './attribute/html.js';
 import {inlineScripts, isShopifyScript, pastedBy, pasteOwners, scriptAt, type InlineScript} from './attribute/inline.js';
+import {pixelAccountIds, pixelOwner} from './attribute/pixels.js';
 import {gradePiece, isPiece, splitTime, verdict} from './grade.js';
 import {findLeftovers} from './leftovers.js';
 import {themeAndMedia, type LcpInput} from './media.js';
@@ -190,6 +191,18 @@ export function analyze(run: RunInput): Analysis {
       if (block) urlEntry(p, `${run.documentUrl}#inline-${block.handle}`, a).mainThreadMs += slice.ms;
       else if (a.evidence === 'pasted-code') urlEntry(p, `${run.documentUrl}#pasted-${scriptName(script!, scripts)}`, a).mainThreadMs += slice.ms;
     }
+  }
+
+  // App pixels take the name of the app or tag whose requests carry an ID from their settings
+  // (src/attribute/pixels.ts). They stay apart: the evidence is weaker than a block or a request.
+  const accountIds = pixelAccountIds(run.html);
+  for (const p of pieces.values()) {
+    if (p.kind !== 'app' || !p.id.startsWith('pixel:')) continue;
+    const ids = accountIds.get(p.id.slice('pixel:'.length));
+    const owner = ids && pixelOwner(ids, run.records, run.documentUrl, r => classifier.classify(r.url, r));
+    if (!owner) continue;
+    p.name = `Pixel · ${pieces.get(owner.id)?.name ?? owner.name}`;
+    p.evidence.push('config-id');
   }
 
   // Apps found in the HTML but with nothing measured are still listed, at zero.

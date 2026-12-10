@@ -334,7 +334,8 @@ patrones en tiendas reales (en inglés).
   reconocen por los dominios de sus proveedores. El informe lo avisa.
 - Los nombres de las apps salen del identificador del bloque en el HTML (`judge-me-reviews` pasa a
   "Judge Me Reviews") y pueden no coincidir exactamente con la App Store. Los píxeles web aparecen
-  por su número, porque la página no dice de qué app son.
+  por su número, porque la página no dice de qué app son, salvo que un ID de cuenta de su
+  configuración aparezca en las peticiones de exactamente una app o etiqueta de la página.
 
 </details>
 

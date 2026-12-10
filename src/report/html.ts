@@ -82,6 +82,7 @@ export function ownerLabel(p: Pick<Piece, 'kind' | 'name'>, report: Pick<Report,
 function localName(name: string, t: Strings): string {
   let m: RegExpExecArray | null;
   if ((m = /^App pixel (\S+)$/.exec(name))) return t.names.appPixel(m[1]!);
+  if ((m = /^Pixel · (.+)$/.exec(name))) return t.names.namedPixel(localName(m[1]!, t));
   if ((m = /^Custom pixel (\S+)$/.exec(name))) return t.names.customPixel(m[1]!);
   if ((m = /^App extension (\S+)$/.exec(name))) return t.names.appExtension(m[1]!);
   if ((m = /^App proxy (\S+)$/.exec(name))) return t.names.appProxy(m[1]!);
@@ -89,7 +90,7 @@ function localName(name: string, t: Strings): string {
 }
 
 /** Strongest evidence first: the one shown under the name. */
-const EVIDENCE_RANK: Evidence[] = ['app-block', 'extension', 'scripttag', 'web-pixel', 'app-proxy', 'third-party-web', 'name-match', 'initiator', 'pasted-code', 'host', 'video-player', 'theme-path', 'shopify', 'document'];
+const EVIDENCE_RANK: Evidence[] = ['app-block', 'extension', 'scripttag', 'web-pixel', 'config-id', 'app-proxy', 'third-party-web', 'name-match', 'initiator', 'pasted-code', 'host', 'video-player', 'theme-path', 'shopify', 'document'];
 function mainEvidence(p: Pick<Piece, 'evidence'>): Evidence | undefined {
   return EVIDENCE_RANK.find(e => p.evidence.includes(e)) ?? p.evidence[0];
 }
