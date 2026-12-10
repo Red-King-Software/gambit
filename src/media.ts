@@ -64,7 +64,9 @@ export function themeAndMedia(pieces: Piece[], lcp: LcpInput | undefined, ownerO
   for (const p of pieces) {
     if (isPiece(p)) continue;
     for (const u of p.urls) {
-      const type = mediaType(u.url, u.resourceType);
+      // Every file of a video player the theme placed (its scripts, frames and stream) is part of the video.
+      const player = u.evidence === 'video-player';
+      const type = player ? 'video' : mediaType(u.url, u.resourceType);
       const group = type ? groupOf[type] : p.kind === 'theme' && isCode(u.url, u.resourceType) ? result.themeCode : undefined;
       if (!group) continue;
       const g = gradePiece(u);
@@ -77,6 +79,7 @@ export function themeAndMedia(pieces: Piece[], lcp: LcpInput | undefined, ownerO
         mainThreadMs: u.mainThreadMs,
         grade: g.grade,
         ...(g.reason ? {gradeReason: g.reason} : {}),
+        ...(player ? {videoPlayer: true as const} : {}),
       });
       group.count += 1;
       group.transferBytes += u.transferBytes;
@@ -102,6 +105,7 @@ function lcpElement(lcp: LcpInput, ownerOf: (url: string) => Piece | undefined):
     element.ownerKind = owner.kind;
   }
   if (entry) element.transferBytes = entry.transferBytes;
+  if (entry?.evidence === 'video-player') element.videoPlayer = true;
   // Chrome reports the first frame of a video as an image.
   if (element.type === 'image' && mediaType(lcp.url, entry?.resourceType ?? '') === 'video') element.type = 'video';
   return element;

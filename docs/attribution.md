@@ -39,7 +39,8 @@ Shopify wraps every app block and app embed in comments:
 
 Every URL inside the block belongs to that app, and so does the rest of that vendor: the same
 third-party-web entity, root domain or host (shared hosting such as `cloudfront.net` is claimed by
-full host only). If two apps claim the same vendor, nobody gets it.
+full host only). If two apps claim the same vendor, nobody gets it. Files of public library CDNs
+(rule 9) and video players (rule 11) are claimed one by one, never the whole vendor.
 
 Inline scripts inside a block also count for the app: Chrome records the line and column of every
 script it runs, and Gambit checks whether that position falls inside a block.
@@ -131,7 +132,23 @@ it, for example `rebuyengine.com` and `rebuy-personalization-engine`. Common wor
 marketing, sms, google, facebook...) are ignored so they cannot link anything on their own. These
 links are labelled "matched by name" in the report.
 
-### 11. Everything else
+### 11. Video players
+
+A YouTube, Vimeo, Wistia, Brightcove or Vidyard player is a known vendor, but a theme section with
+a video uses one as often as an app does. So a player goes with whoever loaded it:
+
+- the app whose block holds it or whose script loaded it;
+- the theme, when the page's own HTML or the theme's code placed it. The player, its scripts and
+  its video stream then go to the *Videos* group of the theme and media section, labelled "Theme
+  video player", and do not count towards the verdict;
+- the player's name, as a tag, when a tag manager or nothing known loaded it.
+
+**Seen:** on 10 December 2026, on 35 pages of 12 stores with a Liquid theme, video players appeared
+on 2 stores, both placed by the page's HTML. On one home page a background video from Vimeo
+downloaded 4.3 MB while the page loaded, with almost no processor time. Counted as a tag, it made
+the apps look too heavy on its own.
+
+### 12. Everything else
 
 Known vendors from [third-party-web](https://github.com/patrickhulce/third-party-web) become
 third-party tags under their name. An unknown host loaded by an app's script belongs to that app
@@ -149,3 +166,5 @@ a tag manager loaded it: the report should name the vendor, not the container.
 - A library loaded by one app and then used by others (a shared jQuery) counts for the app that
   loaded it: Chrome ties the time to the library's file.
 - Headless storefronts have no app blocks: apps are recognised only by their vendors.
+- Requests that a theme's video player makes to other known vendors (an ad or analytics service
+  inside a YouTube player, for instance) are still tags under that vendor's name.

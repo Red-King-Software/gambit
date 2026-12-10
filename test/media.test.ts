@@ -111,6 +111,28 @@ describe('theme and media', () => {
     expect(run().themeAndMedia.lcp).toBeUndefined();
   });
 
+  it('moves a video player placed by the theme to the videos, out of the verdict', () => {
+    const PLAYER = 'https://player.vimeo.com/progressive_redirect/playback/1/rendition/720p/file.mp4';
+    const STREAM = 'https://download-video-ak.vimeocdn.com/v3-1/playback/abc/file.mp4';
+    const SCRIPT = 'https://www.youtube.com/iframe_api';
+    const withPlayer = [
+      ...RECORDS,
+      rec(PLAYER, {resourceType: 'Other', transferSize: 1024, initiatorUrl: PAGE}),
+      rec(STREAM, {resourceType: 'Media', transferSize: 4300 * 1024, initiatorUrl: PLAYER}),
+      rec(SCRIPT, {resourceType: 'Script', transferSize: 8 * 1024, initiatorUrl: PAGE}),
+    ];
+    const r = analyze({finalUrl: PAGE, documentUrl: PAGE, html: HTML, records: withPlayer, mainThreadByUrl: MAIN_THREAD, inline: []});
+    const without = analyze({finalUrl: PAGE, documentUrl: PAGE, html: HTML, records: RECORDS, mainThreadByUrl: MAIN_THREAD, inline: []});
+    expect(r.pieces.some(p => /vimeo|youtube/i.test(p.name))).toBe(false);
+    expect(r.verdict).toBe(without.verdict);
+    const videos = r.themeAndMedia.videos.files;
+    expect(urls(videos)).toEqual(expect.arrayContaining([STREAM, PLAYER, SCRIPT]));
+    expect(videos.find(f => f.url === STREAM)).toMatchObject({ownerKind: 'theme', grade: 'very-heavy', gradeReason: 'transfer', videoPlayer: true});
+    expect(urls(r.themeAndMedia.themeCode.files)).not.toContain(SCRIPT);
+    const lcp = analyze({finalUrl: PAGE, documentUrl: PAGE, html: HTML, records: withPlayer, mainThreadByUrl: MAIN_THREAD, inline: [], lcp: {type: 'image', url: STREAM}});
+    expect(lcp.themeAndMedia.lcp).toMatchObject({type: 'video', ownerKind: 'theme', videoPlayer: true});
+  });
+
   it('does not change the verdict or the totals', () => {
     const without = analyze({finalUrl: PAGE, documentUrl: PAGE, html: HTML, records: RECORDS, mainThreadByUrl: MAIN_THREAD, inline: []});
     const withMedia = analyze({finalUrl: PAGE, documentUrl: PAGE, html: HTML, records: RECORDS, mainThreadByUrl: MAIN_THREAD, inline: [], lcp: {type: 'image', url: HERO}});

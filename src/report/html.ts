@@ -89,7 +89,7 @@ function localName(name: string, t: Strings): string {
 }
 
 /** Strongest evidence first: the one shown under the name. */
-const EVIDENCE_RANK: Evidence[] = ['app-block', 'extension', 'scripttag', 'web-pixel', 'app-proxy', 'third-party-web', 'name-match', 'initiator', 'host', 'theme-path', 'shopify', 'document'];
+const EVIDENCE_RANK: Evidence[] = ['app-block', 'extension', 'scripttag', 'web-pixel', 'app-proxy', 'third-party-web', 'name-match', 'initiator', 'host', 'video-player', 'theme-path', 'shopify', 'document'];
 function mainEvidence(p: Pick<Piece, 'evidence'>): Evidence | undefined {
   return EVIDENCE_RANK.find(e => p.evidence.includes(e)) ?? p.evidence[0];
 }
@@ -117,7 +117,8 @@ function urlList(p: Piece, t: Strings, lang: Lang): string {
 }
 
 /** Who loaded a file of the theme and media section: an app or tag by name, the theme, Shopify... */
-export function mediaOwner(f: {ownerId?: string}, report: Pick<Report, 'facts' | 'pieces'>, t: Strings): string | null {
+export function mediaOwner(f: {ownerId?: string; videoPlayer?: true}, report: Pick<Report, 'facts' | 'pieces'>, t: Strings): string | null {
+  if (f.videoPlayer) return t.media.themePlayer;
   const piece = report.pieces.find(p => p.id === f.ownerId);
   if (!piece) return null;
   return isPiece(piece) || piece.kind === 'theme' ? ownerLabel(piece, report, t) : t.kind[piece.kind];

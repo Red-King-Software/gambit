@@ -242,6 +242,63 @@ describe('public library CDNs', () => {
   });
 });
 
+describe('video players', () => {
+  const APP = 'https://cdn.video-gallery.test/app.js';
+  const GTM = 'https://www.googletagmanager.com/gtm.js?id=GTM-TEST';
+  const THEME = 'https://www.example-store.com/cdn/shop/t/12/assets/theme.js';
+  const YT_API = 'https://www.youtube.com/iframe_api';
+  const YT_WIDGET = 'https://www.youtube.com/s/player/98ec7f09/www-widgetapi.vflset/www-widgetapi.js';
+  const VIMEO = 'https://player.vimeo.com/progressive_redirect/playback/1/rendition/720p/file.mp4';
+  const VIMEO_STREAM = 'https://download-video-ak.vimeocdn.com/v3-1/playback/abc/file.mp4';
+  const rec = (url: string, initiatorUrl?: string, resourceType = 'Script'): NetRecord => ({url, resourceType, statusCode: 200, failed: false, transferSize: 1, initiatorUrl});
+  const c = createClassifier({
+    pageUrl: PAGE,
+    documentUrl: PAGE,
+    facts: parsePage(
+      '<!-- BEGIN app block: shopify://apps/video-gallery/blocks/x/1 --><script src="https://cdn.video-gallery.test/app.js"></script>' +
+        '<iframe src="https://www.youtube.com/embed/APPVIDEO"></iframe><!-- END app block -->',
+      PAGE,
+    ),
+    records: [
+      rec(APP),
+      rec(GTM),
+      rec(THEME),
+      rec(YT_API, PAGE),
+      rec(YT_WIDGET, YT_API),
+      rec('https://cdn.player-helper.test/helper.js', YT_WIDGET),
+      rec(VIMEO, PAGE, 'Other'),
+      rec(VIMEO_STREAM, VIMEO, 'Media'),
+      rec('https://i.ytimg.com/vi/THEMEVIDEO/hqdefault.jpg', THEME, 'Image'),
+      rec('https://www.youtube.com/embed/APPVIDEO', PAGE, 'Document'),
+      rec('https://www.youtube.com/embed/THEMEVIDEO', PAGE, 'Document'),
+      rec('https://player.vimeo.com/video/2', APP, 'Document'),
+      rec('https://fast.wistia.com/assets/external/E-v1.js', GTM),
+    ],
+  });
+
+  it('gives a player placed by the page or the theme to the theme, with everything it loads', () => {
+    for (const url of [YT_API, YT_WIDGET, VIMEO, VIMEO_STREAM, 'https://i.ytimg.com/vi/THEMEVIDEO/hqdefault.jpg', 'https://www.youtube.com/embed/THEMEVIDEO']) {
+      expect(c.classify(url), url).toMatchObject({id: 'theme', kind: 'theme', evidence: 'video-player'});
+    }
+    // An unknown host the theme's player loads is part of that video.
+    expect(c.classify('https://cdn.player-helper.test/helper.js')).toMatchObject({id: 'theme', evidence: 'video-player'});
+  });
+
+  it('gives a player loaded by an app to that app', () => {
+    expect(c.classify('https://player.vimeo.com/video/2')).toMatchObject({id: 'app:video-gallery', kind: 'app', evidence: 'initiator'});
+  });
+
+  it('lets an app block claim its own player, not the whole video service', () => {
+    expect(c.classify('https://www.youtube.com/embed/APPVIDEO')).toMatchObject({id: 'app:video-gallery', evidence: 'app-block'});
+    expect(c.classify('https://www.youtube.com/embed/THEMEVIDEO')?.id).toBe('theme');
+  });
+
+  it('keeps the name of the player when a tag manager or nothing known loaded it', () => {
+    expect(c.classify('https://fast.wistia.com/assets/external/E-v1.js')).toMatchObject({id: 'tag:wistia', kind: 'tag'});
+    expect(c.classify('https://www.youtube.com/embed/LONE')).toMatchObject({id: 'tag:youtube', kind: 'tag', evidence: 'third-party-web'});
+  });
+});
+
 describe('helpers', () => {
   it('unwraps proxied URLs', () => {
     expect(unwrapProxy('https://cdn.shopify.com/proxy/0123456789abcdef0123/apps.x.test/a.js?b=1')).toBe('https://apps.x.test/a.js?b=1');

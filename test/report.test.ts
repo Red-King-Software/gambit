@@ -182,6 +182,19 @@ describe('HTML report', () => {
     expect(renderHtml(old)).not.toContain('media-title');
   });
 
+  it('says when a video comes from a player the theme placed', () => {
+    const r = report('es');
+    const url = 'https://download-video-ak.vimeocdn.com/v3-1/playback/abc/file.mp4';
+    const file = {url, ownerId: 'theme', ownerKind: 'theme' as const, resourceType: 'Media', transferBytes: 4300 * 1024, mainThreadMs: 0, grade: 'very-heavy' as const, gradeReason: 'transfer' as const, videoPlayer: true as const};
+    r.themeAndMedia!.videos = {count: 1, transferBytes: file.transferBytes, mainThreadMs: 0, files: [file]};
+    r.themeAndMedia!.lcp = {type: 'video', url, transferBytes: file.transferBytes, ownerId: 'theme', ownerKind: 'theme', videoPlayer: true};
+    const html = renderHtml(r);
+    const section = html.slice(html.indexOf('id="media-title"'), html.indexOf('id="other-title"'));
+    expect(section).toContain('<span>Reproductor del tema</span>');
+    expect(section).toMatch(/es un vídeo: file\.mp4 \(4,2\sMB, Reproductor del tema\)\./);
+    expect(renderTerminal(r, {color: false})).toMatch(/file\.mp4 +Reproductor del tema +4,2\sMB/);
+  });
+
   it('weighs files with words that agree with “archivo” in Spanish', () => {
     const html = renderHtml(report('es'));
     const section = html.slice(html.indexOf('id="media-title"'), html.indexOf('id="other-title"'));
