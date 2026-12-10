@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {analyze} from '../src/analyze.js';
-import {isAccountId, pixelAccountIds} from '../src/attribute/pixels.js';
+import {hasWord, isAccountId, pixelAccountIds} from '../src/attribute/pixels.js';
 import {strings} from '../src/i18n.js';
 import {ownerLabel} from '../src/report/html.js';
 import {PAGE, rec} from './fixtures/store.js';
@@ -24,6 +24,15 @@ describe('account IDs in pixel settings', () => {
     ['AbC', false],
   ])('%s → %s', (value, expected) => {
     expect(isAccountId(value)).toBe(expected);
+  });
+
+  it('finds an ID only as a whole word', () => {
+    expect(hasWord('https://x.test/AbCdEf/a.js', 'AbCdEf')).toBe(true);
+    expect(hasWord('https://x.test/a.js?id=AbCdEf', 'AbCdEf')).toBe(true);
+    expect(hasWord('https://x.test/xAbCdEf.js', 'AbCdEf')).toBe(false);
+    expect(hasWord('https://x.test/AbCdEf1.js?k=AbCdEf', 'AbCdEf')).toBe(true);
+    expect(hasWord('https://x.test/G-AB12CD.js', 'G-AB12CD')).toBe(true);
+    expect(hasWord('https://x.test/a.js', 'AbCdEf')).toBe(false);
   });
 
   it('reads them from the settings of app pixels only, nested or not', () => {

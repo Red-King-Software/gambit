@@ -50,16 +50,24 @@ export function pixelAccountIds(html: string): Map<string, string[]> {
 
 const PIXEL_REQUEST = /\/web-pixels@|\/wpm@/i;
 
+const isWordChar = (ch: string | undefined): boolean => ch !== undefined && /[A-Za-z0-9]/.test(ch);
+
+/** Whether `id` appears in `text` as a whole word: no letter or digit right before or after it. */
+export function hasWord(text: string, id: string): boolean {
+  for (let at = text.indexOf(id); at >= 0; at = text.indexOf(id, at + 1)) {
+    if (!isWordChar(text[at - 1]) && !isWordChar(text[at + id.length])) return true;
+  }
+  return false;
+}
+
 /** Whether `id` appears in the URL as a whole word, as it is or decoded. */
 function inUrl(url: string, id: string): boolean {
-  let decoded = url;
+  if (hasWord(url, id)) return true;
   try {
-    decoded = decodeURIComponent(url);
+    return hasWord(decodeURIComponent(url), id);
   } catch {
-    /* keep it as it is */
+    return false;
   }
-  const word = new RegExp(`(^|[^A-Za-z0-9])${id.replace(/-/g, '\\-')}([^A-Za-z0-9]|$)`);
-  return word.test(url) || word.test(decoded);
 }
 
 /**
