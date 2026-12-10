@@ -14,6 +14,15 @@ All notable changes to Gambit are recorded here. The format follows
   scale. The section also names the largest element on screen (LCP), an image, a video or text,
   with its size and who loaded it. It does not change the verdict.
 
+### Changed
+
+- Measuring is faster. Gambit asks Lighthouse only for the audits it reads and skips the
+  full-page screenshot. On three public stores a mobile run took 17% less time (median of six
+  runs, about 5 seconds less), and one store measured on mobile and desktop went from 55 to 40
+  seconds. Scores, metrics and verdicts come out the same, within the usual difference between
+  runs. Lighthouse no longer records which JavaScript and CSS the page uses while it loads, so some
+  apps take a few tens of milliseconds less than with earlier versions.
+
 ### Fixed
 
 - Videos uploaded to the store (`cdn.shopify.com/videos/c/...` and `/cdn/shop/videos/...`) are store
