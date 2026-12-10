@@ -15,7 +15,10 @@
  *     whoever loaded it, and to the theme when the page's own HTML did. Otherwise, the CDN's name.
  *  8. Vendors (third-party-web entity, root domain or host) claimed by an app's block or ScriptTag.
  *  9. A vendor whose name matches exactly one installed app (`rebuyengine.com` and `rebuy-...`).
- * 10. Known third parties (third-party-web) become tags; anything else belongs to the app that
+ * 10. Video players (YouTube, Vimeo, Wistia...) go with whoever loaded them: the app, or the theme
+ *     when the page's HTML or the theme's code placed the player. A player in an app block claims
+ *     that file only. Loaded by a tag manager or by nothing known, a player is a tag with its name.
+ * 11. Known third parties (third-party-web) become tags; anything else belongs to the app that
  *     loaded it (initiator chain), and otherwise becomes a tag named after its domain.
  */
 import thirdPartyWeb from 'third-party-web';
@@ -36,6 +39,13 @@ const SHARED_ENTITY_CATEGORIES = new Set(['cdn', 'hosting']);
  */
 const LIBRARY_CDN =
   /(?:^|\.)(?:jsdelivr\.net|unpkg\.com|npmcdn\.com|jquery\.com|bootstrapcdn\.com|aspnetcdn\.com|jspm\.io|typekit\.net|fontawesome\.com)$|^(?:cdnjs\.cloudflare\.com|ajax\.googleapis\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|esm\.sh)$/i;
+/**
+ * Video players (third-party-web entities). A theme section with a video uses them as often as an
+ * app does, so the vendor alone does not make a player a tag. JW Player is left out: third-party-web
+ * files it under advertising.
+ */
+const VIDEO_PLAYERS = new Set(['YouTube', 'Google Video', 'Vimeo', 'Wistia', 'Brightcove', 'Vidyard']);
+const isVideoPlayer = (url: string): boolean => VIDEO_PLAYERS.has(getEntity(url)?.name ?? '');
 const IGNORED = /^(_lighthouse-eval\.js|chrome-extension:|data:|blob:|about:)/;
 const BROWSER_KEYS = new Set(['Unattributable', 'Browser', 'Browser GC']);
 
@@ -59,7 +69,7 @@ const STOP_WORDS = new Set([
   'products', 'cart', 'chat', 'live', 'consent', 'cookie', 'cookies', 'gdpr', 'popup', 'popups', 'upsell',
   'sales', 'sale', 'loyalty', 'rewards', 'referrals', 'search', 'filter', 'filters', 'analytics',
   'conversion', 'smart', 'engine', 'personalization', 'plus', 'free', 'easy', 'order', 'orders', 'limits',
-  'button', 'buttons', 'page', 'pages', 'form', 'forms', 'video', 'videos', 'social', 'google', 'facebook',
+  'button', 'buttons', 'page', 'pages', 'form', 'forms', 'video', 'videos', 'youtube', 'vimeo', 'social', 'google', 'facebook',
   'meta', 'instagram', 'tiktok', 'pinterest', 'snapchat', 'amazon', 'microsoft', 'bing', 'twitter',
   'reddit', 'wishlist', 'bundle', 'bundles', 'subscription', 'subscriptions', 'testing', 'helpdesk',
   'recommendations', 'assistant', 'widget', 'widgets', 'core', 'global', 'main', 'script', 'scripts',
@@ -244,8 +254,9 @@ export function createClassifier(input: ClassifierInput): Classifier {
       }
       if (SHOPIFY_HOSTS.test(host)) continue;
       exact.set(normalizeUrl(url), claim);
-      // A file on a public library CDN claims that file, never the rest of the CDN.
-      if (!LIBRARY_CDN.test(host)) for (const key of claimKeys(url)) claimKey(key, claim);
+      // A file on a public library CDN, or a video player, claims that file, never the rest of the
+      // CDN or of the video service, which the theme may use too.
+      if (!LIBRARY_CDN.test(host) && !isVideoPlayer(url)) for (const key of claimKeys(url)) claimKey(key, claim);
     }
   }
 
@@ -262,7 +273,7 @@ export function createClassifier(input: ClassifierInput): Classifier {
       : {id: `scripttag:${vendor.toLowerCase()}`, name: vendor, evidence: 'scripttag'};
     exact.set(normalizeUrl(url), claim);
     exact.set(normalizeUrl(raw), claim);
-    if (!LIBRARY_CDN.test(host)) for (const key of claimKeys(url)) claimKey(key, claim);
+    if (!LIBRARY_CDN.test(host) && !isVideoPlayer(url)) for (const key of claimKeys(url)) claimKey(key, claim);
     if (!viaBlock) {
       candidates.push({claim, tokens: nameTokens(`${domainLabel(url)} ${vendor}`), compact: domainLabel(url)});
     }
@@ -387,9 +398,11 @@ export function createClassifier(input: ClassifierInput): Classifier {
     const claimedVendor = vendorClaim(url);
     if (claimedVendor) return claimedVendor;
     if (entity) {
-      return (
-        vendorNameMatch(url, entity) ?? {id: `tag:${entity.name.toLowerCase()}`, kind: 'tag', name: entity.name, evidence: 'third-party-web'}
-      );
+      const named = vendorNameMatch(url, entity);
+      if (named) return named;
+      // A video player goes with whoever placed it, through the initiator chain.
+      if (VIDEO_PLAYERS.has(entity.name)) return 'pending';
+      return {id: `tag:${entity.name.toLowerCase()}`, kind: 'tag', name: entity.name, evidence: 'third-party-web'};
     }
     return 'pending';
   };
@@ -450,6 +463,19 @@ export function createClassifier(input: ClassifierInput): Classifier {
     }
     return null;
   };
+  /**
+   * A video player placed by the page's HTML or the theme belongs to the theme, marked as a video
+   * player so the report can say why. One loaded by an app or by Shopify stays with it. One loaded by
+   * a tag (a tag manager) keeps the player's name, as any vendor a tag manager loads.
+   */
+  const playerOwner = (parent: Attribution): Attribution | null => {
+    if (parent.kind === 'page' || parent.kind === 'theme') {
+      return {id: 'theme', kind: 'theme', name: parent.kind === 'theme' ? parent.name : facts.headless ? 'Storefront code' : 'Theme', evidence: 'video-player'};
+    }
+    if (parent.kind === 'shopify') return shopify('initiator');
+    if (parent.kind === 'app') return {...parent, evidence: 'initiator', blockPattern: undefined};
+    return null;
+  };
   /** A library CDN file whose loader is unknown keeps the CDN's name ("JSDelivr CDN"). */
   const libraryCdn = (url: string): Attribution => {
     const entity = getEntity(url);
@@ -473,6 +499,7 @@ export function createClassifier(input: ClassifierInput): Classifier {
       result = null;
       const url = unwrapProxy(rawUrl);
       const library = LIBRARY_CDN.test(hostOf(url));
+      const player = isVideoPlayer(url);
       const rec = recordByUrl.get(rawUrl);
       // A library goes with its loader only when that is a real address, not `webpack://` from a
       // source map, which would become a tag named after a file.
@@ -483,13 +510,18 @@ export function createClassifier(input: ClassifierInput): Classifier {
         resolving.delete(rawUrl);
         if (library) {
           result = parent && libraryOwner(parent, url);
+        } else if (player) {
+          result = parent && playerOwner(parent);
         } else if (parent?.kind === 'app') {
           result = {...parent, evidence: 'initiator', blockPattern: undefined};
           const ext = EXTENSION_PATH.exec(url);
           if (ext) result.blockPattern = `*/extensions/${ext[1]}/*`;
+        } else if (parent?.evidence === 'video-player') {
+          // Whatever a theme's video player loads is part of that video.
+          result = parent;
         }
       }
-      result ??= library ? libraryCdn(url) : fallback(rawUrl);
+      result ??= library || player ? libraryCdn(url) : fallback(rawUrl);
     }
     cache.set(rawUrl, result);
     return result;

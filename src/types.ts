@@ -35,7 +35,9 @@ export type Evidence =
   | 'host'
   | 'theme-path'
   | 'shopify'
-  | 'document';
+  | 'document'
+  /** A video player (YouTube, Vimeo...) placed by the page's HTML or the theme, not by an app. */
+  | 'video-player';
 
 /** One network request, as Gambit needs it. */
 export interface NetRecord {
@@ -188,6 +190,8 @@ export interface MediaFile {
   grade: Grade;
   /** Why this grade (which threshold was crossed). */
   gradeReason?: 'main-thread' | 'transfer';
+  /** A file of a video player (YouTube, Vimeo...) placed by the page's HTML or the theme. */
+  videoPlayer?: true;
 }
 
 /** All the files of one kind: the theme's code, or the images, videos or fonts of the page. */
@@ -213,6 +217,8 @@ export interface LcpElement {
   transferBytes?: number;
   ownerId?: string;
   ownerKind?: Kind;
+  /** The element is the video of a player that the page's HTML or the theme placed. */
+  videoPlayer?: true;
 }
 
 /**

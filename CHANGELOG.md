@@ -16,6 +16,12 @@ All notable changes to Gambit are recorded here. The format follows
 
 ### Changed
 
+- Video players (YouTube, Vimeo, Wistia, Brightcove, Vidyard) that the page or the theme places are
+  part of the theme and media section, in *Videos*, labelled "Theme video player". They are no
+  longer tags, so they do not count towards the verdict. A player that an app loads stays with that
+  app, and one that a tag manager loads is still a tag. In the JSON their files carry
+  `videoPlayer: true` and the evidence is `video-player`. On one public store, a background video of
+  the theme turned the verdict from *Apps are heavy* into *Apps are too heavy* on its own.
 - Measuring is faster. Gambit asks Lighthouse only for the audits it reads and skips the
   full-page screenshot. On three public stores a mobile run took 17% less time (median of six
   runs, about 5 seconds less), and one store measured on mobile and desktop went from 55 to 40

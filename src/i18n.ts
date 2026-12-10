@@ -99,6 +99,8 @@ export interface Strings {
     fileCount: (n: number) => string;
     /** Terminal: title of the list of the heaviest files. */
     heaviest: string;
+    /** Who loaded a file of a video player that the page's HTML or the theme placed (short: a table column). */
+    themePlayer: string;
     /** The Largest Contentful Paint element; `time` is when it appeared, if known. */
     lcpImage: (time: string | null, file: string | null, size: string | null, owner: string | null) => string;
     lcpVideo: (time: string | null, file: string | null, size: string | null, owner: string | null) => string;
@@ -288,6 +290,7 @@ const en: Strings = {
     'theme-path': 'theme files',
     shopify: 'Shopify',
     document: 'HTML document',
+    'video-player': 'video player placed by the theme',
   },
   shareSummary: (pieces, percent) =>
     pieces === 0
@@ -335,6 +338,7 @@ const en: Strings = {
     files: 'Files',
     fileCount: n => (n === 1 ? '1 file' : `${n} files`),
     heaviest: 'Heaviest files',
+    themePlayer: 'Theme video player',
     lcpImage: (time, file, size, owner) =>
       `The largest element on screen${time ? `, painted at ${time},` : ''} is an image${file ? `: ${file}` : ''}${size || owner ? ` (${[size, owner].filter(Boolean).join(', ')})` : ''}.`,
     lcpVideo: (time, file, size, owner) =>
@@ -609,6 +613,7 @@ const es: Strings = {
     'theme-path': 'archivos del tema',
     shopify: 'Shopify',
     document: 'documento HTML',
+    'video-player': 'reproductor de vídeo puesto por el tema',
   },
   shareSummary: (pieces, percent) =>
     pieces === 0
@@ -656,6 +661,7 @@ const es: Strings = {
     files: 'Archivos',
     fileCount: n => (n === 1 ? '1 archivo' : `${n} archivos`),
     heaviest: 'Archivos más pesados',
+    themePlayer: 'Reproductor del tema',
     lcpImage: (time, file, size, owner) =>
       `El elemento más grande de la pantalla${time ? `, que aparece a los ${time},` : ''} es una imagen${file ? `: ${file}` : ''}${size || owner ? ` (${[size, owner].filter(Boolean).join(', ')})` : ''}.`,
     lcpVideo: (time, file, size, owner) =>
