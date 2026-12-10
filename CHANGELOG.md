@@ -6,6 +6,8 @@ All notable changes to Gambit are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added
 
 - A *Theme and media* section in the terminal, HTML and PDF reports, and `themeAndMedia` in the
@@ -32,7 +34,8 @@ All notable changes to Gambit are recorded here. The format follows
   longer tags, so they do not count towards the verdict. A player that an app loads stays with that
   app, and one that a tag manager loads is still a tag. In the JSON their files carry
   `videoPlayer: true` and the evidence is `video-player`. On one public store, a background video of
-  the theme turned the verdict from *Apps are heavy* into *Apps are too heavy* on its own.
+  the theme was enough on its own to make the verdict *Apps are too heavy*. It is now *Apps are
+  heavy*.
 - Measuring is faster. Gambit asks Lighthouse only for the audits it reads and skips the
   full-page screenshot. On three public stores a mobile run took 17% less time (median of six
   runs, about 5 seconds less), and one store measured on mobile and desktop went from 55 to 40
@@ -141,6 +144,7 @@ First public version.
 - Unit tests for attribution, grading, leftovers, impact and reports, an accessibility check
   (`npm run test:a11y`), and live tests against real public Shopify stores (`npm run test:live`).
 
-[Unreleased]: https://github.com/Red-King-Software/gambit/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Red-King-Software/gambit/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Red-King-Software/gambit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Red-King-Software/gambit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Red-King-Software/gambit/releases/tag/v0.1.0
