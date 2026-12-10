@@ -89,7 +89,7 @@ function localName(name: string, t: Strings): string {
 }
 
 /** Strongest evidence first: the one shown under the name. */
-const EVIDENCE_RANK: Evidence[] = ['app-block', 'extension', 'scripttag', 'web-pixel', 'app-proxy', 'third-party-web', 'name-match', 'initiator', 'host', 'video-player', 'theme-path', 'shopify', 'document'];
+const EVIDENCE_RANK: Evidence[] = ['app-block', 'extension', 'scripttag', 'web-pixel', 'app-proxy', 'third-party-web', 'name-match', 'initiator', 'pasted-code', 'host', 'video-player', 'theme-path', 'shopify', 'document'];
 function mainEvidence(p: Pick<Piece, 'evidence'>): Evidence | undefined {
   return EVIDENCE_RANK.find(e => p.evidence.includes(e)) ?? p.evidence[0];
 }

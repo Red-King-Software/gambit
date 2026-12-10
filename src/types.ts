@@ -37,7 +37,9 @@ export type Evidence =
   | 'shopify'
   | 'document'
   /** A video player (YouTube, Vimeo...) placed by the page's HTML or the theme, not by an app. */
-  | 'video-player';
+  | 'video-player'
+  /** An inline script outside app blocks whose id, globals or URLs name one app or tag of the page. */
+  | 'pasted-code';
 
 /** One network request, as Gambit needs it. */
 export interface NetRecord {

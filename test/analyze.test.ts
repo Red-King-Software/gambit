@@ -15,7 +15,7 @@ const analysis = analyze({
   records: RECORDS,
   mainThreadByUrl: MAIN_THREAD,
   inline: [
-    // Inline script inside the Judge.me block, and one in the theme's own markup.
+    // Inline script inside the Judge.me block, and Rebuy's loader pasted into the theme.
     {line: inlineLineOf('jdgm.settings'), column: 3, ms: 120},
     {line: inlineLineOf("var script = document.createElement('script')"), column: 5, ms: 40},
   ],
@@ -36,7 +36,8 @@ describe('analyze', () => {
 
   it('measures each app by its own requests and time', () => {
     const rebuy = piece('app:rebuy-personalization-engine')!;
-    expect(rebuy.mainThreadMs).toBe(1100);
+    // Its two files, and its loader pasted into the theme.
+    expect(rebuy.mainThreadMs).toBe(700 + 400 + 40);
     expect(rebuy.requests).toBe(2);
     expect(rebuy.grade).toBe('very-heavy');
     expect(piece('app:klaviyo-email-marketing-sms')!.mainThreadMs).toBe(600);
@@ -45,7 +46,13 @@ describe('analyze', () => {
   it('gives inline scripts inside an app block to that app', () => {
     const judge = piece('app:judge-me-reviews')!;
     expect(judge.mainThreadMs).toBe(120);
-    expect(piece('page')!.mainThreadMs).toBe(900 + 40);
+    expect(piece('page')!.mainThreadMs).toBe(900);
+  });
+
+  it('gives an app the loader that was pasted into the theme, and says so', () => {
+    const rebuy = piece('app:rebuy-personalization-engine')!;
+    expect(rebuy.evidence).toContain('pasted-code');
+    expect(rebuy.urls.find(u => u.evidence === 'pasted-code')).toMatchObject({url: expect.stringMatching(/#pasted-script-\d+$/), mainThreadMs: 40});
   });
 
   it('gives the inline scripts Shopify prints to Shopify', () => {
@@ -77,6 +84,12 @@ describe('analyze', () => {
     });
     expect(a.pieces.find(p => p.id === 'shopify')?.mainThreadMs).toBe(400);
     expect(a.pieces.find(p => p.id === 'page')?.mainThreadMs).toBe(20);
+  });
+
+  it('gives Shopify its ScriptTag loader', () => {
+    const html = '<html><body>\n<script>(function() { var isLoaded = false; function asyncLoad() { if (isLoaded) return; isLoaded = true; var urls = ["https://cdn.one-app.test/a.js","https://cdn.two-app.test/b.js"];\n  for (var i = 0; i < urls.length; i++) {}\n}})();</script>\n</body></html>';
+    const a = analyze({finalUrl: PAGE, documentUrl: PAGE, html, records: [], mainThreadByUrl: new Map(), inline: [{line: 3, column: 3, ms: 12}]});
+    expect(a.pieces.find(p => p.id === 'shopify')?.mainThreadMs).toBe(12);
   });
 
   it('lists every installed app block, even with nothing measured', () => {
@@ -185,5 +198,85 @@ describe('impact estimates', () => {
     expect(ids).toContain('app:rebuy-personalization-engine');
     expect(ids).not.toContain('tag:facebook');
     expect(impactCandidates(analysis.pieces, 2)).toHaveLength(2);
+  });
+});
+
+describe('code pasted into the theme', () => {
+  const GTM = 'https://www.googletagmanager.com/gtm.js?id=GTM-TEST';
+  const lines = [
+    '<html><head>',
+    '<!-- BEGIN app block: shopify://apps/okendo-reviews/blocks/widget/1 --><div id="oke-reviews-settings" data-oke-widget></div><script src="https://cdn.okendo-app.test/reviews.js"></script><!-- END app block -->',
+    '<!-- BEGIN app block: shopify://apps/consentmo-gdpr/blocks/banner/1 --><div id="cmo-banner"></div><!-- END app block -->',
+    '<!-- BEGIN app block: shopify://apps/back-in-stock/blocks/form/1 --><div id="bis-form"></div><!-- END app block -->',
+    '<!-- BEGIN app block: shopify://apps/synthia-for-example-store/blocks/x/1 --><div id="synthia-root"></div><!-- END app block -->',
+    '</head><body>',
+    '<script id="oke-widget-resize">var okeSizes = 1;</script>',
+    '<script id="consentmo-klaviyo-integration">var blocked = [];</script>',
+    '<script>var Tagalys;!function(){ var aos = 1; }();</script>',
+    `<script>(function(w,d){var s=d.createElement('script');s.src='${GTM}';d.head.appendChild(s);})(window,document);</script>`,
+    '<script>window.ExampleStore = window.ExampleStore || {}; var promo = 1;</script>',
+    `<script>window.Tagalys = 1; var u = '${GTM}';</script>`,
+    '<script id="back-to-top">var backToTop = 1;</script>',
+    "<script>var s = 'https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js'; var nav = 1;</script>",
+    "<script>var api = 'https://api.example-store.com/carousel'; var slides = 1;</script>",
+    "<script>fetch('https://abc123.execute-api.us-west-2.amazonaws.com/geo'); var geo = 1;</script>",
+    '</body></html>',
+  ];
+  const html = lines.join('\n');
+  const at = (snippet: string) => {
+    const line = lines.findIndex(l => l.includes(snippet));
+    return {line: line + 1, column: lines[line]!.indexOf(snippet) + 1};
+  };
+  const ms = (snippet: string, value: number) => ({...at(snippet), ms: value});
+  const a = analyze({
+    finalUrl: PAGE,
+    documentUrl: PAGE,
+    html,
+    records: [
+      {url: 'https://cdn.okendo-app.test/reviews.js', resourceType: 'Script', statusCode: 200, failed: false, transferSize: 1000},
+      {url: GTM, resourceType: 'Script', statusCode: 200, failed: false, transferSize: 1000},
+      {url: 'https://api.tagalys.test/v2/collections/1', resourceType: 'Fetch', statusCode: 200, failed: false, transferSize: 1000},
+      // A subdomain of the store that the Okendo block claims: it says nothing about who wrote the carousel.
+      {url: 'https://api.example-store.com/reviews', resourceType: 'Fetch', statusCode: 200, failed: false, transferSize: 1000, initiatorUrl: 'https://cdn.okendo-app.test/reviews.js'},
+      // The store's own API on shared hosting, counted as a tag: it says nothing about who wrote the script.
+      {url: 'https://abc123.execute-api.us-west-2.amazonaws.com/geo', resourceType: 'Fetch', statusCode: 200, failed: false, transferSize: 1000},
+    ],
+    mainThreadByUrl: new Map(),
+    inline: [
+      ms('var okeSizes', 200),
+      ms('var blocked', 30),
+      ms('var aos', 300),
+      ms("var s=d.createElement('script')", 2),
+      ms('var promo', 250),
+      ms('window.Tagalys = 1', 5),
+      ms('var backToTop', 7),
+      ms("var s = 'https://ajax", 9),
+      ms('var slides', 11),
+      ms('var geo', 13),
+    ],
+  });
+  const time = (id: string) => a.pieces.find(p => p.id === id)?.mainThreadMs;
+
+  it('gives a script to the app whose block uses the same id prefix', () => {
+    expect(time('app:okendo-reviews')).toBe(200);
+    expect(a.pieces.find(p => p.id === 'app:okendo-reviews')?.urls.find(u => u.evidence === 'pasted-code')?.url).toBe(`${PAGE}#pasted-oke-widget-resize`);
+  });
+
+  it('gives a script to the app its id starts with', () => {
+    expect(time('app:consentmo-gdpr')).toBe(30);
+  });
+
+  it('gives a script to the tag whose name it defines as a global', () => {
+    expect(time('tag:tagalys.test')).toBe(300);
+  });
+
+  it('gives an install snippet to the tag it loads', () => {
+    expect(time('tag:google tag manager')).toBe(2);
+  });
+
+  it('leaves the rest with the page: the store’s own name and domains, two names at once, common words, CDNs and shared hosting', () => {
+    expect(time('page')).toBe(250 + 5 + 7 + 9 + 11 + 13);
+    expect(time('app:synthia-for-example-store')).toBe(0);
+    expect(time('app:back-in-stock')).toBe(0);
   });
 });

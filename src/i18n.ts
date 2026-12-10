@@ -291,6 +291,7 @@ const en: Strings = {
     shopify: 'Shopify',
     document: 'HTML document',
     'video-player': 'video player placed by the theme',
+    'pasted-code': 'code pasted in the theme',
   },
   shareSummary: (pieces, percent) =>
     pieces === 0
@@ -614,6 +615,7 @@ const es: Strings = {
     shopify: 'Shopify',
     document: 'documento HTML',
     'video-player': 'reproductor de vídeo puesto por el tema',
+    'pasted-code': 'código pegado en el tema',
   },
   shareSummary: (pieces, percent) =>
     pieces === 0

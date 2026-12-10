@@ -46,6 +46,16 @@ const LIBRARY_CDN =
  */
 const VIDEO_PLAYERS = new Set(['YouTube', 'Google Video', 'Vimeo', 'Wistia', 'Brightcove', 'Vidyard']);
 const isVideoPlayer = (url: string): boolean => VIDEO_PLAYERS.has(getEntity(url)?.name ?? '');
+/** Whether a URL is on a public CDN for libraries and fonts, which says nothing about who chose the file. */
+export function isLibraryCdn(url: string): boolean {
+  return LIBRARY_CDN.test(hostOf(url));
+}
+
+/** Whether a URL is on hosting that many vendors and stores share (S3, CloudFront, Heroku...). */
+export function isSharedHost(url: string): boolean {
+  if (SHARED_ROOTS.has(rootDomain(url))) return true;
+  return getEntity(url)?.categories.some(c => SHARED_ENTITY_CATEGORIES.has(c)) ?? false;
+}
 const IGNORED = /^(_lighthouse-eval\.js|chrome-extension:|data:|blob:|about:)/;
 const BROWSER_KEYS = new Set(['Unattributable', 'Browser', 'Browser GC']);
 

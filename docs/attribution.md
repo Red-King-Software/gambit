@@ -96,8 +96,8 @@ loaded them; if nobody can be found, they become "App proxy /apps/<path>". **See
 | `cdn.shopify.com/oxygen-v2/...` | Storefront code (headless) |
 | `/cdn/shop/files/`, `/products/`, `/collections/`, `/videos/`... and `cdn.shopify.com/s/files/`, `cdn.shopify.com/videos/c/` | Store content |
 | `/cdn/shopifycloud/`, `/cdn/wpm/`, `cdn.shopify.com/*`, `*.shopify.com`, `*.shopifysvc.com`, `shop.app`, store endpoints such as `/cart`, `/checkouts`, `/api` | Shopify |
-| Inline scripts Shopify prints outside blocks: those marked `data-source-attribution="shopify.…"` (dynamic checkout buttons, the exit interstitial) and the loader of the web pixels manager (`var wpmLoader=`) | Shopify |
-| The HTML document (parsing, style, layout, the other inline scripts outside blocks) | Page |
+| Inline scripts Shopify prints outside blocks: those marked `data-source-attribution="shopify.…"` (dynamic checkout buttons, the exit interstitial), the loader of the web pixels manager (`var wpmLoader=`) and the loader of legacy ScriptTags (`function asyncLoad`) | Shopify |
+| The HTML document (parsing, style, layout, the inline scripts outside blocks that rule 13 does not give to an app or a tag) | Page |
 | Work Chrome does not tie to any URL | Browser |
 
 **Seen:** on 40 pages of 14 stores (December 2026), inline scripts outside app blocks took 14.1 s
@@ -155,13 +155,42 @@ third-party tags under their name. An unknown host loaded by an app's script bel
 (Gambit follows the initiator chain). Otherwise it becomes a tag named after its domain, even when
 a tag manager loaded it: the report should name the vendor, not the container.
 
+### 13. Code pasted into the theme
+
+Apps and agencies often paste code into `theme.liquid` or a snippet instead of using an app block:
+an install snippet that loads the vendor's file, a widget's helper, a library. Chrome tells Gambit
+which inline script ran, and Gambit gives a script outside app blocks to an app or a tag when its
+marks name **exactly one** app or tag already found on the same page:
+
+- its `id`: the first part names the app (`consentmo-…`), the whole id starts with the app's name
+  (`back-in-stock-…`), or the first part is the prefix that the app's own block uses for its ids and
+  `data-` attributes (`oke-widget-resize` and Okendo's `oke-reviews-settings`);
+- a global it defines with the app's or the tag's name (`var Tagalys`, `window.KiwiSizing = …`);
+- the URLs in its code, when they belong to that app or tag. The store's own domains, public
+  library CDNs and shared hosting (S3, CloudFront...) do not count: they say nothing about who wrote
+  the code.
+
+Words of the store's own name never count, since an app may be named after the store. If the marks
+name two apps or tags, or none, the script stays with the page. These scripts are labelled "code
+pasted in the theme" in the report, as a file of the page with the script's id.
+
+**Seen:** on 10 December 2026, on 35 pages of 12 stores with a Liquid theme, inline scripts outside
+app blocks and Shopify's code took 6.1 s of 504 s of processor time. These rules gave 1.3 s of it
+to 27 apps and tags. Most of it was a reviews app's widget script (up to 0.37 s on a page) and a
+search tool's library (up to 0.30 s). Another 0.16 s was the ScriptTag loader, now Shopify's.
+Checking each link by hand, a first version made three wrong ones: to an app named after the store,
+through a subdomain of the store, and through the store's own API on shared hosting. The rules
+above leave the three with the page. No verdict changed.
+
 ## Limits
 
 - Gambit sees one page load of one page (the URL you give it), on a simulated mobile device.
 - App names come from the block handle (`judge-me-reviews` becomes "Judge Me Reviews"), which may
   differ from the App Store name.
-- Code that an app or an agency pasted into theme files is part of the theme, unless it loads a
-  vendor that an app claims. The same goes for a file on a public library CDN that such code
+- Code that an app or an agency pasted into theme files is part of the theme or the page, unless
+  it loads a vendor that an app claims, or it is an inline script whose marks name one app or tag
+  of the page (rule 13). Pasted code of an app that loads nothing else on the page, or that carries
+  no mark, stays with the page. The same goes for a file on a public library CDN that such code
   loads.
 - A library loaded by one app and then used by others (a shared jQuery) counts for the app that
   loaded it: Chrome ties the time to the library's file.
