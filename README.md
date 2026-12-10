@@ -314,8 +314,9 @@ patterns on real stores.
 - Results change from run to run. Compare runs made on the same machine and network.
 - Web pixels run in sandboxes (web workers or isolated iframes), so they barely use the page's main
   thread. Their requests and bytes still count.
-- Code that an app or an agency pasted directly into theme files counts as theme, unless it loads a
-  vendor Gambit can tie to an app.
+- Code that an app or an agency pasted directly into theme files counts as theme or page. An inline
+  script counts for an app or a tag only when its id, a global it defines or its URLs name exactly
+  one found on the same page.
 - Headless storefronts (Hydrogen and similar) have no app blocks, so apps are recognised only by
   their vendors' domains. Gambit says so in the report.
 - App names come from the block handle in the HTML (`judge-me-reviews` becomes "Judge Me Reviews")

@@ -195,8 +195,9 @@ const toc: [string, string][] = [
       mediciones hechas en la misma máquina y la misma red.
     </li>
     <li>
-      El código que una app o una agencia pegó en los archivos del tema cuenta como tema, salvo que cargue un proveedor que
-      Gambit pueda asociar a una app.
+      El código que una app o una agencia pegó en los archivos del tema cuenta como tema o página. Un script en línea solo
+      cuenta para una app o una etiqueta si su id, una variable global que define o sus URL nombran exactamente una de las
+      que hay en la misma página.
     </li>
     <li>Una librería que carga una app y usan otras (un jQuery compartido) cuenta para la app que la cargó.</li>
     <li>Las tiendas headless no tienen bloques de app, así que las apps solo se reconocen por los dominios de sus proveedores.</li>

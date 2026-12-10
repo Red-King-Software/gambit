@@ -16,6 +16,12 @@ All notable changes to Gambit are recorded here. The format follows
 
 ### Changed
 
+- Code that an app or a tag pasted into the theme counts for it. An inline script outside app
+  blocks goes to an app or a tag when its marks name exactly one already found on the page: its
+  `id`, a global it defines, or the URLs it loads. The report labels it "code pasted in the theme",
+  and the evidence in the JSON is `pasted-code`. The rest stays with the page. Shopify's loader for
+  legacy ScriptTags now counts as Shopify. On 35 pages of 12 public stores, 1.3 s of processor time
+  moved from the page to 27 apps and tags, and no verdict changed.
 - Video players (YouTube, Vimeo, Wistia, Brightcove, Vidyard) that the page or the theme places are
   part of the theme and media section, in *Videos*, labelled "Theme video player". They are no
   longer tags, so they do not count towards the verdict. A player that an app loads stays with that

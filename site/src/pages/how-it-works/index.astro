@@ -181,7 +181,10 @@ const toc: [string, string][] = [
   <h2 id="limits">Limits</h2>
   <ul>
     <li>Each page is one load on a simulated device. Results change from run to run: compare runs made on the same machine and network.</li>
-    <li>Code that an app or an agency pasted into theme files counts as theme, unless it loads a vendor Gambit can tie to an app.</li>
+    <li>
+      Code that an app or an agency pasted into theme files counts as theme or page. An inline script counts for an app or
+      a tag only when its id, a global it defines or its URLs name exactly one found on the same page.
+    </li>
     <li>A library loaded by one app and then used by others (a shared jQuery) counts for the app that loaded it.</li>
     <li>Headless storefronts have no app blocks, so apps are recognised only by their vendors' domains.</li>
     <li>

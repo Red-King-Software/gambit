@@ -327,8 +327,9 @@ patrones en tiendas reales (en inglés).
   misma red.
 - Los píxeles web se ejecutan aislados (web workers o iframes separados), así que apenas usan el
   hilo principal de la página. Sus peticiones y sus bytes sí cuentan.
-- El código que una app o una agencia pegó directamente en los archivos del tema cuenta como tema,
-  salvo que cargue un proveedor que Gambit pueda asociar a una app.
+- El código que una app o una agencia pegó directamente en los archivos del tema cuenta como tema o
+  página. Un script en línea solo cuenta para una app o una etiqueta si su id, una variable global
+  que define o sus URL nombran exactamente una de las que hay en la misma página.
 - Las tiendas headless (Hydrogen y similares) no tienen bloques de app, así que las apps solo se
   reconocen por los dominios de sus proveedores. El informe lo avisa.
 - Los nombres de las apps salen del identificador del bloque en el HTML (`judge-me-reviews` pasa a

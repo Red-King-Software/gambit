@@ -2,8 +2,9 @@
  * Turns one Lighthouse run into Gambit's pieces (apps, tags and the rest of the page), their
  * weights, the verdict and the leftovers.
  */
-import {appIdForHandle, createClassifier, prettifyHandle, unwrapProxy} from './attribute/classify.js';
+import {appIdForHandle, createClassifier, domainLabel, nameTokens, prettifyHandle, unwrapProxy} from './attribute/classify.js';
 import {parsePage} from './attribute/html.js';
+import {inlineScripts, isShopifyScript, pastedBy, pasteOwners, scriptAt, type InlineScript} from './attribute/inline.js';
 import {gradePiece, isPiece, splitTime, verdict} from './grade.js';
 import {findLeftovers} from './leftovers.js';
 import {themeAndMedia, type LcpInput} from './media.js';
@@ -33,39 +34,34 @@ export interface Analysis {
 /** Report order: apps and tags first, then the theme, the page, Shopify, content and the browser. */
 const KIND_ORDER: Record<Piece['kind'], number> = {app: 0, tag: 0, theme: 1, page: 2, shopify: 3, content: 4, browser: 5};
 
+/** A name for a pasted script in the list of files: its id, or its place among the page's scripts. */
+function scriptName(s: InlineScript, scripts: InlineScript[]): string {
+  const id = /\bid\s*=\s*["']?([^"'\s>]+)/i.exec(s.tag)?.[1];
+  return id ? encodeURIComponent(id) : `script-${scripts.indexOf(s) + 1}`;
+}
+
 function lineStarts(text: string): number[] {
   const starts = [0];
   for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
   return starts;
 }
 
-/** Shopify marks the scripts it prints: `<script data-source-attribution="shopify.dynamic_checkout...">`. */
-const SHOPIFY_SCRIPT = /\bdata-source-attribution\s*=\s*["']?shopify\./i;
-/** The loader of Shopify's web pixels manager, printed without a mark. */
-const WPM_LOADER = /\bvar\s+wpmLoader\s*=/;
-
-/**
- * The inline scripts Shopify prints in the page, as [start, end) offsets of their code. One pass
- * from each `<script` to its `</script`, so a `<script` written inside code does not count.
- */
+/** The inline scripts Shopify prints in the page, as [start, end) offsets of their code. */
 export function shopifyScripts(html: string): [number, number][] {
-  const lower = html.toLowerCase();
-  const found: [number, number][] = [];
-  let at = 0;
-  for (;;) {
-    const open = lower.indexOf('<script', at);
-    if (open < 0) break;
-    const tagEnd = lower.indexOf('>', open);
-    if (tagEnd < 0) break;
-    const close = lower.indexOf('</script', tagEnd);
-    const end = close < 0 ? html.length : close;
-    if (/[\s>/]/.test(lower.charAt(open + 7))) {
-      if (SHOPIFY_SCRIPT.test(html.slice(open, tagEnd + 1)) || WPM_LOADER.test(html.slice(tagEnd + 1, end))) found.push([tagEnd + 1, end]);
-    }
-    if (close < 0) break;
-    at = close + 8;
+  return inlineScripts(html)
+    .filter(s => isShopifyScript(html, s))
+    .map(s => [s.start, s.end]);
+}
+
+/** Words of the store's own name: its domains and its myshopify handle. */
+function storeWords(urls: string[], shop: string | undefined): Set<string> {
+  const words = new Set<string>();
+  for (const text of [...urls.map(domainLabel), shop?.replace(/\.myshopify\.com$/i, '') ?? '']) {
+    for (const w of nameTokens(text)) words.add(w);
+    const compact = text.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (compact.length >= 5) words.add(compact);
   }
-  return found;
+  return words;
 }
 
 /** Blocking pattern for one URL of a piece, used by --impact. */
@@ -155,21 +151,44 @@ export function analyze(run: RunInput): Analysis {
   }
 
   // Inline scripts: inside an app block they belong to that app; the ones Shopify prints, to
-  // Shopify; the rest, to the page.
+  // Shopify; code that names one app or tag found on the page, to it (src/attribute/inline.ts);
+  // the rest, to the page.
   if (run.inline.length) {
     const starts = lineStarts(run.html);
-    const shopifyCode = shopifyScripts(run.html);
+    const scripts = inlineScripts(run.html);
+    const blockOwner = (b: (typeof facts.appBlocks)[number]): Attribution => ({id: appIdForHandle(b.handle), kind: 'app', name: prettifyHandle(b.handle), evidence: 'app-block'});
+    const owners = pasteOwners(
+      [...pieces.values()].map(p => ({id: p.id, kind: p.kind, name: p.name, evidence: p.evidence[0]!})),
+      facts.appBlocks,
+      run.html,
+      storeWords([run.finalUrl, run.documentUrl], facts.shop),
+      blockOwner,
+    );
+    const ownerOf = (url: string) => classifier.classify(url)?.id;
+    const decided = new Map<InlineScript, Attribution>();
+    const page: Attribution = {id: 'page', kind: 'page', name: 'Page', evidence: 'document'};
     for (const slice of run.inline) {
       const offset = (starts[slice.line - 1] ?? Number.POSITIVE_INFINITY) + Math.max(0, slice.column - 1);
       const block = facts.appBlocks.find(b => offset >= b.range[0] && offset < b.range[1]);
-      const a: Attribution = block
-        ? {id: appIdForHandle(block.handle), kind: 'app', name: prettifyHandle(block.handle), evidence: 'app-block'}
-        : shopifyCode.some(([start, end]) => offset >= start && offset < end)
-          ? {id: 'shopify', kind: 'shopify', name: 'Shopify', evidence: 'shopify'}
-          : {id: 'page', kind: 'page', name: 'Page', evidence: 'document'};
+      const script = block ? undefined : scriptAt(scripts, offset);
+      let a: Attribution;
+      if (block) a = blockOwner(block);
+      else if (!script) a = page;
+      else {
+        if (!decided.has(script)) {
+          decided.set(
+            script,
+            isShopifyScript(run.html, script)
+              ? {id: 'shopify', kind: 'shopify', name: 'Shopify', evidence: 'shopify'}
+              : (pastedBy(run.html, script, owners, run.documentUrl, ownerOf) ?? page),
+          );
+        }
+        a = decided.get(script)!;
+      }
       const p = pieceFor(a);
       p.mainThreadMs += slice.ms;
       if (block) urlEntry(p, `${run.documentUrl}#inline-${block.handle}`, a).mainThreadMs += slice.ms;
+      else if (a.evidence === 'pasted-code') urlEntry(p, `${run.documentUrl}#pasted-${scriptName(script!, scripts)}`, a).mainThreadMs += slice.ms;
     }
   }
 
