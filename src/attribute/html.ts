@@ -118,7 +118,7 @@ export function sliceBalanced(text: string, from: number): string | undefined {
   return undefined;
 }
 
-function jsonAfter(html: string, marker: RegExp): unknown {
+export function jsonAfter(html: string, marker: RegExp): unknown {
   const m = marker.exec(html);
   if (!m) return undefined;
   const start = (m.index ?? 0) + m[0].length;

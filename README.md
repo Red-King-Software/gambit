@@ -321,7 +321,8 @@ patterns on real stores.
   their vendors' domains. Gambit says so in the report.
 - App names come from the block handle in the HTML (`judge-me-reviews` becomes "Judge Me Reviews")
   and may not match the App Store listing exactly. Web pixels are shown by id, because the page
-  does not say which app owns them.
+  does not say which app owns them, unless an account ID from their settings appears in the
+  requests of exactly one app or tag of the page.
 
 </details>
 

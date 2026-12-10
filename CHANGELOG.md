@@ -16,6 +16,11 @@ All notable changes to Gambit are recorded here. The format follows
 
 ### Changed
 
+- App web pixels take the name of the app or tag they work for when an account ID from their
+  settings appears in the requests of exactly one app or tag of the page ("Pixel · Klaviyo Email
+  Marketing SMS"), labelled "named by an ID in its settings" (`config-id` in the JSON). The rest keep
+  their id. On 47 pages of 16 public stores, 46 of 168 app pixels took a name. Weights and verdicts
+  do not change.
 - Code that an app or a tag pasted into the theme counts for it. An inline script outside app
   blocks goes to an app or a tag when its marks name exactly one already found on the page: its
   `id`, a global it defines, or the URLs it loads. The report labels it "code pasted in the theme",
