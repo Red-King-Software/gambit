@@ -6,6 +6,15 @@ All notable changes to Gambit are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `--fail-on` and `--budget`, to use Gambit as a check in CI. `--fail-on heavy` fails when an app or
+  tag is heavy or very heavy (also `a-bit-heavy` and `very-heavy`). `--budget time=1s,data=500kb,share=25%`
+  fails when all apps and tags together go over those limits. The summary ends with a *Budget*
+  section that says what went over, on which page and device, and for a total which app or tag
+  adds the most. The JSON carries the same in `budget`. Gambit then ends with the new exit code
+  `3`, and with `1` if a page could not be measured.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

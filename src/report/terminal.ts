@@ -12,7 +12,7 @@ import {isPiece} from '../grade.js';
 import {formatKB, formatMs, formatPercent, strings, type Lang, type Rating, type Strings} from '../i18n.js';
 import {fileName, heaviestMedia} from '../media.js';
 import {groupByPage, pageKind, pageTitles} from '../pages.js';
-import type {FormFactor, Grade, Leftover, Piece, Report, Verdict} from '../types.js';
+import type {BudgetFailure, FormFactor, Grade, Leftover, Piece, Report, Verdict} from '../types.js';
 import {lcpSentence, mediaGroups, mediaOwner, ownerLabel} from './html.js';
 import {logoLines} from './logo.js';
 import {METRIC_LIMITS, buildShare, byProfile, rateBelow, rateScore, type Share} from './summary.js';
@@ -231,6 +231,65 @@ function mediaLines(report: Report, t: Strings, p: Painter, width: number, note:
 }
 
 /** The terminal summary for one profile, or for mobile and desktop side by side, or for several pages. */
+/** Each report with where it was measured, when there are several: "Mobile", or "Product, mobile". */
+function budgetItems(reports: Report[], t: Strings): {report: Report; where?: string}[] {
+  const pages = groupByPage(reports);
+  const ff = (r: Report): FormFactor => r.formFactor ?? 'mobile';
+  if (pages.length > 1) {
+    const titles = pageTitles(pages.map(g => ({kind: pageKind(g[0]!.url), url: g[0]!.url})), t);
+    return pages.flatMap((group, i) => group.map(report => ({report, where: `${titles[i]}, ${t.profile[ff(report)]}`})));
+  }
+  const one = byProfile(reports);
+  return one.map(report => ({report, ...(one.length > 1 ? {where: t.profileTitle[ff(report)]} : {})}));
+}
+
+/** A limit as typed: `1 s` and `1 MB` rather than `1.0 s` and `1.0 MB`. */
+const roundLimit = (text: string) => text.replace(/[.,]0(?=\u00a0)/, '');
+
+function failureText(f: BudgetFailure, report: Report, t: Strings): string {
+  const lang = report.lang;
+  const nameOf = (id: string, fallback: string) => {
+    const piece = report.pieces.find(p => p.id === id);
+    return piece ? ownerLabel(piece, report, t) : fallback;
+  };
+  if (f.type === 'grade') return t.budget.grade(nameOf(f.pieceId, f.name), t.grade[f.grade].toLowerCase(), formatMs(f.mainThreadMs, lang), formatKB(f.transferBytes, lang));
+  const format = (n: number) => (f.type === 'time' ? formatMs(n, lang) : f.type === 'data' ? formatKB(n, lang) : formatPercent(n, lang));
+  const text = t.budget.total[f.type](format(f.value), roundLimit(format(f.limit)));
+  if (!f.heaviest) return text;
+  const amount = f.type === 'data' ? formatKB(f.heaviest.value, lang) : formatMs(f.heaviest.value, lang);
+  return `${text} ${t.budget.heaviest(nameOf(f.heaviest.pieceId, f.heaviest.name), amount)}`;
+}
+
+/** The --fail-on and --budget section: the limits, then what went over them, or that all is within. */
+function budgetLines(reports: Report[], t: Strings, p: Painter, width: number): string[] {
+  const items = budgetItems(reports, t).filter(i => i.report.budget);
+  if (!items.length) return [];
+  const lang = items[0]!.report.lang;
+  const limits = items[0]!.report.budget!.limits;
+  const parts = [
+    limits.failOn ? t.budget.limits.failOn(t.grade[limits.failOn].toLowerCase()) : '',
+    limits.timeMs !== undefined ? t.budget.limits.time(roundLimit(formatMs(limits.timeMs, lang))) : '',
+    limits.dataBytes !== undefined ? t.budget.limits.data(roundLimit(formatKB(limits.dataBytes, lang))) : '',
+    limits.sharePercent !== undefined ? t.budget.limits.share(formatPercent(limits.sharePercent, lang)) : '',
+  ].filter(Boolean);
+  const lines = ['', ruler(p, width)(t.budget.title, parts.join(' · '))];
+  for (const {report, where} of items) {
+    for (const f of report.budget!.failures) {
+      const text = failureText(f, report, t);
+      lines.push(...wrapWords(where ? `${where}: ${text}` : text, width, `  ${p.fg(RED, '✗')} `, '    '));
+    }
+  }
+  if (items.every(i => i.report.budget!.passed)) lines.push(`  ${p.fg(GREEN, '✓')} ${t.budget.within}`);
+  return lines;
+}
+
+/** Only the --fail-on and --budget section, for the terminal when the JSON goes to stdout. */
+export function renderBudget(input: Report | Report[], opts: TerminalOptions): string {
+  const reports = Array.isArray(input) ? input : [input];
+  if (!reports.length) return '';
+  return budgetLines(reports, strings(reports[0]!.lang), painter(opts.color), Math.max(60, opts.width ?? 80)).slice(1).join('\n');
+}
+
 export function renderTerminal(input: Report | Report[], opts: TerminalOptions): string {
   const pages = groupByPage(Array.isArray(input) ? input : [input]);
   if (pages.length > 1) return renderPages(pages, opts);
@@ -371,7 +430,8 @@ export function renderTerminal(input: Report | Report[], opts: TerminalOptions):
 
   // Possible leftovers, by name, then the theme and media of the first device.
   lines.push(...leftoverLines(reports, t, p, width));
-  lines.push(...mediaLines(first, t, p, width, many ? t.cli.weightOn(t.profile[ff(first)]) : ''), '');
+  lines.push(...mediaLines(first, t, p, width, many ? t.cli.weightOn(t.profile[ff(first)]) : ''));
+  lines.push(...budgetLines(reports, t, p, width), '');
   return lines.join('\n');
 }
 
@@ -511,7 +571,7 @@ function renderPages(pages: Report[][], opts: TerminalOptions): string {
     }
   }
 
-  lines.push(...leftoverLines(all, t, p, width), '');
+  lines.push(...leftoverLines(all, t, p, width), ...budgetLines(all, t, p, width), '');
   return lines.join('\n');
 }
 

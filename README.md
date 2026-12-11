@@ -68,6 +68,7 @@ with `npm install -g @red-king-software/gambit`.
 | [See what I would gain without each app](#what-you-would-gain-without-each-app) | `gambit yourstore.com --impact` |
 | [Compare before and after a change](#before-and-after) | `gambit compare before.json after.json` |
 | [Save without being asked, in a script or CI](#options) | `gambit yourstore.com --save html,pdf --out reports` |
+| [Fail a CI check when apps get too heavy](#budgets-in-ci) | `gambit yourstore.com --mobile --fail-on heavy` |
 | Get the report in Spanish | `gambit yourstore.com --lang es` |
 | [Use the results in my own code](#use-it-from-code) | `import {runGambit} from '@red-king-software/gambit'` |
 
@@ -238,6 +239,40 @@ Gambit also warns when the two reports are for different pages, profiles or Ligh
 
 </details>
 
+## Budgets in CI
+
+`--fail-on` and `--budget` turn the measurement into a check that passes or fails, for CI or a
+script. Gambit measures as usual, adds a *Budget* section at the end of the summary and ends with
+exit code `3` if anything goes over a limit.
+
+```sh
+npx @red-king-software/gambit yourstore.com --mobile --fail-on heavy --budget time=1s,data=500kb
+```
+
+| Limit | Fails when |
+| --- | --- |
+| `--fail-on heavy` | An app or tag weighs that much or more: `a-bit-heavy`, `heavy` or `very-heavy`. |
+| `--budget time=1s` | All apps and tags together take more processor time (`ms` or `s`). |
+| `--budget data=500kb` | All apps and tags together download more data (`kb` or `mb`). |
+| `--budget share=25%` | All apps and tags together take a bigger share of the processor time. |
+
+Each line of the section says what went over, and for a total, which app or tag adds the most to
+it. A limit is a maximum: a value equal to it is within. `--budget` takes several limits separated
+by commas, or can be given more than once.
+
+With several pages or both devices, Gambit checks every page and device, and each line says which
+one went over. A page that could not be measured was not checked, so the run then ends with `1`
+even if the others are within.
+
+Processor times are Lighthouse's mobile times, and two loads of the same page differ: in 9 of 10
+stores, by less than 22% of processor time ([docs/thresholds.md](docs/thresholds.md#comparing-two-reports)).
+Leave some room above what you measure today, or a check can fail on noise alone.
+
+With `--json`, each report carries `budget`: its `limits`, whether it `passed`, and its `failures`.
+A failure of `type` `grade` names the app or tag (`pieceId`, `name`, `grade`); one of `type`
+`time`, `data` or `share` gives the `value` and the `limit` (in ms, bytes or whole percent) and the
+app or tag that adds the most (`heaviest`). The section also goes to stderr, so CI logs show it.
+
 ## Options
 
 ```text
@@ -255,6 +290,10 @@ gambit compare <before.json> <after.json> [--lang en|es] [--json] [--out <dir>]
   --runs <n>          Lighthouse runs per measurement with --impact (default 1)
   --lang <en|es>      Language (default en)
   --json              Print the JSON to stdout instead of the summary
+  --fail-on <grade>   Exit with code 3 if an app or tag is this heavy or more:
+                      a-bit-heavy, heavy or very-heavy
+  --budget <limits>   Exit with code 3 if all apps and tags together go over
+                      these limits: time=500ms,data=500kb,share=25%
   --chrome-path <p>   Chrome or Chromium to use
   -h, --help          Show this help
   -v, --version       Show the version
@@ -269,9 +308,10 @@ the progress bar. The files it saves are links you can click in terminals that s
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | The measurement finished. |
-| `1` | The analysis or saving failed. |
+| `0` | The measurement finished, and nothing went over the limits of `--fail-on` or `--budget`. |
+| `1` | The analysis or saving failed. With limits, also when a page could not be measured. |
 | `2` | Invalid arguments, or a folder Gambit cannot write to. |
+| `3` | Something went over the limits of `--fail-on` or `--budget` ([Budgets in CI](#budgets-in-ci)). |
 
 Set `NO_COLOR=1` to turn off colours in the terminal, or `GAMBIT_DEBUG=1` to print full errors.
 
@@ -342,6 +382,7 @@ The JSON uses short codes that do not change with the language:
 | `verdict` | `too-heavy`, `heavy` or `light` |
 | `pieces[].grade` | `very-heavy`, `heavy`, `a-bit-heavy` or `light` |
 | `totals.appsPercent` | The whole percent of processor time that apps and tags take together, the same number the report shows and the verdict uses. |
+| `budget` | Only with `--fail-on` or `--budget`: `limits`, `passed` and `failures` ([Budgets in CI](#budgets-in-ci)). `checkBudget(report, limits)` makes the same check from code. |
 | `themeAndMedia` | `themeCode`, `images`, `videos` and `fonts`, each with `count`, `transferBytes`, `mainThreadMs` and its `files`, heaviest first, each with a `grade`. `lcp` is the largest element on screen: `type` (`image`, `video` or `text`), its file and who loaded it. Reports from 0.2 and older do not have it. |
 
 <details>
