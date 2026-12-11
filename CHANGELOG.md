@@ -15,7 +15,7 @@ All notable changes to Gambit are recorded here. The format follows
   fails when all apps and tags together go over those limits. The summary ends with a *Budget*
   section that says what went over, on which page and device, and for a total which app or tag
   adds the most. The JSON carries the same in `budget`. Gambit then ends with the new exit code
-  `3`, and with `1` if a page could not be measured.
+  `3`, or with `1` if a page could not be measured and so was not checked.
 
 ## [0.3.0] - 2026-12-10
 
