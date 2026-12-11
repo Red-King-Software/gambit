@@ -6,6 +6,8 @@ All notable changes to Gambit are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
 ### Added
 
 - `--fail-on` and `--budget`, to use Gambit as a check in CI. `--fail-on heavy` fails when an app or
@@ -153,7 +155,8 @@ First public version.
 - Unit tests for attribution, grading, leftovers, impact and reports, an accessibility check
   (`npm run test:a11y`), and live tests against real public Shopify stores (`npm run test:live`).
 
-[Unreleased]: https://github.com/Red-King-Software/gambit/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Red-King-Software/gambit/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Red-King-Software/gambit/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Red-King-Software/gambit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Red-King-Software/gambit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Red-King-Software/gambit/releases/tag/v0.1.0
