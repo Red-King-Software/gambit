@@ -8,15 +8,16 @@ import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline/promises';
 import {parseArgs} from 'node:util';
+import {budgetExitCode, checkBudget, hasLimits, parseBudget, parseFailOn} from './budget.js';
 import {compareReports, readReport} from './compare.js';
 import {normalizeStoreUrl, runPages, VERSION} from './gambit.js';
 import {strings, type Lang} from './i18n.js';
 import {otherStore, pageTitles, planPages} from './pages.js';
 import {canAnimate, createReporter, fileLink} from './progress.js';
 import {renderCompareTerminal} from './report/compare-terminal.js';
-import {renderTerminal, useColor} from './report/terminal.js';
+import {renderBudget, renderTerminal, useColor} from './report/terminal.js';
 import {askFolder, askFormats, parseSaveOption, prepareOutDir, reportBaseName, saveReports, type Ask, type SaveFormat} from './save.js';
-import type {FormFactor, Report} from './types.js';
+import type {BudgetLimits, FormFactor, Report} from './types.js';
 
 export {reportBaseName};
 
@@ -67,6 +68,8 @@ async function main(argv: string[]): Promise<number> {
         save: {type: 'string'},
         out: {type: 'string'},
         json: {type: 'boolean', default: false},
+        'fail-on': {type: 'string'},
+        budget: {type: 'string', multiple: true},
         'chrome-path': {type: 'string'},
         help: {type: 'boolean', short: 'h', default: false},
         version: {type: 'boolean', short: 'v', default: false},
@@ -130,6 +133,26 @@ async function main(argv: string[]): Promise<number> {
     return 2;
   }
 
+  // Limits for CI, checked now so a typo does not cost a measurement.
+  const limits: BudgetLimits = {};
+  if (values['fail-on'] !== undefined) {
+    const grade = parseFailOn(values['fail-on']);
+    if (!grade) {
+      console.error(t.cli.badFailOn(values['fail-on']));
+      return 2;
+    }
+    limits.failOn = grade;
+  }
+  if (values.budget !== undefined) {
+    try {
+      Object.assign(limits, parseBudget(values.budget));
+    } catch (error) {
+      console.error(t.cli.badBudget((error as Error).message));
+      return 2;
+    }
+  }
+  const checking = hasLimits(limits);
+
   // One page: mobile and desktop unless only one is asked for. Several pages take long, so mobile
   // only unless desktop is asked for too.
   const several = plan.length > 1;
@@ -173,6 +196,7 @@ async function main(argv: string[]): Promise<number> {
 
   progress.intro(urls[0]!);
   let reports: Report[];
+  let pageFailed = false;
   try {
     reports = await runPages(urls, {
       lang,
@@ -183,7 +207,14 @@ async function main(argv: string[]): Promise<number> {
       formFactors,
       discover: values.pages,
       onProgress: (e, measurement) => progress.gambit(e, measurement),
-      onPage: e => (e.type === 'page' ? progress.page(e.index, e.url) : e.type === 'missing' ? progress.missing(e.index) : progress.failed(e.index, e.error.message)),
+      onPage: e => {
+        if (e.type === 'page') progress.page(e.index, e.url);
+        else if (e.type === 'missing') progress.missing(e.index);
+        else {
+          pageFailed = true;
+          progress.failed(e.index, e.error.message);
+        }
+      },
     });
     progress.finish();
   } catch (error) {
@@ -193,8 +224,16 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  // Results first: the summary here, or the JSON for scripts.
-  if (values.json) process.stdout.write(`${JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)}\n`);
+  // With limits, each report says what went over them (in the JSON too). Over budget ends with 3;
+  // a page that could not be measured was not checked, so it ends with 1.
+  if (checking) for (const report of reports) report.budget = checkBudget(report, limits);
+  const done = checking ? budgetExitCode(reports) || (pageFailed ? 1 : 0) : 0;
+
+  // Results first: the summary here, or the JSON for scripts (and the check on stderr).
+  if (values.json) {
+    process.stdout.write(`${JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)}\n`);
+    if (checking) log(renderBudget(reports, {color: useColor(process.stderr)}));
+  }
   else {
     // As wide as the terminal (up to 100 columns); no second logo under the one drawn while measuring.
     const width = process.stdout.isTTY && process.stdout.columns ? Math.min(100, process.stdout.columns - 1) : 80;
@@ -215,21 +254,21 @@ async function main(argv: string[]): Promise<number> {
   try {
     if (!formats) {
       if (!interactive) {
-        if (!values.json) log(t.cli.saveHint);
-        return 0;
+        if (!values.json && !checking) log(t.cli.saveHint);
+        return done;
       }
       formats = await askFormats(ask, t, log);
     }
-    if (!formats.length) return 0;
+    if (!formats.length) return done;
     outDir ??= (await askFolder(ask, t, log, process.cwd())) ?? undefined;
-    if (!outDir) return 0;
+    if (!outDir) return done;
     const files = await saveReports(reports, formats, outDir, {
       chromePath: values['chrome-path'],
       onPdf: () => progress.step(t.cli.live.pdf, t.cli.makingPdf),
     });
     progress.finish();
     for (const file of files) log(t.cli.saved(live ? fileLink(file) : file));
-    return 0;
+    return done;
   } catch (error) {
     progress.fail();
     console.error(t.cli.failed((error as Error).message));

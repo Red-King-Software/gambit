@@ -157,6 +157,17 @@ export interface Strings {
   measured: (date: string, lighthouse: string, formFactors: FormFactor[]) => string;
   /** Summary hint: the heaviest app or tag, and why. */
   startWith: (name: string, amount: string) => string;
+  /** The CI check of --fail-on and --budget, in the terminal. Amounts come formatted. */
+  budget: {
+    title: string;
+    /** The limits, next to the title: "heavy or worse", "time ≤ 500 ms"... */
+    limits: {failOn: (grade: string) => string; time: (limit: string) => string; data: (limit: string) => string; share: (limit: string) => string};
+    within: string;
+    /** An app or tag at the --fail-on grade or worse; `grade` comes in lower case. */
+    grade: (name: string, grade: string, time: string, data: string) => string;
+    total: {time: (value: string, limit: string) => string; data: (value: string, limit: string) => string; share: (value: string, limit: string) => string};
+    heaviest: (name: string, value: string) => string;
+  };
   amountTime: (value: string) => string;
   amountBytes: (value: string) => string;
   /** Names Gambit makes up when the page gives none. */
@@ -223,6 +234,8 @@ export interface Strings {
     saveHint: string;
     makingPdf: string;
     badSave: (value: string) => string;
+    badFailOn: (value: string) => string;
+    badBudget: (value: string) => string;
     /** The output folder still has a shell variable in it, such as $env:USERPROFILE. */
     unexpanded: (path: string, typed: string, name: string) => string;
     cannotUse: (path: string, reason: string) => string;
@@ -469,6 +482,18 @@ const en: Strings = {
   measured: (date, lighthouse, formFactors) =>
     `Measured ${date} on a simulated ${formFactors.map(f => (f === 'desktop' ? 'desktop computer' : 'phone')).join(' and ')} with Lighthouse ${lighthouse}`,
   startWith: (name, amount) => `Start with ${name}: ${amount} on its own.`,
+  budget: {
+    title: 'Budget',
+    limits: {failOn: grade => `${grade} or worse`, time: limit => `time ≤ ${limit}`, data: limit => `data ≤ ${limit}`, share: limit => `share ≤ ${limit}`},
+    within: 'Within budget.',
+    grade: (name, grade, time, data) => `${name} is ${grade}: ${time} of processor time and ${data}.`,
+    total: {
+      time: (value, limit) => `Apps and tags take ${value} of processor time, over the ${limit} budget.`,
+      data: (value, limit) => `Apps and tags load ${value}, over the ${limit} budget.`,
+      share: (value, limit) => `Apps and tags take ${value} of the processor time, over the ${limit} budget.`,
+    },
+    heaviest: (name, value) => `The heaviest is ${name}, with ${value}.`,
+  },
   amountTime: value => `${value} of processor time`,
   amountBytes: value => `${value} downloaded`,
   names: {
@@ -520,6 +545,8 @@ const en: Strings = {
     saveHint: 'Nothing saved. To save the report, add --save html,pdf,json (and --out <folder>).',
     makingPdf: 'Making the PDF...',
     badSave: value => `--save takes html, pdf, json or all, separated by commas (got "${value}")`,
+    badFailOn: value => `--fail-on takes a-bit-heavy, heavy or very-heavy (got "${value}")`,
+    badBudget: value => `--budget takes limits such as time=500ms, data=500kb and share=25%, separated by commas, each once (got "${value}")`,
     unexpanded: (path, typed, name) =>
       `The folder "${path}" still contains ${typed}: the terminal did not replace it. In the Command Prompt (cmd) write %${name}%; in PowerShell, $env:${name}.`,
     cannotUse: (path, reason) => `Cannot save in "${path}": ${reason}.`,
@@ -546,14 +573,22 @@ Options:
   --runs <n>          Lighthouse runs per measurement with --impact (default 1)
   --lang <en|es>      Language (default en)
   --json              Print the JSON to stdout instead of the summary
+  --fail-on <grade>   Exit with code 3 if an app or tag is this heavy or more:
+                      a-bit-heavy, heavy or very-heavy
+  --budget <limits>   Exit with code 3 if all apps and tags together go over
+                      these limits: time=500ms,data=500kb,share=25%
   --chrome-path <p>   Chrome or Chromium to use
   -h, --help          Show this help
   -v, --version       Show the version
 
+Exit codes: 0 done, 1 the measurement failed, 2 invalid arguments,
+3 over budget (--fail-on or --budget).
+
 Examples:
   npx @red-king-software/gambit yourstore.com
   npx @red-king-software/gambit yourstore.com --pages
-  npx @red-king-software/gambit yourstore.com --mobile --save html,pdf --out reports`,
+  npx @red-king-software/gambit yourstore.com --mobile --save html,pdf --out reports
+  npx @red-king-software/gambit yourstore.com --mobile --fail-on heavy --budget time=1s`,
     failed: message => `Gambit could not finish: ${message}`,
   },
 };
@@ -797,6 +832,18 @@ const es: Strings = {
       ? `Medido el ${date} en un móvil y un ordenador simulados con Lighthouse ${lighthouse}`
       : `Medido el ${date} en ${formFactors[0] === 'desktop' ? 'un ordenador simulado' : 'un móvil simulado'} con Lighthouse ${lighthouse}`,
   startWith: (name, amount) => `Empieza por ${name}: ${amount} por sí sola.`,
+  budget: {
+    title: 'Límites',
+    limits: {failOn: grade => `${grade} o más`, time: limit => `tiempo ≤ ${limit}`, data: limit => `datos ≤ ${limit}`, share: limit => `parte ≤ ${limit}`},
+    within: 'Dentro de los límites.',
+    grade: (name, grade, time, data) => `${name} es ${grade}: ${time} de tiempo de procesador y ${data}.`,
+    total: {
+      time: (value, limit) => `Las apps y etiquetas usan ${value} de tiempo de procesador, por encima del límite de ${limit}.`,
+      data: (value, limit) => `Las apps y etiquetas cargan ${value}, por encima del límite de ${limit}.`,
+      share: (value, limit) => `Las apps y etiquetas se llevan el ${value} del tiempo de procesador, por encima del límite del ${limit}.`,
+    },
+    heaviest: (name, value) => `La que más pesa es ${name}, con ${value}.`,
+  },
   amountTime: value => `${value} de procesador`,
   amountBytes: value => `${value} descargados`,
   names: {
@@ -848,6 +895,8 @@ const es: Strings = {
     saveHint: 'No se ha guardado nada. Para guardar el informe, añade --save html,pdf,json (y --out <carpeta>).',
     makingPdf: 'Generando el PDF...',
     badSave: value => `--save admite html, pdf, json o all, separados por comas (has puesto "${value}")`,
+    badFailOn: value => `--fail-on admite a-bit-heavy, heavy o very-heavy (has puesto "${value}")`,
+    badBudget: value => `--budget admite límites como time=500ms, data=500kb y share=25%, separados por comas, cada uno una vez (has puesto "${value}")`,
     unexpanded: (path, typed, name) =>
       `La carpeta "${path}" aún lleva ${typed}: el terminal no lo ha sustituido. En el Símbolo del sistema (cmd) escribe %${name}%; en PowerShell, $env:${name}.`,
     cannotUse: (path, reason) => `No se puede guardar en "${path}": ${reason}.`,
@@ -874,14 +923,23 @@ Opciones:
   --runs <n>          Mediciones de Lighthouse por prueba con --impact (por defecto 1)
   --lang <en|es>      Idioma (por defecto en)
   --json              Escribe el JSON en la salida estándar en vez del resumen
+  --fail-on <peso>    Termina con el código 3 si una app o etiqueta pesa esto o
+                      más: a-bit-heavy, heavy o very-heavy
+  --budget <límites>  Termina con el código 3 si todas las apps y etiquetas
+                      juntas pasan de estos límites:
+                      time=500ms,data=500kb,share=25%
   --chrome-path <r>   Chrome o Chromium que usar
   -h, --help          Muestra esta ayuda
   -v, --version       Muestra la versión
 
+Códigos de salida: 0 terminado, 1 la medición falló, 2 argumentos no válidos,
+3 por encima de los límites (--fail-on o --budget).
+
 Ejemplos:
   npx @red-king-software/gambit tutienda.com --lang es
   npx @red-king-software/gambit tutienda.com --pages --lang es
-  npx @red-king-software/gambit tutienda.com --mobile --save html,pdf --out informes`,
+  npx @red-king-software/gambit tutienda.com --mobile --save html,pdf --out informes
+  npx @red-king-software/gambit tutienda.com --mobile --fail-on heavy --budget time=1s`,
     failed: message => `Gambit no pudo terminar: ${message}`,
   },
 };

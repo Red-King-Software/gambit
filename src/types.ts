@@ -255,7 +255,40 @@ export interface Report {
   /** Missing in reports saved by Gambit 0.2 and older. */
   themeAndMedia?: ThemeAndMedia;
   impact?: {runs: number; baseline: BaselineSpread};
+  /** Only with `--fail-on` or `--budget` (src/budget.ts). */
+  budget?: Budget;
   warnings: string[];
+}
+
+/** Limits for a CI check. Totals are for all apps and tags together. */
+export interface BudgetLimits {
+  /** No app or tag may have this grade or a worse one. */
+  failOn?: Grade;
+  timeMs?: number;
+  dataBytes?: number;
+  /** Whole percent of the processor time (`totals.appsPercent`). */
+  sharePercent?: number;
+}
+
+/** The app or tag that adds the most to a total over its limit. `value` is in the total's unit. */
+export interface BudgetHeaviest {
+  pieceId: string;
+  name: string;
+  value: number;
+}
+
+/**
+ * What went over a limit. `grade`: an app or tag at the `--fail-on` grade or worse. `time`, `data`
+ * and `share`: a total over its limit, in ms, bytes or whole percent.
+ */
+export type BudgetFailure =
+  | {type: 'grade'; limit: Grade; pieceId: string; name: string; grade: Grade; mainThreadMs: number; transferBytes: number}
+  | {type: 'time' | 'data' | 'share'; value: number; limit: number; heaviest?: BudgetHeaviest};
+
+export interface Budget {
+  limits: BudgetLimits;
+  passed: boolean;
+  failures: BudgetFailure[];
 }
 
 export interface BaselineSpread {
