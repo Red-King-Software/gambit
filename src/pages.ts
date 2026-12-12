@@ -163,6 +163,55 @@ export function planPages(inputs: string[], discover: boolean): PlannedPage[] {
   return [first, ...(['collection', 'product'] as const).filter(kind => kind !== first.kind).map(kind => ({kind}))];
 }
 
+/** Options that decide what a run measures. */
+export interface MeasureOptions {
+  pages?: boolean;
+  themeStore?: boolean;
+  mobile?: boolean;
+  desktop?: boolean;
+}
+
+/**
+ * What a run measures: whether it finds pages on the store, the pages, and the devices. `--pages`,
+ * and `--theme-store` with one address, find a collection and a product. One page is measured on
+ * mobile and desktop unless one is asked for; several pages take long, so mobile only unless
+ * desktop is asked for too, or the Theme Store check needs both.
+ */
+export function measurePlan(urls: string[], o: MeasureOptions): {discover: boolean; plan: PlannedPage[]; formFactors: FormFactor[]} {
+  const discover = Boolean(o.pages || (o.themeStore && urls.length === 1));
+  const plan = planPages(urls, discover);
+  const formFactors: FormFactor[] =
+    Boolean(o.mobile) === Boolean(o.desktop) ? (plan.length > 1 && !o.mobile && !o.themeStore ? ['mobile'] : ['mobile', 'desktop']) : o.mobile ? ['mobile'] : ['desktop'];
+  return {discover, plan, formFactors};
+}
+
+/**
+ * Query parameters of an address that the pages found from it keep: `preview_theme_id`, to measure
+ * a theme that is not published, and `pb`, Shopify's switch for the preview bar.
+ */
+const KEPT_PARAMS = ['preview_theme_id', 'pb'];
+
+/** The parameters of `url` that pages found from it keep, in the order written. */
+export function keptParams(url: string): [string, string][] {
+  try {
+    return [...new URL(url).searchParams].filter(([name]) => KEPT_PARAMS.includes(name));
+  } catch {
+    return [];
+  }
+}
+
+/** `url` with the parameters given added, unless it already has them. */
+export function withParams(url: string, params: [string, string][]): string {
+  if (!params.length) return url;
+  try {
+    const u = new URL(url);
+    for (const [name, value] of params) if (!u.searchParams.has(name)) u.searchParams.append(name, value);
+    return u.href;
+  } catch {
+    return url;
+  }
+}
+
 /** The store address of each page must be the same, `www.` or not. Returns the first one that is not. */
 export function otherStore(urls: string[]): string | undefined {
   const hosts = urls.map(u => hostOf(new URL(normalizeStoreUrl(u))));

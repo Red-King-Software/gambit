@@ -257,7 +257,54 @@ export interface Report {
   impact?: {runs: number; baseline: BaselineSpread};
   /** Only with `--fail-on` or `--budget` (src/budget.ts). */
   budget?: Budget;
+  /**
+   * Performance score of each Lighthouse run, in the order measured, when the page was measured
+   * more than once (`--runs`). The rest of the report comes from the median run by processor time.
+   */
+  scores?: (number | null)[];
+  /** Only with `--theme-store` (src/theme-store.ts): the same check in every report of the run. */
+  themeStore?: ThemeStoreCheck;
   warnings: string[];
+}
+
+/** The pages the Theme Store averages. */
+export type ThemeStoreKind = 'home' | 'collection' | 'product';
+
+export interface ThemeStorePage {
+  kind: ThemeStoreKind;
+  /** The address measured. */
+  url: string;
+  /** Median of the scores of its runs, or null when Lighthouse gave none. */
+  score: number | null;
+  runs: number;
+  /** The theme Shopify showed on the page (`Shopify.theme`). */
+  theme?: {name?: string; id?: number | string};
+}
+
+export interface ThemeStoreDevice {
+  formFactor: FormFactor;
+  /** The first page of each kind measured on this device: home, collection, product. */
+  pages: ThemeStorePage[];
+  /** Kinds with no page measured on this device. */
+  missing: ThemeStoreKind[];
+  /** Average of the three scores, to one decimal; null when a page or its score is missing. */
+  average: number | null;
+  /** Whether the average reaches `minScore`; null without an average. */
+  passed: boolean | null;
+}
+
+/**
+ * The Theme Store's speed requirement, estimated: an average Lighthouse performance score of at
+ * least 60 across the home page, a product and a collection, on mobile and on desktop.
+ */
+export interface ThemeStoreCheck {
+  minScore: number;
+  /** Mobile, then desktop: only the devices measured. */
+  devices: ThemeStoreDevice[];
+  /** False when a device averages under `minScore`; true when both devices reach it; null otherwise. */
+  passed: boolean | null;
+  /** `preview_theme_id` of the address given, when it has one. */
+  previewThemeId?: string;
 }
 
 /** Limits for a CI check. Totals are for all apps and tags together. */

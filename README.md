@@ -69,6 +69,7 @@ with `npm install -g @red-king-software/gambit`.
 | [Compare before and after a change](#before-and-after) | `gambit compare before.json after.json` |
 | [Save without being asked, in a script or CI](#options) | `gambit yourstore.com --save html,pdf --out reports` |
 | [Fail a CI check when apps get too heavy](#budgets-in-ci) | `gambit yourstore.com --mobile --fail-on heavy` |
+| [Check a theme against the Theme Store speed requirement](#theme-store-speed) | `gambit yourtheme.myshopify.com --theme-store --runs 3` |
 | Get the report in Spanish | `gambit yourstore.com --lang es` |
 | [Use the results in my own code](#use-it-from-code) | `import {runGambit} from '@red-king-software/gambit'` |
 
@@ -273,6 +274,39 @@ A failure of `type` `grade` names the app or tag (`pieceId`, `name`, `grade`); o
 `time`, `data` or `share` gives the `value` and the `limit` (in ms, bytes or whole percent) and the
 app or tag that adds the most (`heaviest`). The section also goes to stderr, so CI logs show it.
 
+## Theme Store speed
+
+For theme developers. The Theme Store asks a theme for an average Lighthouse performance score of
+at least 60 across the home page, a product and a collection, on mobile and on desktop
+([requirements](https://shopify.dev/docs/storefronts/themes/store/requirements)). `--theme-store`
+estimates it:
+
+```sh
+npx @red-king-software/gambit yourtheme.myshopify.com --theme-store --runs 3
+```
+
+Gambit measures the home page, finds a collection and a product as `--pages` does, and measures
+each one on mobile and on desktop. The summary ends with a *Theme Store* section: the average of
+each device, the score of each page and whether it reaches 60. The HTML report shows it as a table
+in its first tab.
+
+- **Runs.** Shopify recommends the median of at least three runs per page. With `--runs 3` each
+  score is the median of three Lighthouse runs: 18 runs in all, about 10 minutes. Without it, each
+  score comes from one run.
+- **A theme that is not published.** Give its preview address, with `?preview_theme_id=`. The
+  collection and the product Gambit finds keep it, and the section names the theme Shopify showed,
+  or warns when a page showed another one.
+- **Only the theme.** The score counts everything on the page, apps and tags too. Measure the theme
+  on a store without apps, such as its demo store or a development store.
+- **An estimate.** This is Lighthouse on your computer or your CI runner, not Shopify's review.
+  Scores move between runs and machines, so leave some room above 60.
+
+It ends with exit code `3` when a device averages under 60, and with `1` when a page could not be
+found or measured, so it also works as a CI check. `--mobile` or `--desktop` checks one device
+only: the section says the other was not measured, and the run does not fail for that. With
+`--json`, each report carries `themeStore`: `minScore`, `passed`, `previewThemeId` and, for each
+device, its `pages` (`kind`, `url`, `score`, `runs`, `theme`), `missing`, `average` and `passed`.
+
 ## Options
 
 ```text
@@ -281,13 +315,17 @@ gambit <page-url> <page-url>... [options]
 gambit compare <before.json> <after.json> [--lang en|es] [--json] [--out <dir>]
 
   --pages             Also measure a collection and a product found on the store
+  --theme-store       Check the Theme Store speed requirement: an average score
+                      of 60 on the home page, a collection and a product, on
+                      mobile and desktop
   --mobile            Measure only with Lighthouse's mobile profile
   --desktop           Measure only with Lighthouse's desktop profile
   --save <formats>    Save without asking: html, pdf, json or all (--save html,pdf)
   --out <dir>         Folder for the saved files (default: current folder)
   --impact            Measure again with each app blocked and estimate the gain
   --impact-top <n>    With --impact, only test the n heaviest apps and tags
-  --runs <n>          Lighthouse runs per measurement with --impact (default 1)
+  --runs <n>          Lighthouse runs per page; the report uses the median run
+                      (default 1)
   --lang <en|es>      Language (default en)
   --json              Print the JSON to stdout instead of the summary
   --fail-on <grade>   Exit with code 3 if an app or tag is this heavy or more:
@@ -308,10 +346,10 @@ the progress bar. The files it saves are links you can click in terminals that s
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | The measurement finished, and nothing went over the limits of `--fail-on` or `--budget`. |
-| `1` | The analysis or saving failed. With limits, also when a page could not be measured. |
+| `0` | The measurement finished, and the checks asked for passed: `--fail-on`, `--budget`, `--theme-store`. |
+| `1` | The analysis or saving failed. With a check, also when a page could not be found or measured. |
 | `2` | Invalid arguments, or a folder Gambit cannot write to. |
-| `3` | Something went over the limits of `--fail-on` or `--budget` ([Budgets in CI](#budgets-in-ci)). |
+| `3` | Something went over the limits of `--fail-on` or `--budget` ([Budgets in CI](#budgets-in-ci)), or a device averages under 60 with `--theme-store` ([Theme Store speed](#theme-store-speed)). |
 
 Set `NO_COLOR=1` to turn off colours in the terminal, or `GAMBIT_DEBUG=1` to print full errors.
 
@@ -383,6 +421,8 @@ The JSON uses short codes that do not change with the language:
 | `pieces[].grade` | `very-heavy`, `heavy`, `a-bit-heavy` or `light` |
 | `totals.appsPercent` | The whole percent of processor time that apps and tags take together, the same number the report shows and the verdict uses. |
 | `budget` | Only with `--fail-on` or `--budget`: `limits`, `passed` and `failures` ([Budgets in CI](#budgets-in-ci)). `checkBudget(report, limits)` makes the same check from code. |
+| `themeStore` | Only with `--theme-store`, the same in every report of the run ([Theme Store speed](#theme-store-speed)). `checkThemeStore(reports)` makes the same check from code. |
+| `scores` | Only with `--runs` of 2 or more: the performance score of each run, in order. The rest of the report comes from the median run by processor time. |
 | `themeAndMedia` | `themeCode`, `images`, `videos` and `fonts`, each with `count`, `transferBytes`, `mainThreadMs` and its `files`, heaviest first, each with a `grade`. `lcp` is the largest element on screen: `type` (`image`, `video` or `text`), its file and who loaded it. Reports from 0.2 and older do not have it. |
 
 <details>

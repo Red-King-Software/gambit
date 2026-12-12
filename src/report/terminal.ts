@@ -7,11 +7,14 @@
  *
  * With several pages, a map instead: the verdict of each page, then each app and tag with its
  * processor time on every page, coloured by its weight there, then the numbers of each page.
+ *
+ * At the end, the checks asked for: --fail-on and --budget, and --theme-store.
  */
 import {isPiece} from '../grade.js';
-import {formatKB, formatMs, formatPercent, strings, type Lang, type Rating, type Strings} from '../i18n.js';
+import {formatKB, formatMs, formatPercent, formatScore, strings, type Lang, type Rating, type Strings} from '../i18n.js';
 import {fileName, heaviestMedia} from '../media.js';
 import {groupByPage, pageKind, pageTitles} from '../pages.js';
+import {themeStoreNotes} from '../theme-store.js';
 import type {BudgetFailure, FormFactor, Grade, Leftover, Piece, Report, Verdict} from '../types.js';
 import {lcpSentence, mediaGroups, mediaOwner, ownerLabel} from './html.js';
 import {logoLines} from './logo.js';
@@ -283,6 +286,31 @@ function budgetLines(reports: Report[], t: Strings, p: Painter, width: number): 
   return lines;
 }
 
+/** The --theme-store section: the average of each device and its pages, then the notes. */
+function themeStoreLines(reports: Report[], t: Strings, p: Painter, width: number): string[] {
+  const check = reports.find(r => r.themeStore)?.themeStore;
+  if (!check) return [];
+  const lang = reports[0]!.lang;
+  const lines = ['', ruler(p, width)(t.themeStore.title, t.themeStore.rule)];
+  for (const d of check.devices) {
+    if (d.average === null) continue;
+    const scores = d.pages.map(x => t.themeStore.pageScore(t.pageKinds[x.kind], x.score === null ? '-' : formatScore(x.score, lang))).join(', ');
+    const mark = d.passed ? p.fg(GREEN, '✓') : p.fg(RED, '✗');
+    lines.push(...wrapWords(t.themeStore.device(t.profileTitle[d.formFactor], formatScore(d.average, lang), scores), width, `  ${mark} `, '    '));
+  }
+  const {warnings, notes} = themeStoreNotes(check, t);
+  for (const w of warnings) lines.push(...wrapWords(w, width, `  ${p.fg(AMBER, '!')} `, '    '));
+  for (const n of notes) lines.push(...wrapWords(n, width, '    ', '    ', p.dim));
+  return lines;
+}
+
+/** Only the --theme-store section, for the terminal when the JSON goes to stdout. */
+export function renderThemeStore(input: Report | Report[], opts: TerminalOptions): string {
+  const reports = Array.isArray(input) ? input : [input];
+  if (!reports.length) return '';
+  return themeStoreLines(reports, strings(reports[0]!.lang), painter(opts.color), Math.max(60, opts.width ?? 80)).slice(1).join('\n');
+}
+
 /** Only the --fail-on and --budget section, for the terminal when the JSON goes to stdout. */
 export function renderBudget(input: Report | Report[], opts: TerminalOptions): string {
   const reports = Array.isArray(input) ? input : [input];
@@ -431,7 +459,7 @@ export function renderTerminal(input: Report | Report[], opts: TerminalOptions):
   // Possible leftovers, by name, then the theme and media of the first device.
   lines.push(...leftoverLines(reports, t, p, width));
   lines.push(...mediaLines(first, t, p, width, many ? t.cli.weightOn(t.profile[ff(first)]) : ''));
-  lines.push(...budgetLines(reports, t, p, width), '');
+  lines.push(...budgetLines(reports, t, p, width), ...themeStoreLines(reports, t, p, width), '');
   return lines.join('\n');
 }
 
@@ -571,7 +599,7 @@ function renderPages(pages: Report[][], opts: TerminalOptions): string {
     }
   }
 
-  lines.push(...leftoverLines(all, t, p, width), ...budgetLines(all, t, p, width), '');
+  lines.push(...leftoverLines(all, t, p, width), ...budgetLines(all, t, p, width), ...themeStoreLines(all, t, p, width), '');
   return lines.join('\n');
 }
 

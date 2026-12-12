@@ -6,7 +6,7 @@
  */
 export {runGambit, runPages, normalizeStoreUrl, VERSION} from './gambit.js';
 export type {GambitOptions, PageEvent, PagesOptions, ProgressEvent} from './gambit.js';
-export {findPageLinks, groupByPage, pageKind, planPages} from './pages.js';
+export {findPageLinks, groupByPage, keptParams, pageKind, planPages, withParams} from './pages.js';
 export type {PageKind, PlannedPage} from './pages.js';
 export {analyze} from './analyze.js';
 export {COMPARE_MARGINS, compareReports, pieceMargin, readReport} from './compare.js';
@@ -17,8 +17,9 @@ export {parsePage} from './attribute/html.js';
 export {THRESHOLDS, allocatePercents, gradePiece, splitTime, verdict} from './grade.js';
 export type {TimeSplit} from './grade.js';
 export {renderHtml} from './report/html.js';
-export {renderBudget, renderTerminal} from './report/terminal.js';
+export {renderBudget, renderTerminal, renderThemeStore} from './report/terminal.js';
 export {FAIL_ON_GRADES, budgetExitCode, checkBudget, parseBudget, parseFailOn} from './budget.js';
+export {THEME_STORE_KINDS, THEME_STORE_RUNS, THEME_STORE_SCORE, checkThemeStore, median, pageScore, themeStoreExitCode} from './theme-store.js';
 export {renderCompareTerminal} from './report/compare-terminal.js';
 export {writePdf} from './report/pdf.js';
 export type {PdfOptions} from './report/pdf.js';

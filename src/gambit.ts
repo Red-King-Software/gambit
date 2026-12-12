@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {analyze} from './analyze.js';
 import {baselineSpread, estimate, impactCandidates, summarize, type RunSummary} from './impact.js';
 import {runLighthouse, type RunData, type RunOptions} from './lighthouse.js';
-import {findPage, normalizeStoreUrl, planPages, type MeasuredPage, type PageKind} from './pages.js';
+import {findPage, keptParams, normalizeStoreUrl, planPages, withParams, type MeasuredPage, type PageKind} from './pages.js';
 import type {FormFactor, Report} from './types.js';
 
 export {normalizeStoreUrl};
@@ -17,7 +17,10 @@ export interface GambitOptions extends RunOptions {
   lang?: 'en' | 'es';
   /** Measure again with each app blocked. */
   impact?: boolean;
-  /** Lighthouse runs per measurement (baseline and each blocked app) when impact is on. */
+  /**
+   * Lighthouse runs per measurement: the page, and with impact each blocked app. The report comes
+   * from the median run and keeps the score of each run.
+   */
   runs?: number;
   /** Only test the N heaviest pieces in the impact pass. */
   impactTop?: number;
@@ -38,12 +41,11 @@ export async function runGambit(input: string, options: GambitOptions = {}): Pro
 export async function measurePage(input: string, options: GambitOptions = {}): Promise<{report: Report; html: string}> {
   const url = normalizeStoreUrl(input);
   const runs = Math.max(1, Math.floor(options.runs ?? 1));
-  const baselineRuns = options.impact ? runs : 1;
   const progress = options.onProgress ?? (() => {});
 
   const baseline: RunData[] = [];
-  for (let i = 0; i < baselineRuns; i++) {
-    progress({type: 'baseline', run: i + 1, of: baselineRuns});
+  for (let i = 0; i < runs; i++) {
+    progress({type: 'baseline', run: i + 1, of: runs});
     baseline.push(await runLighthouse(url, options));
   }
   // With several runs, attribute and report the median one (by main-thread time).
@@ -90,6 +92,7 @@ export async function measurePage(input: string, options: GambitOptions = {}): P
     leftovers: analysis.leftovers,
     themeAndMedia: analysis.themeAndMedia,
     impact,
+    ...(baseline.length > 1 ? {scores: baseline.map(r => r.metrics.performanceScore)} : {}),
     warnings,
   };
   return {report, html: first.html};
@@ -125,15 +128,18 @@ export async function runPages(inputs: string[], options: PagesOptions = {}): Pr
   const reports: Report[] = [];
   const measured: MeasuredPage[] = [];
   const taken = new Set(plan.flatMap(p => (p.url ? [p.url] : [])));
+  // Pages found on the store keep the theme preview of the address given (`preview_theme_id`).
+  const kept = keptParams(plan[0]?.url ?? '');
   let firstError: Error | undefined;
 
   for (const [index, page] of plan.entries()) {
-    const url = page.url ?? findPage(page.kind, measured, taken);
-    if (!url) {
+    const found = page.url ?? findPage(page.kind, measured, taken);
+    if (!found) {
       onPage({type: 'missing', index, kind: page.kind});
       continue;
     }
-    taken.add(url);
+    const url = page.url ?? withParams(found, kept);
+    taken.add(found).add(url);
     onPage({type: 'page', index, url});
     for (const [device, formFactor] of formFactors.entries()) {
       try {

@@ -6,6 +6,21 @@ All notable changes to Gambit are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `--theme-store`, for theme developers: it estimates the Theme Store speed requirement, an average
+  Lighthouse performance score of at least 60 across the home page, a collection and a product, on
+  mobile and on desktop. Gambit finds the pages as `--pages` does, measures both devices, and ends
+  the summary with a *Theme Store* section that the HTML report shows as a table. The pages it finds
+  keep `?preview_theme_id=`, so a theme that is not published can be measured, and the section names
+  the theme Shopify showed. It ends with exit code `3` under 60, and the JSON carries `themeStore`.
+
+### Changed
+
+- `--runs` now works without `--impact`: each page is measured that many times, the report comes
+  from the median run, and the JSON keeps the score of each run in `scores`. Shopify recommends
+  three runs for the Theme Store score.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added

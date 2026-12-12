@@ -32,7 +32,7 @@ export interface ReporterOptions {
   profiles: FormFactor[];
   /** Names of the pages that will be measured, in order, when there are several. */
   pages?: string[];
-  /** Lighthouse runs per profile before the --impact runs: 1, or --runs with --impact. */
+  /** Lighthouse runs per page and profile before any --impact runs: --runs, 1 by default. */
   baselineRuns: number;
   impact: boolean;
   /** Logo, spinner and bar (see `canAnimate`), or plain lines. */
