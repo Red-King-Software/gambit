@@ -12,12 +12,13 @@ import {budgetExitCode, checkBudget, hasLimits, parseBudget, parseFailOn} from '
 import {compareReports, readReport} from './compare.js';
 import {normalizeStoreUrl, runPages, VERSION} from './gambit.js';
 import {strings, type Lang} from './i18n.js';
-import {otherStore, pageTitles, planPages} from './pages.js';
+import {measurePlan, otherStore, pageTitles} from './pages.js';
 import {canAnimate, createReporter, fileLink} from './progress.js';
 import {renderCompareTerminal} from './report/compare-terminal.js';
-import {renderBudget, renderTerminal, useColor} from './report/terminal.js';
+import {renderBudget, renderTerminal, renderThemeStore, useColor} from './report/terminal.js';
+import {checkThemeStore, themeStoreExitCode} from './theme-store.js';
 import {askFolder, askFormats, parseSaveOption, prepareOutDir, reportBaseName, saveReports, type Ask, type SaveFormat} from './save.js';
-import type {BudgetLimits, FormFactor, Report} from './types.js';
+import type {BudgetLimits, Report} from './types.js';
 
 export {reportBaseName};
 
@@ -59,6 +60,7 @@ async function main(argv: string[]): Promise<number> {
       allowPositionals: true,
       options: {
         pages: {type: 'boolean', default: false},
+        'theme-store': {type: 'boolean', default: false},
         impact: {type: 'boolean', default: false},
         'impact-top': {type: 'string'},
         runs: {type: 'string'},
@@ -116,7 +118,9 @@ async function main(argv: string[]): Promise<number> {
     console.error(t.cli.otherStore(stray, urls[0]!));
     return 2;
   }
-  const plan = planPages(urls, values.pages);
+  // --theme-store needs the home page, a collection and a product: from one address it finds them.
+  const themeStore = values['theme-store'];
+  const {discover, plan, formFactors} = measurePlan(urls, {pages: values.pages, themeStore, mobile: values.mobile, desktop: values.desktop});
   const toInt = (v: string | undefined, name: string): number | undefined => {
     if (v === undefined) return undefined;
     const n = Number(v);
@@ -153,11 +157,7 @@ async function main(argv: string[]): Promise<number> {
   }
   const checking = hasLimits(limits);
 
-  // One page: mobile and desktop unless only one is asked for. Several pages take long, so mobile
-  // only unless desktop is asked for too.
   const several = plan.length > 1;
-  const formFactors: FormFactor[] =
-    values.mobile === values.desktop ? (several && !values.mobile ? ['mobile'] : ['mobile', 'desktop']) : values.mobile ? ['mobile'] : ['desktop'];
   let formats: SaveFormat[] | undefined;
   if (values.save !== undefined) {
     const parsedFormats = parseSaveOption(values.save);
@@ -189,7 +189,7 @@ async function main(argv: string[]): Promise<number> {
     lang,
     profiles: formFactors,
     pages: several ? pageTitles(plan, t) : undefined,
-    baselineRuns: values.impact ? (runs ?? 1) : 1,
+    baselineRuns: runs ?? 1,
     impact: values.impact,
     live,
   });
@@ -205,7 +205,7 @@ async function main(argv: string[]): Promise<number> {
       impactTop,
       chromePath: values['chrome-path'],
       formFactors,
-      discover: values.pages,
+      discover,
       onProgress: (e, measurement) => progress.gambit(e, measurement),
       onPage: e => {
         if (e.type === 'page') progress.page(e.index, e.url);
@@ -224,15 +224,21 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  // With limits, each report says what went over them (in the JSON too). Over budget ends with 3;
-  // a page that could not be measured was not checked, so it ends with 1.
+  // With limits, each report says what went over them (in the JSON too), and with --theme-store
+  // the Theme Store check. Over a limit or under the score ends with 3; a page that could not be
+  // found or measured was not checked, so it ends with 1.
   if (checking) for (const report of reports) report.budget = checkBudget(report, limits);
-  const done = checking ? budgetExitCode(reports) || (pageFailed ? 1 : 0) : 0;
+  const themeCheck = themeStore ? checkThemeStore(reports, urls[0]) : undefined;
+  if (themeCheck) for (const report of reports) report.themeStore = themeCheck;
+  const checks = checking || Boolean(themeCheck);
+  const codes = [checking ? budgetExitCode(reports) : 0, themeCheck ? themeStoreExitCode(themeCheck) : 0];
+  const done = !checks ? 0 : codes.includes(3) ? 3 : pageFailed || codes.includes(1) ? 1 : 0;
 
   // Results first: the summary here, or the JSON for scripts (and the check on stderr).
   if (values.json) {
     process.stdout.write(`${JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)}\n`);
     if (checking) log(renderBudget(reports, {color: useColor(process.stderr)}));
+    if (themeCheck) log(renderThemeStore(reports, {color: useColor(process.stderr)}));
   }
   else {
     // As wide as the terminal (up to 100 columns); no second logo under the one drawn while measuring.
@@ -254,7 +260,7 @@ async function main(argv: string[]): Promise<number> {
   try {
     if (!formats) {
       if (!interactive) {
-        if (!values.json && !checking) log(t.cli.saveHint);
+        if (!values.json && !checks) log(t.cli.saveHint);
         return done;
       }
       formats = await askFormats(ask, t, log);

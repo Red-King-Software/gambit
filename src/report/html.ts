@@ -16,11 +16,12 @@
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {isPiece} from '../grade.js';
-import {formatDate, formatKB, formatMs, formatPercent, strings, type Lang, type Rating, type Strings} from '../i18n.js';
+import {formatDate, formatKB, formatMs, formatPercent, formatScore, strings, type Lang, type Rating, type Strings} from '../i18n.js';
 import {unwrapProxy} from '../attribute/classify.js';
 import {fileName} from '../media.js';
 import {groupByPage, pageKind, pagePath, pageTitles} from '../pages.js';
-import type {Evidence, FormFactor, Grade, Leftover, MediaFile, MediaGroup, Piece, Report} from '../types.js';
+import {THEME_STORE_KINDS, themeStoreNotes} from '../theme-store.js';
+import type {Evidence, FormFactor, Grade, Leftover, MediaFile, MediaGroup, Piece, Report, ThemeStoreCheck} from '../types.js';
 import {icon, type IconName} from './icons.js';
 import {METRIC_LIMITS, buildShare, byProfile, glossaryNumbers, rateBelow, rateScore} from './summary.js';
 
@@ -402,6 +403,36 @@ function numberCell(label: string, value: string, rating: Rating | undefined, t:
 }
 
 /**
+ * The --theme-store check: the score of each page and the average of each device against 60, then
+ * the notes. `level` is the heading tag: h3 in the tab of every page, h2 after a single page.
+ */
+function themeStoreHtml(check: ThemeStoreCheck, t: Strings, lang: Lang, level: 'h2' | 'h3'): string {
+  const cols = t.themeStore.columns;
+  const rows = check.devices
+    .map(d => {
+      const cells = THEME_STORE_KINDS.map(kind => {
+        const page = d.pages.find(p => p.kind === kind);
+        const value = page?.score === null || !page ? NONE : formatScore(page.score, lang);
+        return `<td class="num" data-label="${h(t.pageKinds[kind])}">${h(value)}</td>`;
+      }).join('');
+      const tone = d.passed === null ? 'warn' : d.passed ? 'good' : 'bad';
+      const result = d.passed === null ? t.themeStore.result.none : d.passed ? t.themeStore.result.passed : t.themeStore.result.failed;
+      return `<tr><th scope="row">${h(t.profileTitle[d.formFactor])}</th>${cells}<td class="num" data-label="${h(cols.average)}"><b>${h(d.average === null ? NONE : formatScore(d.average, lang))}</b></td><td data-label="${h(cols.result)}"><span class="vsm tone-${tone}">${icon(tone, 18)}<span>${h(result)}</span></span></td></tr>`;
+    })
+    .join('');
+  const {warnings, notes} = themeStoreNotes(check, t);
+  return `<section class="block" aria-labelledby="theme-store-title">
+<${level} class="bt" id="theme-store-title">${h(t.themeStore.heading)}</${level}>
+<p class="intro">${h(t.themeStore.intro)}</p>
+<div class="tablewrap"><table class="data"><caption class="sr">${h(t.themeStore.heading)}</caption>
+<thead><tr><th scope="col">${h(cols.device)}</th>${THEME_STORE_KINDS.map(k => `<th scope="col" class="num">${h(t.pageKinds[k])}</th>`).join('')}<th scope="col" class="num">${h(cols.average)}</th><th scope="col">${h(cols.result)}</th></tr></thead>
+<tbody>${rows}</tbody></table></div>
+${warnings.map(w => `<p class="notice">${icon('warn')}<span>${h(w)}</span></p>`).join('')}
+<div class="tsnotes">${notes.map(n => `<p>${h(n)}</p>`).join('')}</div>
+</section>`;
+}
+
+/**
  * The first tab with several pages: what to start with, then for each device the numbers of every
  * page and a map of every app and tag with its time and weight on each page.
  */
@@ -500,10 +531,12 @@ ${map}
   });
 
   const detail = `${t.pages.count(pages.length)}, ${t.cli.profiles(formFactors)}`;
+  const themeCheck = pages.flat().find(r => r.themeStore)?.themeStore;
   return `<section class="panel" id="panel-all" aria-labelledby="all-title">
 <h2 class="ptitle" id="all-title"><span>${h(t.pages.all)}</span> <span class="pdetail">${h(detail)}</span></h2>
 <p class="intro">${h(t.pages.intro)}</p>
 ${start ? `<p class="next">${icon('arrow')}<span>${h(start.text)}</span></p>` : ''}
+${themeCheck ? themeStoreHtml(themeCheck, t, lang, 'h3') : ''}
 ${sections.join('\n\n')}
 </section>`;
 }
@@ -522,6 +555,7 @@ export function renderHtml(input: Report | Report[]): string {
   const combined = reports.length > 1;
   const formFactors: FormFactor[] = (['mobile', 'desktop'] as const).filter(f => reports.some(r => (r.formFactor ?? 'mobile') === f));
   const site = host(report.finalUrl);
+  const themeCheck = reports.find(r => r.themeStore)?.themeStore;
   let rowId = 0;
   const next = () => ++rowId;
 
@@ -620,6 +654,7 @@ h2,.bt{font-size:26px;margin-bottom:6px}
 .intro{margin:0 0 18px;max-width:70ch;color:var(--ink-2)}
 .lcp{margin:0 0 18px;max-width:70ch;color:var(--ink);font-weight:500}
 .muted{color:var(--ink-3)}
+.tsnotes{margin-top:18px;max-width:70ch}.tsnotes p{margin:0 0 8px}
 .bar{display:flex;gap:3px;height:28px;border-radius:var(--r-sm);overflow:hidden;margin:4px 0 18px}
 .bar span{min-width:4px}
 .share{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}
@@ -696,6 +731,7 @@ h2,.bt{font-size:26px;margin-bottom:6px}
 <main id="main" class="wrap">
 
 ${tabs}${panels}
+${!several && themeCheck ? themeStoreHtml(themeCheck, t, lang, 'h2') : ''}
 
 <section class="block" aria-labelledby="glossary-title">
 <h2 id="glossary-title">${h(t.glossaryTitle)}</h2>

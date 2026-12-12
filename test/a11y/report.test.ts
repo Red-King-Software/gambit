@@ -16,6 +16,7 @@ import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {renderHtml} from '../../src/report/html.js';
 import {writePdf} from '../../src/report/pdf.js';
 import {saveReports} from '../../src/save.js';
+import {checkThemeStore} from '../../src/theme-store.js';
 import type {FormFactor, Report} from '../../src/types.js';
 import {report, withImpact} from '../fixtures/report.js';
 
@@ -41,6 +42,15 @@ function pages(lang: 'en' | 'es', devices: FormFactor[] = ['mobile']): Report[] 
 
 const require = createRequire(import.meta.url);
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+/** The three pages on both devices with the --theme-store check: desktop under 60. */
+function themeStore(lang: 'en' | 'es'): Report[] {
+  const reports = pages(lang, ['mobile', 'desktop']);
+  for (const r of reports) if (r.formFactor === 'desktop') r.metrics.performanceScore = 52;
+  const check = checkThemeStore(reports);
+  for (const r of reports) r.themeStore = check;
+  return reports;
+}
+
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 interface Found {
@@ -106,6 +116,8 @@ describe('HTML report accessibility (axe-core)', () => {
     {name: 'three pages in English, all pages tab, everything open', html: () => renderHtml(pages('en')), width: 1280, open: true},
     {name: 'three pages in Spanish on a phone, product tab', html: () => renderHtml(pages('es')), width: 390, open: true, tab: 'page3-mobile'},
     {name: 'three pages on both devices, in print', html: () => renderHtml(pages('en', ['mobile', 'desktop'])), width: 1280, media: 'print' as const},
+    {name: 'the Theme Store check in Spanish on a phone', html: () => renderHtml(themeStore('es')), width: 390, open: true},
+    {name: 'the Theme Store check after a single page', html: () => renderHtml(themeStore('en').filter(r => r.url.endsWith('/'))), width: 1280},
   ];
 
   it('catches a known problem, so a clean result means something', async () => {

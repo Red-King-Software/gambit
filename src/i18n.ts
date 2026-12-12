@@ -168,6 +168,27 @@ export interface Strings {
     total: {time: (value: string, limit: string) => string; data: (value: string, limit: string) => string; share: (value: string, limit: string) => string};
     heaviest: (name: string, value: string) => string;
   };
+  /** The check of --theme-store, in the terminal and the HTML report. Scores come formatted. */
+  themeStore: {
+    title: string;
+    /** What the check asks, next to the title in the terminal. */
+    rule: string;
+    /** Section title in the HTML report. */
+    heading: string;
+    intro: string;
+    device: (device: string, average: string, pages: string) => string;
+    pageScore: (page: string, score: string) => string;
+    missing: (device: string, pages: string) => string;
+    /** `device` in lower case. */
+    notMeasured: (device: string) => string;
+    runs: (runs: number) => string;
+    theme: (name: string) => string;
+    otherTheme: (page: string, shown: string, wanted: string) => string;
+    lab: string;
+    columns: {device: string; average: string; result: string};
+    result: {passed: string; failed: string; none: string};
+    list: (items: string[]) => string;
+  };
   amountTime: (value: string) => string;
   amountBytes: (value: string) => string;
   /** Names Gambit makes up when the page gives none. */
@@ -494,6 +515,29 @@ const en: Strings = {
     },
     heaviest: (name, value) => `The heaviest is ${name}, with ${value}.`,
   },
+  themeStore: {
+    title: 'Theme Store',
+    rule: 'average score of 60 or more',
+    heading: 'Theme Store speed',
+    intro:
+      'The Theme Store asks a theme for an average Lighthouse performance score of at least 60 across the home page, a product and a collection, on mobile and on desktop.',
+    device: (device, average, pages) => `${device}: average ${average} (${pages}).`,
+    pageScore: (page, score) => `${page} ${score}`,
+    missing: (device, pages) => `${device}: no average, because there is no score for ${pages}.`,
+    notMeasured: device => `Not measured on ${device}. The Theme Store asks for mobile and desktop: leave out --mobile and --desktop.`,
+    runs: runs =>
+      runs === 1
+        ? 'Each score comes from one Lighthouse run. Shopify recommends the median of at least 3 runs: add --runs 3.'
+        : runs < 3
+          ? `Each score is the median of ${runs} Lighthouse runs. Shopify recommends at least 3: use --runs 3.`
+          : `Each score is the median of ${runs} Lighthouse runs, as Shopify recommends.`,
+    theme: name => `Theme measured: ${name}.`,
+    otherTheme: (page, shown, wanted) => `${page}: Shopify showed ${shown}, not the theme in preview_theme_id (${wanted}).`,
+    lab: 'A lab estimate with Lighthouse, not Shopify’s review. The score counts everything on the page, apps too: to check a theme, measure a store without apps, such as its demo store.',
+    columns: {device: 'Device', average: 'Average', result: 'Result'},
+    result: {passed: 'Reaches 60', failed: 'Under 60', none: 'No average'},
+    list: items => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`),
+  },
   amountTime: value => `${value} of processor time`,
   amountBytes: value => `${value} downloaded`,
   names: {
@@ -564,13 +608,17 @@ mobile only: add --desktop for desktop, or --mobile --desktop for both.
 
 Options:
   --pages             Also measure a collection and a product found on the store
+  --theme-store       Check the Theme Store speed requirement: an average score
+                      of 60 on the home page, a collection and a product, on
+                      mobile and desktop
   --mobile            Measure only with Lighthouse's mobile profile
   --desktop           Measure only with Lighthouse's desktop profile
   --save <formats>    Save without asking: html, pdf, json or all (--save html,pdf)
   --out <dir>         Folder for the saved files (default: current folder)
   --impact            Measure again with each app blocked and estimate the gain
   --impact-top <n>    With --impact, only test the n heaviest apps and tags
-  --runs <n>          Lighthouse runs per measurement with --impact (default 1)
+  --runs <n>          Lighthouse runs per page; the report uses the median run
+                      (default 1)
   --lang <en|es>      Language (default en)
   --json              Print the JSON to stdout instead of the summary
   --fail-on <grade>   Exit with code 3 if an app or tag is this heavy or more:
@@ -582,13 +630,14 @@ Options:
   -v, --version       Show the version
 
 Exit codes: 0 done, 1 the measurement failed, 2 invalid arguments,
-3 over budget (--fail-on or --budget).
+3 over budget (--fail-on or --budget) or under the Theme Store score.
 
 Examples:
   npx @red-king-software/gambit yourstore.com
   npx @red-king-software/gambit yourstore.com --pages
   npx @red-king-software/gambit yourstore.com --mobile --save html,pdf --out reports
-  npx @red-king-software/gambit yourstore.com --mobile --fail-on heavy --budget time=1s`,
+  npx @red-king-software/gambit yourstore.com --mobile --fail-on heavy --budget time=1s
+  npx @red-king-software/gambit yourtheme.myshopify.com --theme-store --runs 3`,
     failed: message => `Gambit could not finish: ${message}`,
   },
 };
@@ -844,6 +893,29 @@ const es: Strings = {
     },
     heaviest: (name, value) => `La que más pesa es ${name}, con ${value}.`,
   },
+  themeStore: {
+    title: 'Theme Store',
+    rule: 'puntuación media de 60 o más',
+    heading: 'Velocidad para la Theme Store',
+    intro:
+      'La Theme Store pide a un tema una puntuación media de rendimiento de Lighthouse de al menos 60 entre la página de inicio, un producto y una colección, en móvil y en escritorio.',
+    device: (device, average, pages) => `${device}: media de ${average} (${pages}).`,
+    pageScore: (page, score) => `${page} ${score}`,
+    missing: (device, pages) => `${device}: sin media, porque no hay puntuación de ${pages}.`,
+    notMeasured: device => `No se ha medido en ${device}. La Theme Store pide móvil y escritorio: quita --mobile y --desktop.`,
+    runs: runs =>
+      runs === 1
+        ? 'Cada puntuación sale de una medición de Lighthouse. Shopify recomienda la mediana de al menos 3: añade --runs 3.'
+        : runs < 3
+          ? `Cada puntuación es la mediana de ${runs} mediciones de Lighthouse. Shopify recomienda al menos 3: usa --runs 3.`
+          : `Cada puntuación es la mediana de ${runs} mediciones de Lighthouse, como recomienda Shopify.`,
+    theme: name => `Tema medido: ${name}.`,
+    otherTheme: (page, shown, wanted) => `${page}: Shopify ha mostrado ${shown}, no el tema de preview_theme_id (${wanted}).`,
+    lab: 'Es una estimación de laboratorio con Lighthouse, no la revisión de Shopify. La puntuación cuenta todo lo que hay en la página, también las apps: para comprobar un tema, mide una tienda sin apps, como su tienda de demostración.',
+    columns: {device: 'Dispositivo', average: 'Media', result: 'Resultado'},
+    result: {passed: 'Llega a 60', failed: 'Por debajo de 60', none: 'Sin media'},
+    list: items => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`),
+  },
   amountTime: value => `${value} de procesador`,
   amountBytes: value => `${value} descargados`,
   names: {
@@ -914,13 +986,17 @@ en móvil: añade --desktop para escritorio, o --mobile --desktop para los dos.
 
 Opciones:
   --pages             Mide también una colección y un producto de la tienda
+  --theme-store       Comprueba el requisito de velocidad de la Theme Store:
+                      media de 60 entre el inicio, una colección y un
+                      producto, en móvil y en escritorio
   --mobile            Mide solo con el perfil móvil de Lighthouse
   --desktop           Mide solo con el perfil de escritorio de Lighthouse
   --save <formatos>   Guarda sin preguntar: html, pdf, json o all (--save html,pdf)
   --out <carpeta>     Carpeta de los archivos (por defecto, la actual)
   --impact            Vuelve a medir bloqueando cada app y estima la ganancia
   --impact-top <n>    Con --impact, prueba solo las n apps y etiquetas más pesadas
-  --runs <n>          Mediciones de Lighthouse por prueba con --impact (por defecto 1)
+  --runs <n>          Mediciones de Lighthouse por página; el informe usa la
+                      mediana (por defecto 1)
   --lang <en|es>      Idioma (por defecto en)
   --json              Escribe el JSON en la salida estándar en vez del resumen
   --fail-on <peso>    Termina con el código 3 si una app o etiqueta pesa esto o
@@ -933,13 +1009,15 @@ Opciones:
   -v, --version       Muestra la versión
 
 Códigos de salida: 0 terminado, 1 la medición falló, 2 argumentos no válidos,
-3 por encima de los límites (--fail-on o --budget).
+3 por encima de los límites (--fail-on o --budget) o por debajo de la
+puntuación de la Theme Store.
 
 Ejemplos:
   npx @red-king-software/gambit tutienda.com --lang es
   npx @red-king-software/gambit tutienda.com --pages --lang es
   npx @red-king-software/gambit tutienda.com --mobile --save html,pdf --out informes
-  npx @red-king-software/gambit tutienda.com --mobile --fail-on heavy --budget time=1s`,
+  npx @red-king-software/gambit tutienda.com --mobile --fail-on heavy --budget time=1s
+  npx @red-king-software/gambit tutema.myshopify.com --theme-store --runs 3 --lang es`,
     failed: message => `Gambit no pudo terminar: ${message}`,
   },
 };
@@ -982,6 +1060,11 @@ export function formatKB(bytes: number, lang: Lang): string {
   const kb = bytes / 1024;
   if (kb >= 1024) return `${(kb / 1024).toLocaleString(locale(lang), {maximumFractionDigits: 1, minimumFractionDigits: 1})}${NBSP}MB`;
   return `${Math.round(kb).toLocaleString(locale(lang))}${NBSP}KB`;
+}
+
+/** A Lighthouse score or an average of scores: 64, 57.3 (57,3 in Spanish). */
+export function formatScore(value: number, lang: Lang): string {
+  return value.toLocaleString(locale(lang), {maximumFractionDigits: 1});
 }
 
 /** 45 → "45%" in English, "45 %" in Spanish. */

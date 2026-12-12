@@ -70,6 +70,7 @@ salvo que añadas `--lang es`.
 | [Comparar antes y después de un cambio](#antes-y-después) | `gambit compare antes.json despues.json` |
 | [Guardar sin que pregunte, en un script o en CI](#opciones) | `gambit tutienda.com --save html,pdf --out informes` |
 | [Que falle una comprobación de CI si las apps pesan demasiado](#límites-en-ci) | `gambit tutienda.com --mobile --fail-on heavy` |
+| [Comprobar un tema con el requisito de velocidad de la Theme Store](#velocidad-para-la-theme-store) | `gambit tutema.myshopify.com --theme-store --runs 3` |
 | [Usar los resultados en mi propio código](#usarlo-desde-código) | `import {runGambit} from '@red-king-software/gambit'` |
 
 ## Qué obtienes
@@ -281,6 +282,42 @@ ha fallado (`failures`). Un fallo de tipo (`type`) `grade` nombra la app o etiqu
 en ms, bytes o porcentaje entero, y la app o etiqueta que más suma (`heaviest`). La sección también
 sale por stderr, así que se ve en los registros de CI.
 
+## Velocidad para la Theme Store
+
+Para quien desarrolla temas. La Theme Store pide a un tema una puntuación media de rendimiento de
+Lighthouse de al menos 60 entre la página de inicio, un producto y una colección, en móvil y en
+escritorio ([requisitos](https://shopify.dev/docs/storefronts/themes/store/requirements)).
+`--theme-store` lo estima:
+
+```sh
+npx @red-king-software/gambit tutema.myshopify.com --theme-store --runs 3 --lang es
+```
+
+Gambit mide la página de inicio, encuentra una colección y un producto como hace `--pages`, y mide
+cada una en móvil y en escritorio. El resumen termina con una sección *Theme Store*: la media de
+cada dispositivo, la puntuación de cada página y si llega a 60. El informe HTML la muestra como una
+tabla en su primera pestaña.
+
+- **Mediciones.** Shopify recomienda la mediana de al menos tres mediciones por página. Con
+  `--runs 3` cada puntuación es la mediana de tres mediciones de Lighthouse: 18 en total, unos 10
+  minutos. Sin esa opción, cada puntuación sale de una sola medición.
+- **Un tema sin publicar.** Usa su dirección de vista previa, con `?preview_theme_id=`. La colección
+  y el producto que encuentra Gambit la conservan, y la sección dice qué tema mostró Shopify, o
+  avisa si una página mostró otro.
+- **Solo el tema.** La puntuación cuenta todo lo que hay en la página, también las apps y las
+  etiquetas. Mide el tema en una tienda sin apps, como su tienda de demostración o una tienda de
+  desarrollo.
+- **Una estimación.** Es Lighthouse en tu ordenador o en tu máquina de CI, no la revisión de
+  Shopify. Las puntuaciones cambian entre mediciones y entre máquinas, así que deja margen por
+  encima de 60.
+
+Termina con el código de salida `3` si un dispositivo no llega a una media de 60, y con `1` si una
+página no se pudo encontrar o medir, así que también sirve como comprobación de CI. `--mobile` o
+`--desktop` comprueba solo un dispositivo: la sección dice que el otro no se ha medido, y la
+ejecución no falla por eso. Con `--json`, cada informe lleva `themeStore`: `minScore`, `passed`,
+`previewThemeId` y, para cada dispositivo, sus páginas (`pages`, con `kind`, `url`, `score`, `runs`
+y `theme`), lo que falta (`missing`), la media (`average`) y si llega (`passed`).
+
 ## Opciones
 
 ```text
@@ -289,13 +326,17 @@ gambit <url-de-página> <url-de-página>... [opciones]
 gambit compare <antes.json> <después.json> [--lang en|es] [--json] [--out <carpeta>]
 
   --pages             Mide también una colección y un producto de la tienda
+  --theme-store       Comprueba el requisito de velocidad de la Theme Store:
+                      media de 60 entre el inicio, una colección y un
+                      producto, en móvil y en escritorio
   --mobile            Mide solo con el perfil móvil de Lighthouse
   --desktop           Mide solo con el perfil de escritorio de Lighthouse
   --save <formatos>   Guarda sin preguntar: html, pdf, json o all (--save html,pdf)
   --out <carpeta>     Carpeta de los archivos (por defecto, la actual)
   --impact            Vuelve a medir bloqueando cada app y estima la ganancia
   --impact-top <n>    Con --impact, prueba solo las n apps y etiquetas más pesadas
-  --runs <n>          Mediciones de Lighthouse por prueba con --impact (por defecto 1)
+  --runs <n>          Mediciones de Lighthouse por página; el informe usa la
+                      mediana (por defecto 1)
   --lang <en|es>      Idioma (por defecto en)
   --json              Escribe el JSON en la salida estándar en vez del resumen
   --fail-on <peso>    Termina con el código 3 si una app o etiqueta pesa esto o
@@ -319,10 +360,10 @@ admiten.
 
 | Código de salida | Significado |
 | --- | --- |
-| `0` | La medición ha terminado, y nada ha pasado de los límites de `--fail-on` o `--budget`. |
-| `1` | Ha fallado el análisis o el guardado. Con límites, también si una página no se pudo medir. |
+| `0` | La medición ha terminado, y las comprobaciones pedidas han pasado: `--fail-on`, `--budget`, `--theme-store`. |
+| `1` | Ha fallado el análisis o el guardado. Con una comprobación, también si una página no se pudo encontrar o medir. |
 | `2` | Los argumentos no son válidos, o Gambit no puede escribir en la carpeta. |
-| `3` | Algo ha pasado de los límites de `--fail-on` o `--budget` ([Límites en CI](#límites-en-ci)). |
+| `3` | Algo ha pasado de los límites de `--fail-on` o `--budget` ([Límites en CI](#límites-en-ci)), o un dispositivo no llega a una media de 60 con `--theme-store` ([Velocidad para la Theme Store](#velocidad-para-la-theme-store)). |
 
 Con `NO_COLOR=1` el terminal sale sin colores, y con `GAMBIT_DEBUG=1` se muestran los errores
 completos.
@@ -399,6 +440,8 @@ El JSON usa códigos cortos en inglés que no cambian con el idioma:
 | `pieces[].grade` | `very-heavy` (muy pesada), `heavy` (pesada), `a-bit-heavy` (algo pesada) o `light` (ligera) |
 | `totals.appsPercent` | El porcentaje entero del tiempo de procesador que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe y usa el veredicto. |
 | `budget` | Solo con `--fail-on` o `--budget`: `limits`, `passed` y `failures` ([Límites en CI](#límites-en-ci)). `checkBudget(report, limits)` hace la misma comprobación desde código. |
+| `themeStore` | Solo con `--theme-store`, la misma en todos los informes de la ejecución ([Velocidad para la Theme Store](#velocidad-para-la-theme-store)). `checkThemeStore(reports)` hace la misma comprobación desde código. |
+| `scores` | Solo con `--runs` de 2 o más: la puntuación de rendimiento de cada medición, en orden. El resto del informe sale de la medición mediana por tiempo de procesador. |
 | `themeAndMedia` | `themeCode` (código del tema), `images`, `videos` y `fonts`, cada uno con `count`, `transferBytes`, `mainThreadMs` y sus `files`, de más a menos pesado, cada uno con su `grade`. `lcp` es el elemento más grande de la pantalla: `type` (`image`, `video` o `text`), su archivo y quién lo carga. Los informes de la 0.2 y anteriores no lo tienen. |
 
 <details>

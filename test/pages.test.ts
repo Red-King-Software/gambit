@@ -2,7 +2,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ProgressEvent} from '../src/gambit.js';
 import {strings} from '../src/i18n.js';
 import {runLighthouse, type RunData} from '../src/lighthouse.js';
-import {findPage, findPageLinks, groupByPage, isGiftCard, otherStore, pageKind, pagePath, pageTitles, planPages} from '../src/pages.js';
+import {findPage, findPageLinks, groupByPage, isGiftCard, keptParams, measurePlan, otherStore, pageKind, pagePath, pageTitles, planPages, withParams} from '../src/pages.js';
 import type {FormFactor} from '../src/types.js';
 import {report} from './fixtures/report.js';
 import {HTML, MAIN_THREAD, RECORDS} from './fixtures/store.js';
@@ -130,6 +130,47 @@ describe('planning the pages', () => {
   });
 });
 
+describe('what a run measures', () => {
+  const what = (urls: string[], o: Parameters<typeof measurePlan>[1]) => {
+    const {discover, plan, formFactors} = measurePlan(urls, o);
+    return {discover, pages: plan.map(p => p.kind), formFactors};
+  };
+
+  it('measures one page on both devices, several on mobile only', () => {
+    expect(what([`${STORE}/`], {})).toEqual({discover: false, pages: ['home'], formFactors: ['mobile', 'desktop']});
+    expect(what([`${STORE}/`], {pages: true})).toEqual({discover: true, pages: ['home', 'collection', 'product'], formFactors: ['mobile']});
+    expect(what([`${STORE}/`], {pages: true, desktop: true})).toEqual({discover: true, pages: ['home', 'collection', 'product'], formFactors: ['desktop']});
+    expect(what([`${STORE}/`], {pages: true, mobile: true, desktop: true}).formFactors).toEqual(['mobile', 'desktop']);
+  });
+
+  it('finds the pages and measures both devices for the Theme Store', () => {
+    expect(what([`${STORE}/`], {themeStore: true})).toEqual({discover: true, pages: ['home', 'collection', 'product'], formFactors: ['mobile', 'desktop']});
+    expect(what([`${STORE}/`], {themeStore: true, mobile: true}).formFactors).toEqual(['mobile']);
+    expect(what([`${STORE}/`, `${STORE}/products/mug`, `${STORE}/collections/all`], {themeStore: true})).toEqual({
+      discover: false,
+      pages: ['home', 'product', 'collection'],
+      formFactors: ['mobile', 'desktop'],
+    });
+  });
+});
+
+describe('parameters kept on the pages found', () => {
+  it('keeps preview_theme_id and pb, in the order written, and nothing else', () => {
+    expect(keptParams(`${STORE}/?utm_source=x&pb=0&preview_theme_id=987`)).toEqual([
+      ['pb', '0'],
+      ['preview_theme_id', '987'],
+    ]);
+    expect(keptParams(`${STORE}/`)).toEqual([]);
+    expect(keptParams('not an address')).toEqual([]);
+  });
+
+  it('adds them to an address that does not have them yet', () => {
+    expect(withParams(`${STORE}/products/mug`, [['preview_theme_id', '987']])).toBe(`${STORE}/products/mug?preview_theme_id=987`);
+    expect(withParams(`${STORE}/products/mug?preview_theme_id=1`, [['preview_theme_id', '987']])).toBe(`${STORE}/products/mug?preview_theme_id=1`);
+    expect(withParams(`${STORE}/products/mug`, [])).toBe(`${STORE}/products/mug`);
+  });
+});
+
 describe('measuring several pages', () => {
   const run = vi.mocked(runLighthouse);
   let pages: Record<string, string>;
@@ -217,6 +258,28 @@ describe('measuring several pages', () => {
     expect(reports.map(r => pagePath(r.url))).toEqual(['/', '/products/mug']);
     expect(reports[0]!.warnings).toContain('not-shopify');
     expect(events).toEqual(['page 0', 'missing 1', 'page 2']);
+  });
+
+  it('keeps the theme preview of the address given on the pages it finds', async () => {
+    const home = `${STORE}/?preview_theme_id=987&pb=0&utm_source=x`;
+    pages[home] = '<a href="/collections/coffee">Coffee</a>';
+    pages[`${STORE}/collections/coffee?preview_theme_id=987&pb=0`] = '<main><a href="/products/beans">Beans</a></main>';
+    const reports = await runPages([home], {discover: true});
+    expect(reports.map(r => r.url)).toEqual([
+      home,
+      `${STORE}/collections/coffee?preview_theme_id=987&pb=0`,
+      `${STORE}/products/beans?preview_theme_id=987&pb=0`,
+    ]);
+  });
+
+  it('measures each page as many times as --runs and keeps the score of each run', async () => {
+    let n = 0;
+    run.mockImplementation(async (url, options) => ({...runData(url, options?.formFactor ?? 'mobile'), metrics: {...runData(url, 'mobile').metrics, performanceScore: [50, 70, 60][n++ % 3]!}}));
+    const reports = await runPages([`${STORE}/`], {runs: 3});
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(reports[0]!.scores).toEqual([50, 70, 60]);
+    const once = await runPages([`${STORE}/`]);
+    expect(once[0]!.scores).toBeUndefined();
   });
 
   it('measures the addresses given, and throws as before with only one', async () => {
