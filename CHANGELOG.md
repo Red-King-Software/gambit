@@ -14,6 +14,13 @@ All notable changes to Gambit are recorded here. The format follows
   the summary with a *Theme Store* section that the HTML report shows as a table. The pages it finds
   keep `?preview_theme_id=`, so a theme that is not published can be measured, and the section names
   the theme Shopify showed. It ends with exit code `3` under 60, and the JSON carries `themeStore`.
+- `--app <name>`, for app developers and for stores that want to check an app: it estimates the
+  Built for Shopify speed limit, which asks that an app not lower the mobile Lighthouse score by
+  more than 10 points, weighted over the home page (17%), a product (40%) and a collection (43%).
+  Gambit finds the pages, measures each one on mobile, and measures again with the app's files
+  blocked wherever the app loads. The summary ends with a *Built for Shopify* section that the HTML
+  report shows as a table. It ends with exit code `3` over the limit, and the JSON carries `app` on
+  each page and `builtForShopify`.
 
 ### Changed
 

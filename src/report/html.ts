@@ -21,7 +21,8 @@ import {unwrapProxy} from '../attribute/classify.js';
 import {fileName} from '../media.js';
 import {groupByPage, pageKind, pagePath, pageTitles} from '../pages.js';
 import {THEME_STORE_KINDS, themeStoreNotes} from '../theme-store.js';
-import type {Evidence, FormFactor, Grade, Leftover, MediaFile, MediaGroup, Piece, Report, ThemeStoreCheck} from '../types.js';
+import {APP_PAGE_KINDS, appCheckNotes, appName} from '../app-check.js';
+import type {AppCheck, Evidence, FormFactor, Grade, Leftover, MediaFile, MediaGroup, Piece, Report, ThemeStoreCheck} from '../types.js';
 import {icon, type IconName} from './icons.js';
 import {METRIC_LIMITS, buildShare, byProfile, glossaryNumbers, rateBelow, rateScore} from './summary.js';
 
@@ -403,6 +404,46 @@ function numberCell(label: string, value: string, rating: Rating | undefined, t:
 }
 
 /**
+ * The --app check: each page with and without the app, its weight, the weighted score, what the app
+ * changes against the limit, then the notes. `level` as in the Theme Store check.
+ */
+function appCheckHtml(check: AppCheck, t: Strings, lang: Lang, level: 'h2' | 'h3'): string {
+  const cols = t.appCheck.columns;
+  const score = (v: number | null) => (v === null ? NONE : formatScore(v, lang));
+  const change = (a: number | null, b: number | null) => {
+    if (a === null || b === null) return NONE;
+    const d = Math.round((a - b) * 10) / 10;
+    return d < 0 ? `−${formatScore(-d, lang)}` : d > 0 ? `+${formatScore(d, lang)}` : '0';
+  };
+  const row = (label: string, weight: number, without: number | null, withIt: number | null, strong = false) => {
+    const b = (s: string) => (strong ? `<b>${h(s)}</b>` : h(s));
+    return `<tr><th scope="row">${b(label)}</th><td class="num" data-label="${h(cols.weight)}">${b(formatPercent(weight * 100, lang))}</td><td class="num" data-label="${h(cols.without)}">${b(score(without))}</td><td class="num" data-label="${h(cols.with)}">${b(score(withIt))}</td><td class="num" data-label="${h(cols.change)}">${b(change(withIt, without))}</td></tr>`;
+  };
+  const rows = APP_PAGE_KINDS.map(kind => {
+    const page = check.pages.find(p => p.kind === kind);
+    return row(t.pageKinds[kind], page?.weight ?? 0, page?.withoutApp ?? null, page?.withApp ?? null);
+  }).join('');
+  let result = '';
+  if (check.change !== null) {
+    const name = appName(check, t);
+    const text = check.change < 0 ? t.appCheck.lowers(name, formatScore(-check.change, lang), score(check.withoutApp), score(check.withApp)) : t.appCheck.doesNotLower(name, score(check.withoutApp), score(check.withApp));
+    const tone = check.passed ? 'good' : 'bad';
+    result = `<p class="vsm tone-${tone} appresult">${icon(tone, 18)}<span>${h(text)}</span></p>`;
+  }
+  const {warnings, notes} = appCheckNotes(check, t);
+  return `<section class="block" aria-labelledby="app-check-title">
+<${level} class="bt" id="app-check-title">${h(t.appCheck.heading)}</${level}>
+<p class="intro">${h(t.appCheck.intro)}</p>
+${result}
+<div class="tablewrap"><table class="data"><caption class="sr">${h(t.appCheck.heading)}</caption>
+<thead><tr><th scope="col">${h(cols.page)}</th><th scope="col" class="num">${h(cols.weight)}</th><th scope="col" class="num">${h(cols.without)}</th><th scope="col" class="num">${h(cols.with)}</th><th scope="col" class="num">${h(cols.change)}</th></tr></thead>
+<tbody>${rows}${row(t.appCheck.weighted, 1, check.withoutApp, check.withApp, true)}</tbody></table></div>
+${warnings.map(w => `<p class="notice">${icon('warn')}<span>${h(w)}</span></p>`).join('')}
+<div class="tsnotes">${notes.map(n => `<p>${h(n)}</p>`).join('')}</div>
+</section>`;
+}
+
+/**
  * The --theme-store check: the score of each page and the average of each device against 60, then
  * the notes. `level` is the heading tag: h3 in the tab of every page, h2 after a single page.
  */
@@ -532,11 +573,13 @@ ${map}
 
   const detail = `${t.pages.count(pages.length)}, ${t.cli.profiles(formFactors)}`;
   const themeCheck = pages.flat().find(r => r.themeStore)?.themeStore;
+  const appCheck = pages.flat().find(r => r.builtForShopify)?.builtForShopify;
   return `<section class="panel" id="panel-all" aria-labelledby="all-title">
 <h2 class="ptitle" id="all-title"><span>${h(t.pages.all)}</span> <span class="pdetail">${h(detail)}</span></h2>
 <p class="intro">${h(t.pages.intro)}</p>
 ${start ? `<p class="next">${icon('arrow')}<span>${h(start.text)}</span></p>` : ''}
 ${themeCheck ? themeStoreHtml(themeCheck, t, lang, 'h3') : ''}
+${appCheck ? appCheckHtml(appCheck, t, lang, 'h3') : ''}
 ${sections.join('\n\n')}
 </section>`;
 }
@@ -556,6 +599,7 @@ export function renderHtml(input: Report | Report[]): string {
   const formFactors: FormFactor[] = (['mobile', 'desktop'] as const).filter(f => reports.some(r => (r.formFactor ?? 'mobile') === f));
   const site = host(report.finalUrl);
   const themeCheck = reports.find(r => r.themeStore)?.themeStore;
+  const appCheck = reports.find(r => r.builtForShopify)?.builtForShopify;
   let rowId = 0;
   const next = () => ++rowId;
 
@@ -654,7 +698,7 @@ h2,.bt{font-size:26px;margin-bottom:6px}
 .intro{margin:0 0 18px;max-width:70ch;color:var(--ink-2)}
 .lcp{margin:0 0 18px;max-width:70ch;color:var(--ink);font-weight:500}
 .muted{color:var(--ink-3)}
-.tsnotes{margin-top:18px;max-width:70ch}.tsnotes p{margin:0 0 8px}
+.tsnotes{margin-top:18px;max-width:70ch}.tsnotes p{margin:0 0 8px}.vsm.appresult{display:flex;align-items:flex-start;white-space:normal;margin:0 0 16px;max-width:70ch}.vsm.appresult svg{margin-top:2px}
 .bar{display:flex;gap:3px;height:28px;border-radius:var(--r-sm);overflow:hidden;margin:4px 0 18px}
 .bar span{min-width:4px}
 .share{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}
@@ -732,6 +776,7 @@ h2,.bt{font-size:26px;margin-bottom:6px}
 
 ${tabs}${panels}
 ${!several && themeCheck ? themeStoreHtml(themeCheck, t, lang, 'h2') : ''}
+${!several && appCheck ? appCheckHtml(appCheck, t, lang, 'h2') : ''}
 
 <section class="block" aria-labelledby="glossary-title">
 <h2 id="glossary-title">${h(t.glossaryTitle)}</h2>

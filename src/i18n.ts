@@ -189,6 +189,29 @@ export interface Strings {
     result: {passed: string; failed: string; none: string};
     list: (items: string[]) => string;
   };
+  /** The check of --app, in the terminal and the HTML report. Scores and points come formatted. */
+  appCheck: {
+    title: string;
+    /** What the check asks, next to the title in the terminal. */
+    rule: string;
+    /** Section title in the HTML report. */
+    heading: string;
+    intro: string;
+    lowers: (app: string, points: string, without: string, withIt: string) => string;
+    doesNotLower: (app: string, without: string, withIt: string) => string;
+    pages: (list: string) => string;
+    pageScores: (page: string, without: string, withIt: string) => string;
+    missing: (pages: string) => string;
+    notMobile: string;
+    notFound: (app: string, others?: string) => string;
+    notOnPage: (pages: string) => string;
+    blocked: (names: string) => string;
+    runs: (runs: number) => string;
+    lab: string;
+    columns: {page: string; weight: string; without: string; with: string; change: string};
+    weighted: string;
+    list: (items: string[]) => string;
+  };
   amountTime: (value: string) => string;
   amountBytes: (value: string) => string;
   /** Names Gambit makes up when the page gives none. */
@@ -210,10 +233,15 @@ export interface Strings {
     noPage: (title: string) => string;
     pageFailed: (title: string, message: string) => string;
     pagesWithOneUrl: string;
+    appNeedsName: string;
+    appOnDesktop: string;
     otherStore: (url: string, first: string) => string;
     baseline: (run: number, of: number) => string;
     analysed: string;
     impactPlan: (pieces: number, runs: number, minutes: number) => string;
+    /** Before the runs of --app without --impact, on a page where the app is. */
+    appPlan: (runs: number, minutes: number) => string;
+    appNotOnPage: string;
     impact: (name: string, index: number, of: number, run: number, runs: number) => string;
     /** Live progress in a terminal: each step while it runs and once it is done, and the time left. */
     live: {
@@ -538,6 +566,33 @@ const en: Strings = {
     result: {passed: 'Reaches 60', failed: 'Under 60', none: 'No average'},
     list: items => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`),
   },
+  appCheck: {
+    title: 'Built for Shopify',
+    rule: 'lowers the score by 10 points or less',
+    heading: 'Built for Shopify speed',
+    intro:
+      'Built for Shopify asks that an app not lower the store’s Lighthouse performance score by more than 10 points. Shopify weights the mobile score of the home page (17%), a product (40%) and a collection (43%), before and after installing the app.',
+    lowers: (app, points, without, withIt) => `${app} lowers the mobile score by ${points} ${points === '1' ? 'point' : 'points'}: ${without} without it, ${withIt} with it.`,
+    doesNotLower: (app, without, withIt) => `${app} does not lower the mobile score: ${without} without it, ${withIt} with it.`,
+    pages: list => `Without it → with it: ${list}.`,
+    pageScores: (page, without, withIt) => `${page} ${without} → ${withIt}`,
+    missing: pages => `No weighted score, because there is no score for ${pages}.`,
+    notMobile: 'Not measured on mobile. Built for Shopify uses the mobile score: leave out --desktop.',
+    notFound: (app, others) =>
+      others ? `Gambit found no app or tag called “${app}” on these pages. It found ${others}: use one of those names.` : `Gambit found no app or tag called “${app}” on these pages, nor any other.`,
+    notOnPage: pages => `Not found on ${pages}: it counts as no change there.`,
+    blocked: names => `Blocked to measure without it: ${names}.`,
+    runs: runs =>
+      runs === 1
+        ? 'Each score comes from one Lighthouse run, with the app and without it. Scores vary between runs, and Shopify suggests averaging a few: add --runs 3.'
+        : runs < 3
+          ? `Each score is the median of ${runs} Lighthouse runs, with the app and without it. Scores vary between runs: use --runs 3 or more.`
+          : `Each score is the median of ${runs} Lighthouse runs, with the app and without it.`,
+    lab: 'A lab estimate with Lighthouse, not Shopify’s review. Gambit blocks the app’s files instead of uninstalling it, so code the app adds to the theme still loads, and the real drop can be larger. Shopify compares the store before and after installing the app. To check your own app, measure a development store with a clean theme, such as Horizon, and no other apps.',
+    columns: {page: 'Page', weight: 'Weight', without: 'Without the app', with: 'With the app', change: 'Change'},
+    weighted: 'Weighted score',
+    list: items => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`),
+  },
   amountTime: value => `${value} of processor time`,
   amountBytes: value => `${value} downloaded`,
   names: {
@@ -554,11 +609,15 @@ const en: Strings = {
     noPage: title => `${title}: none of the pages measured links to one, so it is left out.`,
     pageFailed: (title, message) => `${title} could not be measured and is left out: ${message}`,
     pagesWithOneUrl: '--pages finds the other pages from one address: give only one, or list every page you want without --pages.',
+    appNeedsName: '--app needs the name of an app or tag, as the report shows it: --app klaviyo.',
+    appOnDesktop: '--app measures on mobile, as Shopify does: leave out --desktop, or add --mobile.',
     otherStore: (url, first) => `${url} is not on the same store as ${first}: every page must be from one store.`,
     baseline: (run, of) => (of > 1 ? `Loading the store with Lighthouse (run ${run} of ${of})...` : 'Loading the store with Lighthouse...'),
     analysed: 'Attributing requests and processor time...',
     impactPlan: (pieces, runs, minutes) =>
       `Impact: blocking ${pieces} ${pieces === 1 ? 'app or tag' : 'apps and tags'} one by one (${runs} Lighthouse runs, about ${minutes} min). Use --impact-top to test fewer.`,
+    appPlan: (runs, minutes) => `Built for Shopify: measuring again without the app (${runs} Lighthouse ${runs === 1 ? 'run' : 'runs'}, about ${minutes} min).`,
+    appNotOnPage: 'Built for Shopify: the app is not on this page.',
     impact: (name, index, of, run, runs) => `  [${index}/${of}] without ${name}${runs > 1 ? ` (run ${run} of ${runs})` : ''}`,
     live: {
       load: {running: 'Loading the store with Lighthouse', done: 'Store loaded with Lighthouse'},
@@ -611,6 +670,8 @@ Options:
   --theme-store       Check the Theme Store speed requirement: an average score
                       of 60 on the home page, a collection and a product, on
                       mobile and desktop
+  --app <name>        Check the Built for Shopify speed limit for this app: it
+                      may lower the mobile score by 10 points at most
   --mobile            Measure only with Lighthouse's mobile profile
   --desktop           Measure only with Lighthouse's desktop profile
   --save <formats>    Save without asking: html, pdf, json or all (--save html,pdf)
@@ -630,14 +691,16 @@ Options:
   -v, --version       Show the version
 
 Exit codes: 0 done, 1 the measurement failed, 2 invalid arguments,
-3 over budget (--fail-on or --budget) or under the Theme Store score.
+3 over budget (--fail-on or --budget), under the Theme Store score, or over
+the Built for Shopify limit.
 
 Examples:
   npx @red-king-software/gambit yourstore.com
   npx @red-king-software/gambit yourstore.com --pages
   npx @red-king-software/gambit yourstore.com --mobile --save html,pdf --out reports
   npx @red-king-software/gambit yourstore.com --mobile --fail-on heavy --budget time=1s
-  npx @red-king-software/gambit yourtheme.myshopify.com --theme-store --runs 3`,
+  npx @red-king-software/gambit yourtheme.myshopify.com --theme-store --runs 3
+  npx @red-king-software/gambit yourstore.myshopify.com --app "your app" --runs 3`,
     failed: message => `Gambit could not finish: ${message}`,
   },
 };
@@ -916,6 +979,35 @@ const es: Strings = {
     result: {passed: 'Llega a 60', failed: 'Por debajo de 60', none: 'Sin media'},
     list: items => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`),
   },
+  appCheck: {
+    title: 'Built for Shopify',
+    rule: 'baja la puntuación 10 puntos o menos',
+    heading: 'Velocidad para Built for Shopify',
+    intro:
+      'Built for Shopify pide que una app no baje más de 10 puntos la puntuación de rendimiento de Lighthouse de la tienda. Shopify pondera la puntuación en móvil de la página de inicio (17 %), un producto (40 %) y una colección (43 %), antes y después de instalar la app.',
+    lowers: (app, points, without, withIt) => `${app} baja la puntuación en móvil ${points} ${points === '1' ? 'punto' : 'puntos'}: ${without} sin ella, ${withIt} con ella.`,
+    doesNotLower: (app, without, withIt) => `${app} no baja la puntuación en móvil: ${without} sin ella, ${withIt} con ella.`,
+    pages: list => `Sin ella → con ella: ${list}.`,
+    pageScores: (page, without, withIt) => `${page} ${without} → ${withIt}`,
+    missing: pages => `Sin puntuación ponderada, porque no hay puntuación de ${pages}.`,
+    notMobile: 'No se ha medido en móvil. Built for Shopify usa la puntuación en móvil: quita --desktop.',
+    notFound: (app, others) =>
+      others
+        ? `Gambit no ha encontrado ninguna app ni etiqueta llamada «${app}» en estas páginas. Ha encontrado ${others}: usa uno de esos nombres.`
+        : `Gambit no ha encontrado ninguna app ni etiqueta llamada «${app}» en estas páginas, ni ninguna otra.`,
+    notOnPage: pages => `No está en ${pages}: ahí cuenta como sin cambio.`,
+    blocked: names => `Bloqueado para medir sin ella: ${names}.`,
+    runs: runs =>
+      runs === 1
+        ? 'Cada puntuación sale de una medición de Lighthouse, con la app y sin ella. Las puntuaciones cambian entre mediciones, y Shopify sugiere promediar varias: añade --runs 3.'
+        : runs < 3
+          ? `Cada puntuación es la mediana de ${runs} mediciones de Lighthouse, con la app y sin ella. Las puntuaciones cambian entre mediciones: usa --runs 3 o más.`
+          : `Cada puntuación es la mediana de ${runs} mediciones de Lighthouse, con la app y sin ella.`,
+    lab: 'Es una estimación de laboratorio con Lighthouse, no la revisión de Shopify. Gambit bloquea los archivos de la app en vez de desinstalarla, así que el código que la app añade al tema sigue cargando y la bajada real puede ser mayor. Shopify compara la tienda antes y después de instalar la app. Para comprobar tu propia app, mide una tienda de desarrollo con un tema limpio, como Horizon, y sin otras apps.',
+    columns: {page: 'Página', weight: 'Peso', without: 'Sin la app', with: 'Con la app', change: 'Cambio'},
+    weighted: 'Puntuación ponderada',
+    list: items => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`),
+  },
   amountTime: value => `${value} de procesador`,
   amountBytes: value => `${value} descargados`,
   names: {
@@ -932,11 +1024,15 @@ const es: Strings = {
     noPage: title => `${title}: ninguna de las páginas medidas enlaza a una, así que queda fuera.`,
     pageFailed: (title, message) => `${title} no se pudo medir y queda fuera: ${message}`,
     pagesWithOneUrl: '--pages busca las demás páginas a partir de una dirección: da solo una, o escribe todas las páginas que quieras sin --pages.',
+    appNeedsName: '--app necesita el nombre de una app o etiqueta, como lo muestra el informe: --app klaviyo.',
+    appOnDesktop: '--app mide en móvil, como Shopify: quita --desktop, o añade --mobile.',
     otherStore: (url, first) => `${url} no es de la misma tienda que ${first}: todas las páginas tienen que ser de una tienda.`,
     baseline: (run, of) => (of > 1 ? `Cargando la tienda con Lighthouse (medición ${run} de ${of})...` : 'Cargando la tienda con Lighthouse...'),
     analysed: 'Atribuyendo peticiones y tiempo de procesador...',
     impactPlan: (pieces, runs, minutes) =>
       `Impacto: bloqueando ${pieces} ${pieces === 1 ? 'app o etiqueta' : 'apps y etiquetas'} de una en una (${runs} mediciones de Lighthouse, unos ${minutes} min). Usa --impact-top para probar menos.`,
+    appPlan: (runs, minutes) => `Built for Shopify: midiendo otra vez sin la app (${runs} ${runs === 1 ? 'medición' : 'mediciones'} de Lighthouse, unos ${minutes} min).`,
+    appNotOnPage: 'Built for Shopify: la app no está en esta página.',
     impact: (name, index, of, run, runs) => `  [${index}/${of}] sin ${name}${runs > 1 ? ` (medición ${run} de ${runs})` : ''}`,
     live: {
       load: {running: 'Cargando la tienda con Lighthouse', done: 'Tienda cargada con Lighthouse'},
@@ -989,6 +1085,9 @@ Opciones:
   --theme-store       Comprueba el requisito de velocidad de la Theme Store:
                       media de 60 entre el inicio, una colección y un
                       producto, en móvil y en escritorio
+  --app <nombre>      Comprueba el límite de velocidad de Built for Shopify
+                      para esta app: puede bajar la puntuación en móvil 10
+                      puntos como mucho
   --mobile            Mide solo con el perfil móvil de Lighthouse
   --desktop           Mide solo con el perfil de escritorio de Lighthouse
   --save <formatos>   Guarda sin preguntar: html, pdf, json o all (--save html,pdf)
@@ -1009,15 +1108,16 @@ Opciones:
   -v, --version       Muestra la versión
 
 Códigos de salida: 0 terminado, 1 la medición falló, 2 argumentos no válidos,
-3 por encima de los límites (--fail-on o --budget) o por debajo de la
-puntuación de la Theme Store.
+3 por encima de los límites (--fail-on o --budget), por debajo de la
+puntuación de la Theme Store o por encima del límite de Built for Shopify.
 
 Ejemplos:
   npx @red-king-software/gambit tutienda.com --lang es
   npx @red-king-software/gambit tutienda.com --pages --lang es
   npx @red-king-software/gambit tutienda.com --mobile --save html,pdf --out informes
   npx @red-king-software/gambit tutienda.com --mobile --fail-on heavy --budget time=1s
-  npx @red-king-software/gambit tutema.myshopify.com --theme-store --runs 3 --lang es`,
+  npx @red-king-software/gambit tutema.myshopify.com --theme-store --runs 3 --lang es
+  npx @red-king-software/gambit tutienda.myshopify.com --app "tu app" --runs 3 --lang es`,
     failed: message => `Gambit no pudo terminar: ${message}`,
   },
 };

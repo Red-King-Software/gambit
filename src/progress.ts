@@ -34,7 +34,10 @@ export interface ReporterOptions {
   pages?: string[];
   /** Lighthouse runs per page and profile before any --impact runs: --runs, 1 by default. */
   baselineRuns: number;
+  /** Runs with apps blocked follow: --impact or --app. */
   impact: boolean;
+  /** --app without --impact: the plan speaks of the app alone. */
+  appOnly?: boolean;
   /** Logo, spinner and bar (see `canAnimate`), or plain lines. */
   live: boolean;
   /** Clock in milliseconds. Tests pass their own. */
@@ -74,6 +77,12 @@ export function canAnimate(stream: ProgressStream, env: NodeJS.ProcessEnv = proc
 
 export function createReporter(stream: ProgressStream, options: ReporterOptions): Reporter {
   return options.live ? new LiveReporter(stream, options) : new PlainReporter(stream, options);
+}
+
+/** The line before the runs with apps blocked: the --impact plan, or the --app one. */
+function planLine(o: ReporterOptions, e: {pieces: number; runs: number}): string {
+  if (o.appOnly) return e.pieces ? o.t.cli.appPlan(e.runs, planMinutes(e.runs)) : o.t.cli.appNotOnPage;
+  return o.t.cli.impactPlan(e.pieces, e.runs, planMinutes(e.runs));
 }
 
 /** Minutes for the --impact plan line. */
@@ -116,7 +125,7 @@ class PlainReporter implements Reporter {
         : e.type === 'analysed'
           ? t.cli.analysed
           : e.type === 'impact-plan'
-            ? t.cli.impactPlan(e.pieces, e.runs, planMinutes(e.runs))
+            ? planLine(this.o, e)
             : t.cli.impact(e.piece, e.index, e.of, e.run, e.runsPerPiece);
     const {profiles, pages} = this.o;
     const formFactor = profiles[measurement % profiles.length]!;
@@ -310,7 +319,7 @@ class LiveReporter implements Reporter {
       this.end(true);
     } else if (e.type === 'impact-plan') {
       this.impactRuns[measurement] = e.runs;
-      const plan = t.cli.impactPlan(e.pieces, e.runs, planMinutes(e.runs));
+      const plan = planLine(this.o, e);
       this.print(wrap(who ? `${who}: ${plan}` : plan, this.width(), '    ').map(dim).join('\n'));
     } else {
       const extra = e.runsPerPiece > 1 ? t.cli.live.runOf(e.run, e.runsPerPiece) : '';

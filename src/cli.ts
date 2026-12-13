@@ -15,8 +15,9 @@ import {strings, type Lang} from './i18n.js';
 import {measurePlan, otherStore, pageTitles} from './pages.js';
 import {canAnimate, createReporter, fileLink} from './progress.js';
 import {renderCompareTerminal} from './report/compare-terminal.js';
-import {renderBudget, renderTerminal, renderThemeStore, useColor} from './report/terminal.js';
+import {renderAppCheck, renderBudget, renderTerminal, renderThemeStore, useColor} from './report/terminal.js';
 import {checkThemeStore, themeStoreExitCode} from './theme-store.js';
+import {appExitCode, checkApp} from './app-check.js';
 import {askFolder, askFormats, parseSaveOption, prepareOutDir, reportBaseName, saveReports, type Ask, type SaveFormat} from './save.js';
 import type {BudgetLimits, Report} from './types.js';
 
@@ -61,6 +62,7 @@ async function main(argv: string[]): Promise<number> {
       options: {
         pages: {type: 'boolean', default: false},
         'theme-store': {type: 'boolean', default: false},
+        app: {type: 'string'},
         impact: {type: 'boolean', default: false},
         'impact-top': {type: 'string'},
         runs: {type: 'string'},
@@ -118,9 +120,20 @@ async function main(argv: string[]): Promise<number> {
     console.error(t.cli.otherStore(stray, urls[0]!));
     return 2;
   }
-  // --theme-store needs the home page, a collection and a product: from one address it finds them.
+  // --app measures what one app costs on mobile, as Shopify does.
+  const app = values.app?.trim();
+  if (values.app !== undefined && !app) {
+    console.error(t.cli.appNeedsName);
+    return 2;
+  }
+  if (app && values.desktop && !values.mobile) {
+    console.error(t.cli.appOnDesktop);
+    return 2;
+  }
+  // --theme-store and --app need the home page, a collection and a product: from one address they
+  // find them.
   const themeStore = values['theme-store'];
-  const {discover, plan, formFactors} = measurePlan(urls, {pages: values.pages, themeStore, mobile: values.mobile, desktop: values.desktop});
+  const {discover, plan, formFactors} = measurePlan(urls, {pages: values.pages, themeStore, app: Boolean(app), mobile: values.mobile, desktop: values.desktop});
   const toInt = (v: string | undefined, name: string): number | undefined => {
     if (v === undefined) return undefined;
     const n = Number(v);
@@ -190,7 +203,8 @@ async function main(argv: string[]): Promise<number> {
     profiles: formFactors,
     pages: several ? pageTitles(plan, t) : undefined,
     baselineRuns: runs ?? 1,
-    impact: values.impact,
+    impact: values.impact || Boolean(app),
+    appOnly: Boolean(app) && !values.impact,
     live,
   });
 
@@ -201,6 +215,7 @@ async function main(argv: string[]): Promise<number> {
     reports = await runPages(urls, {
       lang,
       impact: values.impact,
+      app,
       runs,
       impactTop,
       chromePath: values['chrome-path'],
@@ -224,14 +239,17 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  // With limits, each report says what went over them (in the JSON too), and with --theme-store
-  // the Theme Store check. Over a limit or under the score ends with 3; a page that could not be
-  // found or measured was not checked, so it ends with 1.
+  // With limits, each report says what went over them (in the JSON too), with --theme-store the
+  // Theme Store check, and with --app the Built for Shopify one. Over a limit, under the score or
+  // over the drop ends with 3; a check that could not be made (a page or the app not found or not
+  // measured) ends with 1.
   if (checking) for (const report of reports) report.budget = checkBudget(report, limits);
   const themeCheck = themeStore ? checkThemeStore(reports, urls[0]) : undefined;
   if (themeCheck) for (const report of reports) report.themeStore = themeCheck;
-  const checks = checking || Boolean(themeCheck);
-  const codes = [checking ? budgetExitCode(reports) : 0, themeCheck ? themeStoreExitCode(themeCheck) : 0];
+  const appCheck = app ? checkApp(reports, app) : undefined;
+  if (appCheck) for (const report of reports) report.builtForShopify = appCheck;
+  const checks = checking || Boolean(themeCheck) || Boolean(appCheck);
+  const codes = [checking ? budgetExitCode(reports) : 0, themeCheck ? themeStoreExitCode(themeCheck) : 0, appCheck ? appExitCode(appCheck) : 0];
   const done = !checks ? 0 : codes.includes(3) ? 3 : pageFailed || codes.includes(1) ? 1 : 0;
 
   // Results first: the summary here, or the JSON for scripts (and the check on stderr).
@@ -239,6 +257,7 @@ async function main(argv: string[]): Promise<number> {
     process.stdout.write(`${JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)}\n`);
     if (checking) log(renderBudget(reports, {color: useColor(process.stderr)}));
     if (themeCheck) log(renderThemeStore(reports, {color: useColor(process.stderr)}));
+    if (appCheck) log(renderAppCheck(reports, {color: useColor(process.stderr)}));
   }
   else {
     // As wide as the terminal (up to 100 columns); no second logo under the one drawn while measuring.
