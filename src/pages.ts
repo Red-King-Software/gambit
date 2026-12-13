@@ -167,18 +167,20 @@ export function planPages(inputs: string[], discover: boolean): PlannedPage[] {
 export interface MeasureOptions {
   pages?: boolean;
   themeStore?: boolean;
+  /** `--app`: the Built for Shopify check needs the home page, a product and a collection too. */
+  app?: boolean;
   mobile?: boolean;
   desktop?: boolean;
 }
 
 /**
  * What a run measures: whether it finds pages on the store, the pages, and the devices. `--pages`,
- * and `--theme-store` with one address, find a collection and a product. One page is measured on
+ * and `--theme-store` or `--app` with one address, find a collection and a product. One page is measured on
  * mobile and desktop unless one is asked for; several pages take long, so mobile only unless
  * desktop is asked for too, or the Theme Store check needs both.
  */
 export function measurePlan(urls: string[], o: MeasureOptions): {discover: boolean; plan: PlannedPage[]; formFactors: FormFactor[]} {
-  const discover = Boolean(o.pages || (o.themeStore && urls.length === 1));
+  const discover = Boolean(o.pages || ((o.themeStore || o.app) && urls.length === 1));
   const plan = planPages(urls, discover);
   const formFactors: FormFactor[] =
     Boolean(o.mobile) === Boolean(o.desktop) ? (plan.length > 1 && !o.mobile && !o.themeStore ? ['mobile'] : ['mobile', 'desktop']) : o.mobile ? ['mobile'] : ['desktop'];

@@ -3,10 +3,11 @@
  */
 import {createRequire} from 'node:module';
 import {analyze} from './analyze.js';
+import {findApp} from './app-check.js';
 import {baselineSpread, estimate, impactCandidates, summarize, type RunSummary} from './impact.js';
 import {runLighthouse, type RunData, type RunOptions} from './lighthouse.js';
 import {findPage, keptParams, normalizeStoreUrl, planPages, withParams, type MeasuredPage, type PageKind} from './pages.js';
-import type {FormFactor, Report} from './types.js';
+import type {AppOnPage, FormFactor, ImpactResult, Piece, Report} from './types.js';
 
 export {normalizeStoreUrl};
 
@@ -24,6 +25,11 @@ export interface GambitOptions extends RunOptions {
   runs?: number;
   /** Only test the N heaviest pieces in the impact pass. */
   impactTop?: number;
+  /**
+   * Also measure with this app blocked, on its own, whatever `impact` and `impactTop` say: the apps
+   * and tags whose name or id match it (src/app-check.ts), blocked together.
+   */
+  app?: string;
   onProgress?: (event: ProgressEvent) => void;
 }
 
@@ -58,20 +64,35 @@ export async function measurePage(input: string, options: GambitOptions = {}): P
   if (!analysis.facts.isShopify) warnings.push('not-shopify');
   else if (analysis.facts.headless) warnings.push('headless');
 
+  // --impact tests each candidate; --app tests the app it names, once, even if it is light. Several
+  // pieces that match the app are blocked together, as one test.
   let impact: Report['impact'];
-  if (options.impact) {
+  let app: AppOnPage | undefined;
+  if (options.impact || options.app) {
     const summaries: RunSummary[] = baseline.map(summarize);
-    const candidates = impactCandidates(analysis.pieces, options.impactTop);
-    progress({type: 'impact-plan', pieces: candidates.length, runs: candidates.length * runs});
-    for (const [index, piece] of candidates.entries()) {
+    const candidates = options.impact ? impactCandidates(analysis.pieces, options.impactTop) : [];
+    const matched = options.app ? findApp(analysis.pieces, options.app) : [];
+    const alone = matched.length === 1 ? matched[0]! : undefined;
+    if (alone && !candidates.includes(alone)) candidates.push(alone);
+    const tests: {name: string; patterns: string[]; piece?: Piece}[] = candidates.map(p => ({name: p.name, patterns: p.blockPatterns, piece: p}));
+    if (matched.length > 1) tests.push({name: matched.map(p => p.name).join(' + '), patterns: [...new Set(matched.flatMap(p => p.blockPatterns))]});
+    progress({type: 'impact-plan', pieces: tests.length, runs: tests.length * runs});
+    let together: ImpactResult | undefined;
+    for (const [index, test] of tests.entries()) {
       const blocked: RunSummary[] = [];
       for (let r = 0; r < runs; r++) {
-        progress({type: 'impact', piece: piece.name, index: index + 1, of: candidates.length, run: r + 1, runsPerPiece: runs});
-        blocked.push(summarize(await runLighthouse(url, {...options, blockedUrlPatterns: piece.blockPatterns})));
+        progress({type: 'impact', piece: test.name, index: index + 1, of: tests.length, run: r + 1, runsPerPiece: runs});
+        blocked.push(summarize(await runLighthouse(url, {...options, blockedUrlPatterns: test.patterns})));
       }
-      piece.impact = estimate(summaries, blocked, piece.blockPatterns);
+      const result = estimate(summaries, blocked, test.patterns);
+      if (test.piece) test.piece.impact = result;
+      else together = result;
     }
-    impact = {runs, baseline: baselineSpread(summaries)};
+    if (options.impact || alone) impact = {runs, baseline: baselineSpread(summaries)};
+    if (options.app) {
+      const result = alone?.impact ?? together;
+      app = {query: options.app, pieces: matched.map(p => ({id: p.id, name: p.name})), ...(result ? {impact: result} : {})};
+    }
   }
 
   const report: Report = {
@@ -93,6 +114,7 @@ export async function measurePage(input: string, options: GambitOptions = {}): P
     themeAndMedia: analysis.themeAndMedia,
     impact,
     ...(baseline.length > 1 ? {scores: baseline.map(r => r.metrics.performanceScore)} : {}),
+    ...(app ? {app} : {}),
     warnings,
   };
   return {report, html: first.html};

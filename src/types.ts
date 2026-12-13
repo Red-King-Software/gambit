@@ -264,7 +264,63 @@ export interface Report {
   scores?: (number | null)[];
   /** Only with `--theme-store` (src/theme-store.ts): the same check in every report of the run. */
   themeStore?: ThemeStoreCheck;
+  /** Only with `--app`: the app on this page and what blocking it changed (src/app-check.ts). */
+  app?: AppOnPage;
+  /** Only with `--app` (src/app-check.ts): the same check in every report of the run. */
+  builtForShopify?: AppCheck;
   warnings: string[];
+}
+
+/** The app given to `--app`, on one page. */
+export interface AppOnPage {
+  /** The name given to `--app`. */
+  query: string;
+  /** Apps and tags of the page that match it, blocked together. Empty when it is not on the page. */
+  pieces: {id: string; name: string}[];
+  /** What blocking them changed. Missing when the app is not on the page. */
+  impact?: ImpactResult;
+}
+
+export interface AppCheckPage {
+  kind: ThemeStoreKind;
+  /** The address measured. */
+  url: string;
+  /** Share of the page in the weighted score: 0.17, 0.4 or 0.43. */
+  weight: number;
+  /** Names of the apps and tags blocked; empty when the app is not on the page. */
+  pieces: string[];
+  /** Score as measured, with the app: the median of its runs. */
+  withApp: number | null;
+  /** Score with the app blocked; the same as `withApp` when the app is not on the page. */
+  withoutApp: number | null;
+  runs: number;
+}
+
+/**
+ * The Built for Shopify speed limit, estimated: an app must not lower the store's mobile
+ * Lighthouse performance score by more than 10 points, weighted over the home page (17%), a product
+ * (40%) and a collection (43%). Gambit blocks the app's files instead of uninstalling it.
+ */
+export interface AppCheck {
+  /** The name given to `--app`. */
+  app: string;
+  /** Most points the app may take off the weighted score. */
+  maxDrop: number;
+  /** The first page of each kind measured on mobile: home, product, collection. */
+  pages: AppCheckPage[];
+  /** Kinds with no page measured on mobile. */
+  missing: ThemeStoreKind[];
+  /** Whether the app was on any of the pages. */
+  found: boolean;
+  /** When it was on none: the apps and tags that were and that Gambit can block, heaviest first. */
+  others?: string[];
+  /** Weighted scores to one decimal; null when a page or a score is missing. */
+  withApp: number | null;
+  withoutApp: number | null;
+  /** `withApp` minus `withoutApp`, to one decimal: negative when the app lowers the score. */
+  change: number | null;
+  /** False when the app lowers the score by more than `maxDrop`, true when it does not, null without a change. */
+  passed: boolean | null;
 }
 
 /** The pages the Theme Store averages. */

@@ -287,6 +287,15 @@ describe('live progress', () => {
     expect(tiny.frame()[0]).toMatch(/^ {2}. Escritorio · Cargan… {2}0 s$/);
   });
 
+  it('speaks of the app alone with --app and no --impact', () => {
+    let out = '';
+    const r = createReporter({write: s => (out += s)}, {t: strings('en'), lang: 'en', profiles: ['mobile'], baselineRuns: 3, impact: true, appOnly: true, live: false});
+    r.gambit({type: 'impact-plan', pieces: 1, runs: 3}, 0);
+    r.gambit({type: 'impact-plan', pieces: 0, runs: 0}, 0);
+    expect(out).toBe('Built for Shopify: measuring again without the app (3 Lighthouse runs, about 2 min).\nBuilt for Shopify: the app is not on this page.\n');
+    expect(strings('es').cli.appPlan(1, 1)).toBe('Built for Shopify: midiendo otra vez sin la app (1 medición de Lighthouse, unos 1 min).');
+  });
+
   it('removes its exit and Ctrl+C listeners when done', () => {
     const before = [process.listenerCount('exit'), process.listenerCount('SIGINT')];
     const {reporter} = live('en');

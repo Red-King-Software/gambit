@@ -8,13 +8,14 @@
  * With several pages, a map instead: the verdict of each page, then each app and tag with its
  * processor time on every page, coloured by its weight there, then the numbers of each page.
  *
- * At the end, the checks asked for: --fail-on and --budget, and --theme-store.
+ * At the end, the checks asked for: --fail-on and --budget, --theme-store and --app.
  */
 import {isPiece} from '../grade.js';
 import {formatKB, formatMs, formatPercent, formatScore, strings, type Lang, type Rating, type Strings} from '../i18n.js';
 import {fileName, heaviestMedia} from '../media.js';
 import {groupByPage, pageKind, pageTitles} from '../pages.js';
 import {themeStoreNotes} from '../theme-store.js';
+import {APP_PAGE_KINDS, appCheckNotes, appName} from '../app-check.js';
 import type {BudgetFailure, FormFactor, Grade, Leftover, Piece, Report, Verdict} from '../types.js';
 import {lcpSentence, mediaGroups, mediaOwner, ownerLabel} from './html.js';
 import {logoLines} from './logo.js';
@@ -304,6 +305,33 @@ function themeStoreLines(reports: Report[], t: Strings, p: Painter, width: numbe
   return lines;
 }
 
+/** The --app section: what the app does to the weighted mobile score, each page, then the notes. */
+function appCheckLines(reports: Report[], t: Strings, p: Painter, width: number): string[] {
+  const check = reports.find(r => r.builtForShopify)?.builtForShopify;
+  if (!check) return [];
+  const lang = reports[0]!.lang;
+  const score = (v: number | null) => (v === null ? '-' : formatScore(v, lang));
+  const lines = ['', ruler(p, width)(t.appCheck.title, t.appCheck.rule)];
+  if (check.change !== null) {
+    const name = appName(check, t);
+    const text = check.change < 0 ? t.appCheck.lowers(name, formatScore(-check.change, lang), score(check.withoutApp), score(check.withApp)) : t.appCheck.doesNotLower(name, score(check.withoutApp), score(check.withApp));
+    lines.push(...wrapWords(text, width, `  ${check.passed ? p.fg(GREEN, '✓') : p.fg(RED, '✗')} `, '    '));
+    const pages = APP_PAGE_KINDS.flatMap(kind => check.pages.filter(x => x.kind === kind)).map(x => t.appCheck.pageScores(t.pageKinds[x.kind], score(x.withoutApp), score(x.withApp)));
+    lines.push(...wrapWords(t.appCheck.pages(pages.join(', ')), width, '    ', '    '));
+  }
+  const {warnings, notes} = appCheckNotes(check, t);
+  for (const w of warnings) lines.push(...wrapWords(w, width, `  ${p.fg(AMBER, '!')} `, '    '));
+  for (const n of notes) lines.push(...wrapWords(n, width, '    ', '    ', p.dim));
+  return lines;
+}
+
+/** Only the --app section, for the terminal when the JSON goes to stdout. */
+export function renderAppCheck(input: Report | Report[], opts: TerminalOptions): string {
+  const reports = Array.isArray(input) ? input : [input];
+  if (!reports.length) return '';
+  return appCheckLines(reports, strings(reports[0]!.lang), painter(opts.color), Math.max(60, opts.width ?? 80)).slice(1).join('\n');
+}
+
 /** Only the --theme-store section, for the terminal when the JSON goes to stdout. */
 export function renderThemeStore(input: Report | Report[], opts: TerminalOptions): string {
   const reports = Array.isArray(input) ? input : [input];
@@ -459,7 +487,7 @@ export function renderTerminal(input: Report | Report[], opts: TerminalOptions):
   // Possible leftovers, by name, then the theme and media of the first device.
   lines.push(...leftoverLines(reports, t, p, width));
   lines.push(...mediaLines(first, t, p, width, many ? t.cli.weightOn(t.profile[ff(first)]) : ''));
-  lines.push(...budgetLines(reports, t, p, width), ...themeStoreLines(reports, t, p, width), '');
+  lines.push(...budgetLines(reports, t, p, width), ...themeStoreLines(reports, t, p, width), ...appCheckLines(reports, t, p, width), '');
   return lines.join('\n');
 }
 
@@ -599,7 +627,7 @@ function renderPages(pages: Report[][], opts: TerminalOptions): string {
     }
   }
 
-  lines.push(...leftoverLines(all, t, p, width), ...budgetLines(all, t, p, width), ...themeStoreLines(all, t, p, width), '');
+  lines.push(...leftoverLines(all, t, p, width), ...budgetLines(all, t, p, width), ...themeStoreLines(all, t, p, width), ...appCheckLines(all, t, p, width), '');
   return lines.join('\n');
 }
 

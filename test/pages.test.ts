@@ -146,6 +146,7 @@ describe('what a run measures', () => {
   it('finds the pages and measures both devices for the Theme Store', () => {
     expect(what([`${STORE}/`], {themeStore: true})).toEqual({discover: true, pages: ['home', 'collection', 'product'], formFactors: ['mobile', 'desktop']});
     expect(what([`${STORE}/`], {themeStore: true, mobile: true}).formFactors).toEqual(['mobile']);
+    expect(what([`${STORE}/`], {app: true})).toEqual({discover: true, pages: ['home', 'collection', 'product'], formFactors: ['mobile']});
     expect(what([`${STORE}/`, `${STORE}/products/mug`, `${STORE}/collections/all`], {themeStore: true})).toEqual({
       discover: false,
       pages: ['home', 'product', 'collection'],
@@ -280,6 +281,41 @@ describe('measuring several pages', () => {
     expect(reports[0]!.scores).toEqual([50, 70, 60]);
     const once = await runPages([`${STORE}/`]);
     expect(once[0]!.scores).toBeUndefined();
+  });
+
+  it('measures again with the --app blocked, alone, even without --impact', async () => {
+    run.mockImplementation(async (url, options) => {
+      const data = runData(url, options?.formFactor ?? 'mobile');
+      return options?.blockedUrlPatterns?.length ? {...data, metrics: {...data.metrics, performanceScore: 50}} : data;
+    });
+    const [r] = await runPages([`${STORE}/`], {app: 'klaviyo'});
+    expect(run.mock.calls.map(c => c[1]?.blockedUrlPatterns)).toEqual([undefined, ['*://static.klaviyo.com/*']]);
+    expect(r!.app).toMatchObject({query: 'klaviyo', pieces: [{id: 'app:klaviyo-email-marketing-sms', name: 'Klaviyo Email Marketing SMS'}], impact: {scorePoints: 9}});
+    expect(r!.pieces.filter(p => p.impact).map(p => p.name)).toEqual(['Klaviyo Email Marketing SMS']);
+    expect(r!.impact?.runs).toBe(1);
+  });
+
+  it('blocks every app that matches --app together, and nothing when none does', async () => {
+    const [both] = await runPages([`${STORE}/`], {app: 'sms'});
+    expect(run.mock.calls.map(c => c[1]?.blockedUrlPatterns)).toEqual([
+      undefined,
+      ['*://static.klaviyo.com/*', '*/extensions/01a237ba-7eb0-7ece-87ac-bb1a85658666/*', '*://sdk.postscript.test/*'],
+    ]);
+    expect(both!.app!.pieces.map(p => p.name)).toEqual(['Klaviyo Email Marketing SMS', 'Postscript SMS Marketing']);
+    expect(both!.app!.impact?.scorePoints).toBeCloseTo(0);
+    expect(both!.pieces.some(p => p.impact)).toBe(false);
+    expect(both!.impact).toBeUndefined();
+    run.mockClear();
+    const [none] = await runPages([`${STORE}/`], {app: 'nothing'});
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(none!.app).toEqual({query: 'nothing', pieces: []});
+  });
+
+  it('adds the --app to the --impact tests when it is not one of them', async () => {
+    const events: ProgressEvent[] = [];
+    await runPages([`${STORE}/`], {impact: true, impactTop: 1, app: 'judge', onProgress: e => events.push(e)});
+    expect(events.find(e => e.type === 'impact-plan')).toEqual({type: 'impact-plan', pieces: 2, runs: 2});
+    expect(run.mock.calls.map(c => c[1]?.blockedUrlPatterns)).toEqual([undefined, ['*://www.googletagmanager.com/*'], ['*/extensions/019a0000-1111-7222-8333-444455556666/*']]);
   });
 
   it('measures the addresses given, and throws as before with only one', async () => {

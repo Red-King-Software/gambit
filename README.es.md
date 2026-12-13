@@ -71,6 +71,7 @@ salvo que añadas `--lang es`.
 | [Guardar sin que pregunte, en un script o en CI](#opciones) | `gambit tutienda.com --save html,pdf --out informes` |
 | [Que falle una comprobación de CI si las apps pesan demasiado](#límites-en-ci) | `gambit tutienda.com --mobile --fail-on heavy` |
 | [Comprobar un tema con el requisito de velocidad de la Theme Store](#velocidad-para-la-theme-store) | `gambit tutema.myshopify.com --theme-store --runs 3` |
+| [Comprobar una app con el límite de velocidad de Built for Shopify](#velocidad-para-built-for-shopify) | `gambit tutienda.myshopify.com --app "tu app" --runs 3` |
 | [Usar los resultados en mi propio código](#usarlo-desde-código) | `import {runGambit} from '@red-king-software/gambit'` |
 
 ## Qué obtienes
@@ -318,6 +319,47 @@ ejecución no falla por eso. Con `--json`, cada informe lleva `themeStore`: `min
 `previewThemeId` y, para cada dispositivo, sus páginas (`pages`, con `kind`, `url`, `score`, `runs`
 y `theme`), lo que falta (`missing`), la media (`average`) y si llega (`passed`).
 
+## Velocidad para Built for Shopify
+
+Para quien desarrolla apps, y para tiendas que quieren comprobar una app. Built for Shopify pide
+que una app no baje más de 10 puntos la puntuación de rendimiento de Lighthouse de la tienda
+([requisitos](https://shopify.dev/docs/apps/launch/built-for-shopify/requirements)). Shopify mide
+la puntuación en móvil de la página de inicio, un producto y una colección antes y después de
+instalar la app, y las pondera con un 17 %, un 40 % y un 43 %
+([cómo lo prueba Shopify](https://shopify.dev/docs/apps/build/performance/storefront)). `--app` lo
+estima:
+
+```sh
+npx @red-king-software/gambit tutienda.myshopify.com --app "tu app" --runs 3 --lang es
+```
+
+Gambit mide la página de inicio, encuentra una colección y un producto como hace `--pages`, y mide
+cada una en móvil. En cada página donde carga la app, vuelve a medir con los archivos de la app
+bloqueados. El resumen termina con una sección *Built for Shopify*: cuántos puntos quita la app a
+la puntuación ponderada, la puntuación de cada página con ella y sin ella, y un ✓ o un ✗ frente al
+límite. El informe HTML la muestra como una tabla en su primera pestaña.
+
+- **El nombre.** Usa el nombre de la app tal como sale en el informe, o parte de él:
+  `--app klaviyo` o `--app "judge.me"`. Dan igual las mayúsculas, los espacios y la puntuación. Si
+  coinciden varias apps o etiquetas, Gambit las bloquea juntas, y la sección dice qué ha bloqueado.
+  Si no coincide ninguna, dice cuáles ha encontrado.
+- **Mediciones.** Con `--runs 3`, cada puntuación es la mediana de tres mediciones con la app y
+  tres sin ella: hasta 18 en total, unos 10 minutos. Sin esa opción, cada puntuación sale de una
+  sola medición, y una no basta para distinguir unos pocos puntos.
+- **Una estimación.** Shopify instala la app; Gambit bloquea sus archivos. El código que la app
+  añade al tema, como scripts o estilos dentro de la página, sigue cargando, así que la bajada real
+  puede ser mayor. Para comprobar tu propia app, mide una tienda de desarrollo con un tema limpio,
+  como Horizon, y sin otras apps, como sugiere Shopify.
+
+Termina con el código de salida `3` si la app quita más de 10 puntos, y con `1` si no se ha podido
+comprobar: una página no se pudo encontrar o medir, o ninguna app coincide con el nombre. `--app`
+mide en móvil, como Shopify, así que no admite `--desktop` solo. Funciona con `--impact`, que sigue
+probando las demás apps, y con `--theme-store`. Con `--json`, cada informe lleva `app`: las apps y
+etiquetas que ha encontrado en esa página y lo que cambió al bloquearlas (`impact`), y
+`builtForShopify`, la misma en todos los informes: `app`, `maxDrop`, `found`, `withApp`,
+`withoutApp`, `change`, `passed` y, para cada página, su `kind`, `url`, `weight`, `pieces`,
+`withApp`, `withoutApp` y `runs`.
+
 ## Opciones
 
 ```text
@@ -329,6 +371,9 @@ gambit compare <antes.json> <después.json> [--lang en|es] [--json] [--out <carp
   --theme-store       Comprueba el requisito de velocidad de la Theme Store:
                       media de 60 entre el inicio, una colección y un
                       producto, en móvil y en escritorio
+  --app <nombre>      Comprueba el límite de velocidad de Built for Shopify
+                      para esta app: puede bajar la puntuación en móvil 10
+                      puntos como mucho
   --mobile            Mide solo con el perfil móvil de Lighthouse
   --desktop           Mide solo con el perfil de escritorio de Lighthouse
   --save <formatos>   Guarda sin preguntar: html, pdf, json o all (--save html,pdf)
@@ -360,10 +405,10 @@ admiten.
 
 | Código de salida | Significado |
 | --- | --- |
-| `0` | La medición ha terminado, y las comprobaciones pedidas han pasado: `--fail-on`, `--budget`, `--theme-store`. |
-| `1` | Ha fallado el análisis o el guardado. Con una comprobación, también si una página no se pudo encontrar o medir. |
+| `0` | La medición ha terminado, y las comprobaciones pedidas han pasado: `--fail-on`, `--budget`, `--theme-store`, `--app`. |
+| `1` | Ha fallado el análisis o el guardado. Con una comprobación, también si una página no se pudo encontrar o medir, o si ninguna app coincide con `--app`. |
 | `2` | Los argumentos no son válidos, o Gambit no puede escribir en la carpeta. |
-| `3` | Algo ha pasado de los límites de `--fail-on` o `--budget` ([Límites en CI](#límites-en-ci)), o un dispositivo no llega a una media de 60 con `--theme-store` ([Velocidad para la Theme Store](#velocidad-para-la-theme-store)). |
+| `3` | Algo ha pasado de los límites de `--fail-on` o `--budget` ([Límites en CI](#límites-en-ci)), un dispositivo no llega a una media de 60 con `--theme-store` ([Velocidad para la Theme Store](#velocidad-para-la-theme-store)), o la app quita más de 10 puntos con `--app` ([Velocidad para Built for Shopify](#velocidad-para-built-for-shopify)). |
 
 Con `NO_COLOR=1` el terminal sale sin colores, y con `GAMBIT_DEBUG=1` se muestran los errores
 completos.
@@ -441,6 +486,7 @@ El JSON usa códigos cortos en inglés que no cambian con el idioma:
 | `totals.appsPercent` | El porcentaje entero del tiempo de procesador que se llevan entre todas las apps y etiquetas, el mismo que muestra el informe y usa el veredicto. |
 | `budget` | Solo con `--fail-on` o `--budget`: `limits`, `passed` y `failures` ([Límites en CI](#límites-en-ci)). `checkBudget(report, limits)` hace la misma comprobación desde código. |
 | `themeStore` | Solo con `--theme-store`, la misma en todos los informes de la ejecución ([Velocidad para la Theme Store](#velocidad-para-la-theme-store)). `checkThemeStore(reports)` hace la misma comprobación desde código. |
+| `app`, `builtForShopify` | Solo con `--app` ([Velocidad para Built for Shopify](#velocidad-para-built-for-shopify)). `runPages` y `runGambit` admiten la misma opción `app`, y `checkApp(reports)` hace la comprobación. |
 | `scores` | Solo con `--runs` de 2 o más: la puntuación de rendimiento de cada medición, en orden. El resto del informe sale de la medición mediana por tiempo de procesador. |
 | `themeAndMedia` | `themeCode` (código del tema), `images`, `videos` y `fonts`, cada uno con `count`, `transferBytes`, `mainThreadMs` y sus `files`, de más a menos pesado, cada uno con su `grade`. `lcp` es el elemento más grande de la pantalla: `type` (`image`, `video` o `text`), su archivo y quién lo carga. Los informes de la 0.2 y anteriores no lo tienen. |
 

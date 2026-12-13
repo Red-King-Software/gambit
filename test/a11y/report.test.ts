@@ -17,6 +17,7 @@ import {renderHtml} from '../../src/report/html.js';
 import {writePdf} from '../../src/report/pdf.js';
 import {saveReports} from '../../src/save.js';
 import {checkThemeStore} from '../../src/theme-store.js';
+import {checkApp} from '../../src/app-check.js';
 import type {FormFactor, Report} from '../../src/types.js';
 import {report, withImpact} from '../fixtures/report.js';
 
@@ -48,6 +49,22 @@ function themeStore(lang: 'en' | 'es'): Report[] {
   for (const r of reports) if (r.formFactor === 'desktop') r.metrics.performanceScore = 52;
   const check = checkThemeStore(reports);
   for (const r of reports) r.themeStore = check;
+  return reports;
+}
+
+/** The three pages on mobile with the --app check: an app over the limit, on two of them. */
+function appCheck(lang: 'en' | 'es'): Report[] {
+  const reports = pages(lang);
+  for (const [i, r] of reports.entries()) {
+    const points = [8, undefined, 16][i];
+    r.app = {
+      query: 'klaviyo',
+      pieces: points === undefined ? [] : [{id: 'app:klaviyo-email-marketing-sms', name: 'Klaviyo Email Marketing SMS'}],
+      ...(points === undefined ? {} : {impact: {runs: 1, mainThreadMs: 600, tbtMs: 200, lcpMs: 80, transferBytes: 90_000, scorePoints: points, withinNoise: false, patterns: ['*://static.klaviyo.com/*']}}),
+    };
+  }
+  const check = checkApp(reports);
+  for (const r of reports) r.builtForShopify = check;
   return reports;
 }
 
@@ -118,6 +135,8 @@ describe('HTML report accessibility (axe-core)', () => {
     {name: 'three pages on both devices, in print', html: () => renderHtml(pages('en', ['mobile', 'desktop'])), width: 1280, media: 'print' as const},
     {name: 'the Theme Store check in Spanish on a phone', html: () => renderHtml(themeStore('es')), width: 390, open: true},
     {name: 'the Theme Store check after a single page', html: () => renderHtml(themeStore('en').filter(r => r.url.endsWith('/'))), width: 1280},
+    {name: 'the Built for Shopify check in Spanish on a phone', html: () => renderHtml(appCheck('es')), width: 390, open: true},
+    {name: 'the Built for Shopify check on a wide screen', html: () => renderHtml(appCheck('en')), width: 1280},
   ];
 
   it('catches a known problem, so a clean result means something', async () => {
@@ -138,7 +157,7 @@ describe('HTML report layout', () => {
     const page = await browser.newPage();
     try {
       for (const lang of ['en', 'es'] as const) {
-        const reports = {one: renderHtml(withImpact(report(lang))), both: renderHtml(both(lang)), pages: renderHtml(pages(lang, ['mobile', 'desktop']))};
+        const reports = {one: renderHtml(withImpact(report(lang))), both: renderHtml(both(lang)), pages: renderHtml(pages(lang, ['mobile', 'desktop'])), app: renderHtml(appCheck(lang))};
         for (const [name, html] of Object.entries(reports)) {
           for (const width of [320, 390, 768, 901, 1024, 1280]) {
             await page.setViewport({width, height: 900});
