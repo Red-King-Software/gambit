@@ -66,8 +66,8 @@ const toc: [string, string][] = [
   <p>Shopify does leave marks that say which app put what on the page:</p>
   <ul>
     <li>
-      <strong>App blocks and app embeds</strong> are wrapped in comments like
-      <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code>, which name the app.
+      <strong>App blocks and app embeds</strong> are wrapped in comments
+      like <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code>, which name the app.
     </li>
     <li>
       <strong>Theme app extensions</strong> serve their files from <code>cdn.shopify.com/extensions/&lt;id&gt;/</code>.
@@ -77,8 +77,8 @@ const toc: [string, string][] = [
   </ul>
   <p>
     Reading those marks by hand is possible with the page source and the DevTools Network panel, but slow. Gambit reads
-    them for you, follows which script loaded which, and adds the open
-    <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a> list of known vendors. Each app and tag
+    them for you, follows which script loaded which, and adds the
+    open <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a> list of known vendors. Each app and tag
     then gets the processor time and data of everything it brought in.
   </p>
   <figure class="shot">
@@ -141,8 +141,8 @@ const toc: [string, string][] = [
     </li>
     <li>
       <strong>Turn it off and measure again.</strong> Many apps can be switched off in the theme editor (App embeds) or on
-      a duplicate of the theme. Measure before and after, on the same machine, and compare the two reports with
-      <code>gambit compare</code>.
+      a duplicate of the theme. Measure before and after, on the same machine, and compare the two reports
+      with <code>gambit compare</code>.
     </li>
   </ul>
   <Command text="npx @red-king-software/gambit yourstore.com --impact --runs 3 --impact-top 5" />

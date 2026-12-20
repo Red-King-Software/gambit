@@ -49,8 +49,8 @@ const toc: [string, string][] = [
   </p>
   <ol>
     <li>
-      <strong>App blocks and app embeds.</strong> Shopify wraps each one in
-      <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code> comments. Every address inside belongs
+      <strong>App blocks and app embeds.</strong> Shopify wraps each one
+      in <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code> comments. Every address inside belongs
       to that app, and so do the inline scripts inside the block: Chrome records where each script starts in the page.
     </li>
     <li>
@@ -72,8 +72,8 @@ const toc: [string, string][] = [
       the app, tag or theme that loaded it, because anyone can load a file from them.
     </li>
     <li>
-      <strong>Known vendors</strong> from the open
-      <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a> dataset (Google Tag Manager, Meta,
+      <strong>Known vendors</strong> from the
+      open <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a> dataset (Google Tag Manager, Meta,
       TikTok…).
     </li>
     <li>Anything else belongs to the app whose script loaded it, or becomes a tag named after its domain.</li>
@@ -146,15 +146,15 @@ const toc: [string, string][] = [
   <p>
     The weights came out as 641 light, 89 a bit heavy, 33 heavy and 36 very heavy. The verdicts were 14 "too heavy" and 3
     "heavy": these are large brands with many apps and marketing tags, and their Lighthouse mobile scores were between 25
-    and 76. A smaller store with a few well-built apps should land on "heavy" or "light". The reasoning and the data are in
-    <a href={`${SITE.docs}/thresholds.md`}>docs/thresholds.md</a>.
+    and 76. A smaller store with a few well-built apps should land on "heavy" or "light". The reasoning and the data are
+    in <a href={`${SITE.docs}/thresholds.md`}>docs/thresholds.md</a>.
   </p>
 
   <h2 id="noise">Noise between runs</h2>
   <p>
     Two loads of the same unchanged page already differ. To size that noise we loaded 17 stores twice, 20 to 30 minutes
-    apart, on the same machine and network, and compared each pair. <code>gambit compare</code> and <code>--impact</code>
-    mark any change no bigger than these margins as within noise:
+    apart, on the same machine and network, and compared each pair. <code>gambit compare</code> and <code>--impact</code> mark
+    any change no bigger than these margins as within noise:
   </p>
   <div class="table-scroll">
     <table>
