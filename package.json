@@ -1,7 +1,7 @@
 {
   "name": "@red-king-software/gambit",
   "version": "0.4.0",
-  "description": "Find out which apps slow down your Shopify store.",
+  "description": "Free, open-source CLI that finds which apps slow down your Shopify store, measured with Lighthouse.",
   "keywords": [
     "shopify",
     "performance",
@@ -10,7 +10,12 @@
     "web-performance",
     "third-party",
     "cli",
-    "ecommerce"
+    "ecommerce",
+    "shopify-apps",
+    "shopify-theme",
+    "page-speed",
+    "core-web-vitals",
+    "performance-budget"
   ],
   "homepage": "https://red-king-software.github.io/gambit/",
   "bugs": {
