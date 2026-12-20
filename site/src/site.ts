@@ -49,6 +49,25 @@ export const FOOTER = {
 /** The day the site went up, for the articles' structured data. */
 export const PUBLISHED = '2026-12-05';
 
+/**
+ * The day each page last changed in what it says, for `dateModified`, the "Updated" line and the
+ * sitemap. Move it when you change a page's text, not for a fix that readers would not notice.
+ */
+export const MODIFIED: Record<PageKey, string> = {
+  home: '2026-12-20',
+  guide: '2026-12-20',
+  method: '2026-12-20',
+};
+
+/** `2026-12-05` → `5 December 2026` or `5 de diciembre de 2026`. */
+export const longDate = (day: string, lang: Lang) =>
+  new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+
 export const ORGANIZATION = {
   '@type': 'Organization',
   name: 'Red King Software',

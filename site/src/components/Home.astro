@@ -77,11 +77,12 @@ const TEXT = {
       'The limits start from the ones Lighthouse uses for a whole page: about 2 seconds of main-thread work is good. One app that spends 1000 ms alone uses half of that budget.',
       'On 4 December 2026 we ran Gambit on the home pages of 17 public, well-known Shopify stores. Across 799 apps and tags, the median used 34 ms of processor time and one in ten used 668 ms or more. The weights came out as 641 light, 89 a bit heavy, 33 heavy and 36 very heavy: they point at the few that matter, not at everything on the page.',
     ],
+    requirements: 'Node.js 22.19 or later and Google Chrome',
     faqTitle: 'Questions',
     faq: [
       ['Is Gambit free?', 'Yes. It is open source under the MIT license and runs on your own computer. There is no account, no plan and nothing to pay.'],
+      ['Is Gambit a Shopify app?', 'No. It is a command-line tool that you run on your computer with npx, not something from the Shopify App Store. There is nothing to install in your store and no API key: it only needs the address of the store, not access to your admin.'],
       ['Does it change anything in my store?', 'No. It loads the public pages as a visitor would. With --impact it blocks an app’s files inside its own copy of Chrome, not in your store.'],
-      ['Does it need access to my Shopify admin?', 'No. No API key and no app to install: it only needs the address of the store.'],
       ['Why are my numbers different from PageSpeed Insights?', 'Both run Lighthouse, but on different machines and networks, and two loads of the same page already differ. Compare runs made on the same machine, and repeat them when the result matters.'],
       ['Does it work with headless stores?', 'Partly. Headless storefronts (Hydrogen and similar) have no app blocks, so apps are recognised only by their vendors’ domains. The report says so.'],
       ['Is Gambit made by Shopify?', 'No. It is an independent open-source project by Red King Software, not affiliated with or endorsed by Shopify.'],
@@ -151,11 +152,12 @@ const TEXT = {
       'Los límites parten de los que usa Lighthouse para una página entera: unos 2 segundos de trabajo del hilo principal es lo bueno. Una sola app que gasta 1000 ms se come la mitad de ese presupuesto.',
       'El 4 de diciembre de 2026 pasamos Gambit por la portada de 17 tiendas Shopify públicas y conocidas. Entre 799 apps y etiquetas, la mediana gastó 34 ms de procesador y una de cada diez gastó 668 ms o más. Salieron 641 ligeras, 89 algo pesadas, 33 pesadas y 36 muy pesadas: los pesos señalan las pocas que importan, no todo lo que hay en la página.',
     ],
+    requirements: 'Node.js 22.19 o posterior y Google Chrome',
     faqTitle: 'Preguntas',
     faq: [
       ['¿Gambit es gratis?', 'Sí. Es código abierto con licencia MIT y funciona en tu propio ordenador. Sin cuenta, sin planes y sin nada que pagar.'],
+      ['¿Gambit es una app de Shopify?', 'No. Es una herramienta de línea de comandos que ejecutas en tu ordenador con npx, no algo de la Shopify App Store. No hay nada que instalar en tu tienda ni clave de API: solo necesita la dirección de la tienda, no acceso a tu panel.'],
       ['¿Cambia algo en mi tienda?', 'No. Carga las páginas públicas como lo haría un visitante. Con --impact bloquea los archivos de una app dentro de su propio Chrome, no en tu tienda.'],
-      ['¿Necesita acceso al panel de Shopify?', 'No. Ni clave de API ni app que instalar: solo necesita la dirección de la tienda.'],
       ['¿Por qué mis cifras no coinciden con PageSpeed Insights?', 'Los dos usan Lighthouse, pero en máquinas y redes distintas, y dos cargas de la misma página ya dan cifras diferentes. Compara mediciones hechas en la misma máquina y repítelas si el resultado importa.'],
       ['¿Funciona con tiendas headless?', 'En parte. Las tiendas headless (Hydrogen y similares) no tienen bloques de app, así que las apps solo se reconocen por los dominios de sus proveedores. El informe lo avisa.'],
       ['¿Gambit es de Shopify?', 'No. Es un proyecto independiente de código abierto de Red King Software, sin relación con Shopify ni respaldo suyo.'],
@@ -173,6 +175,9 @@ const summary = lang === 'es' ? summaryEs : summaryEn;
 const pieces = lang === 'es' ? piecesEs : piecesEn;
 const terminal = lang === 'es' ? terminalEs : terminalEn;
 
+// The same program as an application and as source code, so search engines and AI assistants can
+// tie the website, the npm package and the repository together.
+const software = `${absolute(PAGES.home[lang])}#software`;
 const jsonLd = [
   {
     '@context': 'https://schema.org',
@@ -185,18 +190,45 @@ const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    '@id': software,
     name: 'Gambit',
+    alternateName: ['Gambit CLI', '@red-king-software/gambit'],
     description: t.description,
     url: absolute(PAGES.home[lang]),
     applicationCategory: 'DeveloperApplication',
     operatingSystem: 'Windows, macOS, Linux',
+    softwareRequirements: t.requirements,
+    featureList: t.what.map(([feature]) => feature),
+    screenshot: new URL(summary.src, SITE.origin).href,
     isAccessibleForFree: true,
     offers: {'@type': 'Offer', price: '0', priceCurrency: 'USD'},
     license: 'https://opensource.org/licenses/MIT',
     downloadUrl: SITE.npm,
+    installUrl: SITE.npm,
     sameAs: [SITE.repo, SITE.npm],
     author: ORGANIZATION,
     inLanguage: ['en', 'es'],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareSourceCode',
+    name: 'Gambit',
+    codeRepository: SITE.repo,
+    programmingLanguage: 'TypeScript',
+    runtimePlatform: 'Node.js',
+    license: 'https://opensource.org/licenses/MIT',
+    author: ORGANIZATION,
+    targetProduct: {'@id': software},
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: lang,
+    mainEntity: t.faq.map(([question, answer]) => ({
+      '@type': 'Question',
+      name: question,
+      acceptedAnswer: {'@type': 'Answer', text: answer},
+    })),
   },
 ];
 ---

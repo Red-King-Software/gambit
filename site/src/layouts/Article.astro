@@ -1,7 +1,7 @@
 ---
 // A long page: breadcrumbs, title, a table of contents and the text.
 import Layout from './Layout.astro';
-import {NAV, ORGANIZATION, PAGES, PUBLISHED, absolute, href, type Lang, type PageKey} from '../site';
+import {MODIFIED, NAV, ORGANIZATION, PAGES, PUBLISHED, absolute, href, longDate, type Lang, type PageKey} from '../site';
 
 interface Props {
   lang: Lang;
@@ -21,7 +21,12 @@ const {lang, page, title, heading = title, description, lead, toc, jsonLd = []} 
 const home = lang === 'es' ? 'Inicio' : 'Home';
 const label = NAV[lang][page];
 const tocTitle = lang === 'es' ? 'En esta página' : 'On this page';
-const updated = lang === 'es' ? 'Publicado el 5 de diciembre de 2026' : 'Published 5 December 2026';
+const modified = MODIFIED[page];
+const dates =
+  lang === 'es'
+    ? `Publicado el ${longDate(PUBLISHED, lang)}` +
+      (modified === PUBLISHED ? '' : `, actualizado el ${longDate(modified, lang)}`)
+    : `Published ${longDate(PUBLISHED, lang)}` + (modified === PUBLISHED ? '' : `, updated ${longDate(modified, lang)}`);
 
 const data = [
   {
@@ -33,7 +38,7 @@ const data = [
     url: absolute(PAGES[page][lang]),
     mainEntityOfPage: absolute(PAGES[page][lang]),
     datePublished: PUBLISHED,
-    dateModified: PUBLISHED,
+    dateModified: modified,
     author: ORGANIZATION,
     publisher: ORGANIZATION,
     image: absolute(lang === 'es' ? '/og-es.png' : '/og.png'),
@@ -61,7 +66,7 @@ const data = [
       </nav>
       <h1>{heading}</h1>
       <p class="lead">{lead}</p>
-      <p class="meta">{updated} · Red King Software</p>
+      <p class="meta">{dates} · Red King Software</p>
     </header>
     <div class="article-body">
       <aside class="toc">
