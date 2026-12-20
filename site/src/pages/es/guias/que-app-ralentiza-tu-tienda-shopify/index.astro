@@ -67,12 +67,12 @@ const toc: [string, string][] = [
   <p>Shopify sí deja marcas que dicen qué app puso cada cosa en la página:</p>
   <ul>
     <li>
-      <strong>Los bloques y las incrustaciones de app</strong> van entre comentarios como
-      <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code>, que llevan el nombre de la app.
+      <strong>Los bloques y las incrustaciones de app</strong> van entre comentarios
+      como <code>&lt;!-- BEGIN app block: shopify://apps/&lt;handle&gt;/… --&gt;</code>, que llevan el nombre de la app.
     </li>
     <li>
-      <strong>Las extensiones de tema de las apps</strong> sirven sus archivos desde
-      <code>cdn.shopify.com/extensions/&lt;id&gt;/</code>.
+      <strong>Las extensiones de tema de las apps</strong> sirven sus archivos
+      desde <code>cdn.shopify.com/extensions/&lt;id&gt;/</code>.
     </li>
     <li><strong>Los píxeles web</strong> se ejecutan en entornos aislados que aparecen en la página, cada uno con su id.</li>
     <li>
@@ -81,8 +81,8 @@ const toc: [string, string][] = [
   </ul>
   <p>
     Se pueden leer a mano con el código fuente de la página y el panel Network de las DevTools, pero es lento. Gambit las
-    lee por ti, sigue qué script cargó a cuál y añade la lista abierta de proveedores conocidos de
-    <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a>. Así cada app y cada etiqueta se queda
+    lee por ti, sigue qué script cargó a cuál y añade la lista abierta de proveedores conocidos
+    de <a href="https://github.com/patrickhulce/third-party-web">third-party-web</a>. Así cada app y cada etiqueta se queda
     con el tiempo de procesador y los datos de todo lo que trajo.
   </p>
   <figure class="shot">
