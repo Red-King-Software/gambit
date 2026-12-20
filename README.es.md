@@ -34,6 +34,49 @@
 - **Explica** con palabras sencillas cuánto tiempo de procesador se llevan las apps, cuánto pesa
   cada una y por cuál empezar.
 
+## Para quién es
+
+### Tiendas y agencias
+
+Descubre qué apps y etiquetas hacen lenta una tienda en las páginas donde cargan
+([varias páginas](#varias-páginas)), estima lo que ganarías sin cada una
+([impacto](#lo-que-ganarías-sin-cada-app)), encuentra el código que dejan las apps desinstaladas
+([posibles restos](#posibles-restos)) y compara la tienda [antes y después](#antes-y-después) de un
+cambio.
+
+```sh
+npx @red-king-software/gambit tutienda.com --pages --lang es
+```
+
+Guía: [Cómo saber qué app ralentiza tu tienda Shopify](https://red-king-software.github.io/gambit/es/guias/que-app-ralentiza-tu-tienda-shopify/)
+
+### Desarrollo de temas
+
+Mira lo que cuesta el propio tema en la sección [Tema y multimedia](#tema-y-multimedia): sus scripts
+y hojas de estilo, las imágenes, los vídeos, las fuentes y el elemento más grande de la pantalla.
+Antes de enviar un tema, estima el [requisito de velocidad de la Theme Store](#velocidad-para-la-theme-store):
+una puntuación media de rendimiento de Lighthouse de al menos 60 entre la página de inicio, una
+colección y un producto, en móvil y en escritorio.
+
+```sh
+npx @red-king-software/gambit tutema.myshopify.com --theme-store --runs 3 --lang es
+```
+
+Guía: [Cómo comprobar si tu tema cumple el requisito de velocidad de la Shopify Theme Store](https://red-king-software.github.io/gambit/es/guias/requisito-de-velocidad-de-la-theme-store/)
+
+### Desarrollo de apps
+
+Mira lo que cuesta tu app en una tienda, en tiempo de procesador y en datos, en cada página donde
+carga. Antes de pedir Built for Shopify, estima su [límite de velocidad](#velocidad-para-built-for-shopify):
+la app puede bajar como mucho 10 puntos la puntuación ponderada de Lighthouse en móvil de la página
+de inicio, un producto y una colección.
+
+```sh
+npx @red-king-software/gambit tutienda.myshopify.com --app "tu app" --runs 3 --lang es
+```
+
+Guía: [Cómo probar si tu app cumple el requisito de rendimiento de Built for Shopify](https://red-king-software.github.io/gambit/es/guias/requisito-de-rendimiento-built-for-shopify/)
+
 ## Empezar
 
 Necesitas **Node.js 22.19** o posterior y **Google Chrome** (o Chromium).

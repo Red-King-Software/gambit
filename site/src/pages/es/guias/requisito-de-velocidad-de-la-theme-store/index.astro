@@ -1,0 +1,207 @@
+---
+import Command from '../../../../components/Command.astro';
+import Article from '../../../../layouts/Article.astro';
+import {PAGES, href} from '../../../../site';
+
+const REQUIREMENTS = 'https://shopify.dev/docs/storefronts/themes/store/requirements#6-lighthouse-performance-and-accessibility';
+const TESTING = 'https://shopify.dev/docs/storefronts/themes/best-practices/performance/testing-for-performance';
+const PRACTICES = 'https://shopify.dev/docs/storefronts/themes/best-practices/performance';
+
+const toc: [string, string][] = [
+  ['requisito', 'Qué pide el requisito'],
+  ['shopify', 'Cómo lo mide Shopify'],
+  ['tienda', '1. Prepara una tienda para medir'],
+  ['medir', '2. Haz la comprobación'],
+  ['leer', '3. Lee el resultado'],
+  ['debajo', '4. Si un dispositivo no llega a 60'],
+  ['limites', 'Dónde puede variar la estimación'],
+  ['resumen', 'Resumen'],
+];
+---
+
+<Article
+  lang="es"
+  page="theme"
+  title="Requisito de velocidad de la Theme Store: cómo comprobar tu tema"
+  heading="Cómo comprobar si tu tema cumple el requisito de velocidad de la Shopify Theme Store"
+  description="Cómo comprobar si tu tema cumple el requisito de velocidad de la Theme Store: media de 60 en Lighthouse en inicio, producto y colección, en móvil y escritorio."
+  lead="Para comprobar si tu tema cumple el requisito de velocidad de la Shopify Theme Store, mide la página de inicio, un producto y una colección con Lighthouse en móvil y en escritorio, quédate con la mediana de tres mediciones de cada página y comprueba que cada dispositivo tiene una puntuación media de rendimiento de 60 o más. Gambit lo hace todo con un comando en una tienda sin apps. Esta guía explica cada paso, cómo lo mide Shopify y en qué puede diferir una estimación de la revisión."
+  toc={toc}
+>
+  <h2 id="requisito">Qué pide el requisito</h2>
+  <p>
+    Los <a href={REQUIREMENTS} hreflang="en">requisitos de la Theme Store</a> piden a todos los temas una puntuación media
+    mínima de rendimiento de Lighthouse de 60 entre tres páginas: la página de inicio, una página de producto y una página
+    de colección. Es una media simple, las tres puntuaciones sumadas y divididas entre tres, y tiene que llegar a 60 en
+    móvil y en escritorio, cada dispositivo por separado.
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Qué</th><th scope="col">El requisito</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Puntuación</th><td>Rendimiento de Lighthouse, de 0 a 100</td></tr>
+        <tr><th scope="row">Páginas</th><td>Página de inicio, una de producto y una de colección</td></tr>
+        <tr><th scope="row">Media</th><td>Media simple de las tres páginas, 60 o más</td></tr>
+        <tr><th scope="row">Dispositivos</th><td>Móvil y escritorio, cada uno por separado</td></tr>
+        <tr><th scope="row">Mediciones</th><td>Al menos tres por página, con la mediana</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    El mismo apartado pide una puntuación media de accesibilidad de 90 en esas páginas. Es otra comprobación distinta, y
+    Gambit no la hace.
+  </p>
+  <p>
+    La guía de pruebas de Shopify describe también una puntuación de velocidad ponderada (inicio 17 %, producto 40 %,
+    colección 43 %), con los pesos que usa la <a href={href(PAGES.app.es)}>comprobación de Built for Shopify para apps</a>.
+    Shopify aclara que esa puntuación ponderada no es la que exige la Theme Store: para un tema, lo que cuenta es la media
+    simple.
+  </p>
+
+  <h2 id="shopify">Cómo lo mide Shopify</h2>
+  <p>
+    Shopify prueba cada tema que se envía en una tienda de referencia: una tienda de desarrollo cargada con un conjunto
+    estándar de productos de prueba. Su <a href={TESTING} hreflang="en">guía de pruebas</a> describe la misma prueba para
+    que puedas repetirla:
+  </p>
+  <ul>
+    <li>previsualiza el tema en una tienda así,</li>
+    <li>añade <code>pb=0</code> a cada dirección, que quita la barra de vista previa,</li>
+    <li>pasa Lighthouse por la página de inicio, un producto y una colección, en una ventana privada de Chrome,</li>
+    <li>mide cada página al menos tres veces y quédate con la mediana.</li>
+  </ul>
+  <p>
+    Shopify añade que las secciones tienen que mostrar imágenes y contenido reales al comprobar las puntuaciones, y que una
+    sola medición de Lighthouse puede variar entre 5 y 10 puntos. Por eso importa la mediana de varias mediciones.
+  </p>
+
+  <h2 id="tienda">1. Prepara una tienda para medir</h2>
+  <ul>
+    <li>
+      <strong>Sin apps.</strong> Lighthouse puntúa todo lo que hay en la página, también las apps y las etiquetas. Mide en
+      una tienda sin apps, como la tienda de demostración del tema o una tienda de desarrollo, para que la puntuación sea la
+      del tema.
+    </li>
+    <li>
+      <strong>Con contenido real.</strong> Rellena las secciones con imágenes y textos reales, como pide Shopify, y usa una
+      colección con productos. Las secciones vacías cargan menos que las que comprueba Shopify, así que su puntuación dice
+      poco.
+    </li>
+    <li>
+      <strong>Sin publicar todavía.</strong> Usa la dirección de vista previa del tema, con <code>?preview_theme_id=</code>,
+      y añade <code>&amp;pb=0</code> como hace la prueba de Shopify. La colección y el producto que encuentra Gambit
+      conservan las dos cosas, y el informe dice qué tema mostró Shopify, o avisa si una página mostró otro.
+    </li>
+    <li>
+      <strong>Abierta a visitantes.</strong> Gambit abre las páginas como lo haría un visitante y no puede escribir una
+      contraseña de la tienda. Comprueba que la dirección se abre en una ventana privada del navegador sin pedir ninguna.
+    </li>
+  </ul>
+
+  <h2 id="medir">2. Haz la comprobación</h2>
+  <Command text="npx @red-king-software/gambit tutema.myshopify.com --theme-store --runs 3 --lang es" />
+  <p>
+    Gambit mide la página de inicio, encuentra una colección y un producto en la tienda (la primera colección que enlaza la
+    página y después el primer producto de esa colección) y mide cada página en móvil y en escritorio.
+    Con <code>--runs 3</code>, cada puntuación es la mediana de tres mediciones de Lighthouse, como recomienda Shopify: 18 en
+    total, unos 10 minutos. Sin esa opción, cada puntuación sale de una sola medición.
+  </p>
+  <p>Para un tema sin publicar, pon su dirección de vista previa entre comillas:</p>
+  <Command text={'npx @red-king-software/gambit "https://tutema.myshopify.com/?preview_theme_id=123456789&pb=0" --theme-store --runs 3 --lang es'} />
+  <p>
+    Para elegir tú la colección y el producto, da las tres direcciones en vez de una. Gambit no necesita nada más: ni
+    cuenta, ni clave de API, ni acceso al panel de Shopify.
+  </p>
+
+  <h2 id="leer">3. Lee el resultado</h2>
+  <p>
+    El resumen termina con una sección <em>Theme Store</em>, y el informe HTML la muestra como una tabla en su primera
+    pestaña: la media de cada dispositivo, la puntuación de cada página y si el dispositivo llega a 60. Las notas de debajo
+    dicen de cuántas mediciones sale cada puntuación y qué tema se ha medido.
+  </p>
+  <p>El código de salida dice lo mismo, así que la comprobación también sirve en CI:</p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Código de salida</th><th scope="col">Significado</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row"><code>0</code></th><td>Cada dispositivo medido tiene una media de 60 o más.</td></tr>
+        <tr><th scope="row"><code>3</code></th><td>Un dispositivo no llega a una media de 60.</td></tr>
+        <tr><th scope="row"><code>1</code></th><td>Una página no se pudo encontrar o medir, así que no hay media.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Con <code>--json</code>, cada informe lleva el mismo resultado en <code>themeStore</code>. Deja algo de margen por
+    encima de 60: un tema con una media de 61 hoy puede quedarse por debajo de 60 en otra medición o en otra máquina.
+  </p>
+
+  <h2 id="debajo">4. Si un dispositivo no llega a 60</h2>
+  <p>
+    El móvil suele ser el más difícil de los dos, porque Lighthouse simula un móvil de gama media con una conexión lenta y
+    un procesador cuatro veces más lento que la máquina que hace la prueba. El mismo informe enseña a dónde va el tiempo:
+  </p>
+  <ul>
+    <li>
+      <strong>Tema y multimedia</strong> reparte lo que carga el tema en su propio código (scripts y hojas de estilo),
+      imágenes, vídeos y fuentes, con los archivos, el tiempo de procesador y los datos de cada grupo. Cada archivo recibe un
+      peso en palabras, así que empieza por los más pesados.
+    </li>
+    <li>
+      <strong>El elemento más grande de la pantalla</strong> (Largest Contentful Paint) también aparece: una imagen, un
+      vídeo o un texto, con su tamaño y quién lo cargó.
+    </li>
+    <li>
+      <strong>Las apps y etiquetas</strong> de la tienda, si las hay, aparecen con su nombre. Cuentan en la puntuación, así
+      que quítalas de la tienda que uses para la comprobación.
+    </li>
+  </ul>
+  <p>
+    Las <a href={PRACTICES} hreflang="en">buenas prácticas de rendimiento para temas</a> de Shopify explican qué cambiar.
+    Después de cada cambio, vuelve a medir en la misma máquina.
+  </p>
+
+  <h2 id="limites">Dónde puede variar la estimación</h2>
+  <ul>
+    <li>
+      <strong>Otra tienda y otras máquinas.</strong> La revisión de Shopify se hace en su propia tienda de referencia, con
+      sus productos e imágenes, y en sus máquinas. Tu tienda, tu contenido y tu ordenador son distintos, así que las
+      puntuaciones no serán idénticas.
+    </li>
+    <li>
+      <strong>Ruido entre mediciones.</strong> Las puntuaciones de Lighthouse cambian de una medición a otra, entre 5 y 10
+      puntos según Shopify. Usa <code>--runs 3</code> o más, y compara resultados hechos en la misma máquina.
+    </li>
+    <li>
+      <strong>Solo la puntuación de rendimiento.</strong> Gambit no comprueba la media de accesibilidad de 90 ni el resto de
+      requisitos de la Theme Store.
+    </li>
+  </ul>
+  <div class="callout">
+    <p>
+      Gambit da una estimación hecha con Lighthouse en tu ordenador o en tu máquina de CI. No es la revisión de Shopify, y
+      Gambit no es de Shopify ni cuenta con su respaldo.
+    </p>
+  </div>
+
+  <h2 id="resumen">Resumen</h2>
+  <ol>
+    <li>Usa una tienda sin apps, con imágenes y contenido reales, en una dirección que se abra sin contraseña.</li>
+    <li>Para un tema sin publicar, usa su dirección de vista previa con <code>?preview_theme_id=</code> y <code>&amp;pb=0</code>.</li>
+    <li>Ejecuta <code>--theme-store</code> con <code>--runs 3</code>.</li>
+    <li>Comprueba que móvil y escritorio tienen los dos una media de 60 o más, con algo de margen.</li>
+    <li>Si un dispositivo no llega a 60, empieza por los archivos más pesados del tema y por el elemento más grande de la pantalla.</li>
+    <li>Vuelve a medir en la misma máquina después de cada cambio.</li>
+  </ol>
+  <Command text="npx @red-king-software/gambit tutema.myshopify.com --theme-store --runs 3 --lang es" />
+
+  <div class="next">
+    <p>
+      ¿También desarrollas apps? Lee <a href={href(PAGES.app.es)}>cómo probar si tu app cumple el requisito de rendimiento de
+      Built for Shopify</a>.
+    </p>
+  </div>
+</Article>

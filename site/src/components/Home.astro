@@ -31,6 +31,31 @@ const TEXT = {
     summaryAlt:
       'The top of the report: a tab for each device, a plain verdict, the page numbers rated Good, Needs work or Poor, and a bar that splits the processor time between apps and tags and the rest of the page',
     summaryCaption: 'The top of a real report, from a public store we do not name.',
+    groupsTitle: 'For stores, themes and apps',
+    groups: [
+      {
+        title: 'Store developers and agencies',
+        text: 'Find which apps and tags slow a store down on the pages where they load, find the code that uninstalled apps left behind, and compare the store before and after a change.',
+        command: 'npx @red-king-software/gambit yourstore.com --pages',
+        page: 'guide',
+        link: 'How to find which app is slowing down a store',
+      },
+      {
+        title: 'Theme developers',
+        text: 'See what the theme itself costs in the Theme and media section, and estimate the Theme Store speed requirement: an average Lighthouse score of 60 on the home page, a collection and a product, on mobile and on desktop.',
+        command: 'npx @red-king-software/gambit yourtheme.myshopify.com --theme-store --runs 3',
+        page: 'theme',
+        link: 'How to check a theme against the Theme Store requirement',
+      },
+      {
+        title: 'App developers',
+        text: 'See what your app costs on a store, page by page, and estimate the Built for Shopify speed limit: your app may lower the weighted mobile score by 10 points at most.',
+        command: 'npx @red-king-software/gambit yourstore.myshopify.com --app "your app" --runs 3',
+        page: 'app',
+        link: 'How to test an app against the Built for Shopify requirement',
+      },
+    ],
+    checks: ['Estimate of the Theme Store speed requirement', 'Estimate of the Built for Shopify speed limit'],
     whatTitle: 'What the report tells you',
     what: [
       ['Who takes the processor time', 'One bar splits the time the phone spends running code and drawing the page: apps and tags in red, then Shopify, the page, the theme and the browser.'],
@@ -106,6 +131,31 @@ const TEXT = {
     summaryAlt:
       'La parte de arriba del informe: una pestaña para cada dispositivo, un veredicto claro, las cifras de la página valoradas como Bien, Mejorable o Mal, y una barra que reparte el tiempo de procesador entre apps y etiquetas y el resto de la página',
     summaryCaption: 'La parte de arriba de un informe real, de una tienda pública que no nombramos.',
+    groupsTitle: 'Para tiendas, temas y apps',
+    groups: [
+      {
+        title: 'Tiendas y agencias',
+        text: 'Descubre qué apps y etiquetas hacen lenta una tienda en las páginas donde cargan, encuentra el código que dejan las apps desinstaladas y compara la tienda antes y después de un cambio.',
+        command: 'npx @red-king-software/gambit tutienda.com --pages --lang es',
+        page: 'guide',
+        link: 'Cómo saber qué app ralentiza una tienda',
+      },
+      {
+        title: 'Desarrollo de temas',
+        text: 'Mira lo que cuesta el propio tema en la sección Tema y multimedia, y estima el requisito de velocidad de la Theme Store: una puntuación media de Lighthouse de 60 entre la página de inicio, una colección y un producto, en móvil y en escritorio.',
+        command: 'npx @red-king-software/gambit tutema.myshopify.com --theme-store --runs 3 --lang es',
+        page: 'theme',
+        link: 'Cómo comprobar un tema con el requisito de la Theme Store',
+      },
+      {
+        title: 'Desarrollo de apps',
+        text: 'Mira lo que cuesta tu app en una tienda, página a página, y estima el límite de velocidad de Built for Shopify: tu app puede bajar como mucho 10 puntos la puntuación ponderada en móvil.',
+        command: 'npx @red-king-software/gambit tutienda.myshopify.com --app "tu app" --runs 3 --lang es',
+        page: 'app',
+        link: 'Cómo probar una app con el requisito de Built for Shopify',
+      },
+    ],
+    checks: ['Estimación del requisito de velocidad de la Theme Store', 'Estimación del límite de velocidad de Built for Shopify'],
     whatTitle: 'Lo que te dice el informe',
     what: [
       ['Quién se lleva el tiempo de procesador', 'Una barra reparte el tiempo que el móvil dedica a ejecutar código y dibujar la página: apps y etiquetas en rojo, y después Shopify, la página, el tema y el navegador.'],
@@ -198,7 +248,7 @@ const jsonLd = [
     applicationCategory: 'DeveloperApplication',
     operatingSystem: 'Windows, macOS, Linux',
     softwareRequirements: t.requirements,
-    featureList: t.what.map(([feature]) => feature),
+    featureList: [...t.what.map(([feature]) => feature), ...t.checks],
     screenshot: new URL(summary.src, SITE.origin).href,
     isAccessibleForFree: true,
     offers: {'@type': 'Offer', price: '0', priceCurrency: 'USD'},
@@ -258,6 +308,24 @@ const jsonLd = [
       />
       <figcaption>{t.summaryCaption}</figcaption>
     </figure>
+  </section>
+
+  <section class="wrap groups" aria-labelledby="groups">
+    <h2 id="groups">{t.groupsTitle}</h2>
+    <div class="group-list">
+      {
+        t.groups.map(group => (
+          <div class="group">
+            <h3>{group.title}</h3>
+            <p>{group.text}</p>
+            <Command text={group.command} />
+            <p>
+              <a href={href(PAGES[group.page][lang])}>{group.link}</a>
+            </p>
+          </div>
+        ))
+      }
+    </div>
   </section>
 
   <section class="band" aria-labelledby="what">
@@ -422,6 +490,41 @@ const jsonLd = [
 
   .hero .note {
     max-width: 34rem;
+  }
+
+  .groups {
+    padding: 0 0 4.5rem;
+  }
+
+  .group-list {
+    display: grid;
+    gap: 0 2.5rem;
+  }
+
+  .group {
+    padding: 1.25rem 0 1.5rem;
+    border-top: 1px solid var(--line);
+  }
+
+  /* Side by side, the titles, texts, commands and links of the three groups line up. */
+  @media (min-width: 64rem) {
+    .group-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .group {
+      display: grid;
+      grid-row: span 4;
+      grid-template-rows: subgrid;
+    }
+  }
+
+  .group > p:not(.command) {
+    color: var(--ink-2);
+  }
+
+  .group > p:last-child {
+    margin: 0.5rem 0 0;
   }
 
   .band {

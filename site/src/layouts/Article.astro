@@ -21,12 +21,13 @@ const {lang, page, title, heading = title, description, lead, toc, jsonLd = []} 
 const home = lang === 'es' ? 'Inicio' : 'Home';
 const label = NAV[lang][page];
 const tocTitle = lang === 'es' ? 'En esta página' : 'On this page';
+const published = PUBLISHED[page];
 const modified = MODIFIED[page];
 const dates =
   lang === 'es'
-    ? `Publicado el ${longDate(PUBLISHED, lang)}` +
-      (modified === PUBLISHED ? '' : `, actualizado el ${longDate(modified, lang)}`)
-    : `Published ${longDate(PUBLISHED, lang)}` + (modified === PUBLISHED ? '' : `, updated ${longDate(modified, lang)}`);
+    ? `Publicado el ${longDate(published, lang)}` +
+      (modified === published ? '' : `, actualizado el ${longDate(modified, lang)}`)
+    : `Published ${longDate(published, lang)}` + (modified === published ? '' : `, updated ${longDate(modified, lang)}`);
 
 const data = [
   {
@@ -37,7 +38,7 @@ const data = [
     inLanguage: lang,
     url: absolute(PAGES[page][lang]),
     mainEntityOfPage: absolute(PAGES[page][lang]),
-    datePublished: PUBLISHED,
+    datePublished: published,
     dateModified: modified,
     author: ORGANIZATION,
     publisher: ORGANIZATION,

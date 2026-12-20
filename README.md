@@ -34,6 +34,48 @@
 - **Explains** in plain words how much processor time goes to apps, how heavy each one is and which
   to look at first.
 
+## Who it is for
+
+### Store developers and agencies
+
+Find which apps and tags slow a store down on the pages where they load
+([several pages](#several-pages)), estimate what you would gain without each one
+([impact](#what-you-would-gain-without-each-app)), find the code that uninstalled apps left behind
+([possible leftovers](#possible-leftovers)) and compare the store
+[before and after](#before-and-after) a change.
+
+```sh
+npx @red-king-software/gambit yourstore.com --pages
+```
+
+Guide: [How to find which app is slowing down your Shopify store](https://red-king-software.github.io/gambit/guides/find-slow-shopify-apps/)
+
+### Theme developers
+
+See what the theme itself costs in the [Theme and media](#theme-and-media) section: its own scripts
+and stylesheets, images, videos, fonts and the largest element on screen. Before you submit a theme,
+estimate the [Theme Store speed requirement](#theme-store-speed): an average Lighthouse performance
+score of at least 60 across the home page, a collection and a product, on mobile and on desktop.
+
+```sh
+npx @red-king-software/gambit yourtheme.myshopify.com --theme-store --runs 3
+```
+
+Guide: [How to check your theme against the Shopify Theme Store speed requirement](https://red-king-software.github.io/gambit/guides/check-theme-store-speed-requirement/)
+
+### App developers
+
+See what your app costs on a store, in processor time and data, on each page where it loads. Before
+you apply for Built for Shopify, estimate its [speed limit](#built-for-shopify-speed): the app may
+lower the weighted mobile Lighthouse score of the home page, a product and a collection by 10
+points at most.
+
+```sh
+npx @red-king-software/gambit yourstore.myshopify.com --app "your app" --runs 3
+```
+
+Guide: [How to test your app against the Built for Shopify performance requirement](https://red-king-software.github.io/gambit/guides/test-app-built-for-shopify-performance/)
+
 ## Quick start
 
 You need **Node.js 22.19** or later and **Google Chrome** (or Chromium).
