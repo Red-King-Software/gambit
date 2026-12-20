@@ -1,10 +1,11 @@
 ---
 // A shell command to copy. It wraps only between words, never at the hyphens of the package name,
-// and one click selects all of it.
+// and one click selects all of it. A long address can also wrap after `//`, `?` and `&`.
 interface Props {
   text: string;
 }
 const words = Astro.props.text.split(' ');
+const pieces = (word: string) => word.split(/(?<=\/\/|[?&])/);
 ---
 
-<p class="command"><code>{words.map((word, i) => <>{i > 0 && ' '}<span>{word}</span></>)}</code></p>
+<p class="command"><code>{words.map((word, i) => <>{i > 0 && ' '}{pieces(word).map((piece, j) => <>{j > 0 && <wbr />}<span>{piece}</span></>)}</>)}</code></p>

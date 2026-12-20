@@ -1,0 +1,204 @@
+---
+import Command from '../../../components/Command.astro';
+import Article from '../../../layouts/Article.astro';
+import {PAGES, href} from '../../../site';
+
+const REQUIREMENTS = 'https://shopify.dev/docs/storefronts/themes/store/requirements#6-lighthouse-performance-and-accessibility';
+const TESTING = 'https://shopify.dev/docs/storefronts/themes/best-practices/performance/testing-for-performance';
+const PRACTICES = 'https://shopify.dev/docs/storefronts/themes/best-practices/performance';
+
+const toc: [string, string][] = [
+  ['rule', 'What the requirement asks'],
+  ['shopify', 'How Shopify measures it'],
+  ['store', '1. Prepare a store to measure'],
+  ['run', '2. Run the check'],
+  ['read', '3. Read the result'],
+  ['under', '4. If a device is under 60'],
+  ['limits', 'Where the estimate can differ'],
+  ['checklist', 'Checklist'],
+];
+---
+
+<Article
+  lang="en"
+  page="theme"
+  title="Shopify Theme Store speed requirement: how to check your theme"
+  heading="How to check your theme against the Shopify Theme Store speed requirement"
+  description="Check a Shopify theme against the Theme Store speed requirement: an average Lighthouse score of 60 on home, product and collection, on mobile and desktop."
+  lead="To check your theme against the Shopify Theme Store speed requirement, measure the home page, a product and a collection with Lighthouse on mobile and on desktop, take the median of three runs for each page, and check that each device averages a performance score of 60 or more. Gambit does all of it with one command on a store without apps. This guide explains each step, how Shopify measures it and where an estimate can differ from the review."
+  toc={toc}
+>
+  <h2 id="rule">What the requirement asks</h2>
+  <p>
+    The <a href={REQUIREMENTS}>Theme Store requirements</a> ask every theme for a minimum average Lighthouse performance
+    score of 60 across three pages: the home page, a product page and a collection page. The average is a plain one, the
+    three scores added together and divided by three, and it has to reach 60 on mobile and on desktop, each device on its
+    own.
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">What</th><th scope="col">The requirement</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Score</th><td>Lighthouse performance, from 0 to 100</td></tr>
+        <tr><th scope="row">Pages</th><td>Home page, a product page and a collection page</td></tr>
+        <tr><th scope="row">Average</th><td>Plain average of the three pages, 60 or more</td></tr>
+        <tr><th scope="row">Devices</th><td>Mobile and desktop, each device on its own</td></tr>
+        <tr><th scope="row">Runs</th><td>At least three per page, using the median</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The same section asks for an average accessibility score of 90 across those pages. That is a separate check, and
+    Gambit does not make it.
+  </p>
+  <p>
+    Shopify's testing guide also describes a weighted speed score (home page 17%, product 40%, collection 43%), the
+    weights that the <a href={href(PAGES.app.en)}>Built for Shopify check for apps</a> uses. Shopify says that weighted
+    score is not the bar the Theme Store checks: for a theme, the plain average is what counts.
+  </p>
+
+  <h2 id="shopify">How Shopify measures it</h2>
+  <p>
+    Shopify tests a submitted theme on a benchmark store: a development store loaded with a standard set of test products.
+    Its <a href={TESTING}>testing guide</a> describes the same benchmark for you to repeat:
+  </p>
+  <ul>
+    <li>preview the theme on a store like that,</li>
+    <li>add <code>pb=0</code> to each address, which leaves out the preview bar,</li>
+    <li>run Lighthouse on the home page, a product and a collection, in a private Chrome window,</li>
+    <li>run each page at least three times and use the median score.</li>
+  </ul>
+  <p>
+    Shopify adds that sections must show real images and content when the scores are checked, and that a single Lighthouse
+    run can vary by 5 to 10 points. That variation is why the median of several runs matters.
+  </p>
+
+  <h2 id="store">1. Prepare a store to measure</h2>
+  <ul>
+    <li>
+      <strong>Without apps.</strong> Lighthouse scores everything on the page, apps and tags too. Measure on a store with no
+      apps, such as the theme's demo store or a development store, so that the score is the theme's.
+    </li>
+    <li>
+      <strong>With real content.</strong> Fill the sections with real images and text, as Shopify asks, and use a
+      collection with products in it. Empty sections load less than the ones Shopify checks, so their score tells you
+      little.
+    </li>
+    <li>
+      <strong>Not published yet.</strong> Use the theme's preview address, with <code>?preview_theme_id=</code>, and
+      add <code>&amp;pb=0</code> as Shopify's benchmark does. The collection and the product Gambit finds keep both, and the
+      report names the theme Shopify showed, or warns when a page showed another one.
+    </li>
+    <li>
+      <strong>Open to visitors.</strong> Gambit opens the pages as a visitor would and cannot type a storefront password.
+      Check that the address opens in a private browser window without asking for one.
+    </li>
+  </ul>
+
+  <h2 id="run">2. Run the check</h2>
+  <Command text="npx @red-king-software/gambit yourtheme.myshopify.com --theme-store --runs 3" />
+  <p>
+    Gambit measures the home page, finds a collection and a product on the store (the first collection the page links to,
+    then the first product on it) and measures each page on mobile and on desktop. With <code>--runs 3</code>, each score
+    is the median of three Lighthouse runs, as Shopify recommends: 18 runs in all, about 10 minutes. Without it, each score
+    comes from a single run.
+  </p>
+  <p>For a theme that is not published, give its preview address in quotes:</p>
+  <Command text={'npx @red-king-software/gambit "https://yourtheme.myshopify.com/?preview_theme_id=123456789&pb=0" --theme-store --runs 3'} />
+  <p>
+    To choose the collection and the product yourself, give the three addresses instead of one. Gambit needs nothing else:
+    no account, no API key and no access to the Shopify admin.
+  </p>
+
+  <h2 id="read">3. Read the result</h2>
+  <p>
+    The summary ends with a <em>Theme Store</em> section, and the HTML report shows it as a table in its first tab: the
+    average of each device, the score of each page and whether the device reaches 60. The notes under it say how many runs
+    each score comes from and which theme was measured.
+  </p>
+  <p>The exit code says the same, so the check also works in CI:</p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Exit code</th><th scope="col">Meaning</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row"><code>0</code></th><td>Every device measured averages 60 or more.</td></tr>
+        <tr><th scope="row"><code>3</code></th><td>A device averages under 60.</td></tr>
+        <tr><th scope="row"><code>1</code></th><td>A page could not be found or measured, so there is no average.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    With <code>--json</code>, each report carries the same result in <code>themeStore</code>. Leave some room above 60:
+    a theme that averages 61 today can come out under 60 on another run or another machine.
+  </p>
+
+  <h2 id="under">4. If a device is under 60</h2>
+  <p>
+    Mobile is usually the harder of the two, because Lighthouse simulates a mid-range phone on a slow connection, with a
+    processor four times slower than the machine running the test. The same report shows where the time goes:
+  </p>
+  <ul>
+    <li>
+      <strong>Theme and media</strong> splits what the theme loads into its own code (scripts and stylesheets), images,
+      videos and fonts, with the files, processor time and data of each group. Each file gets a weight in words, so start
+      with the heaviest.
+    </li>
+    <li>
+      <strong>The largest element on screen</strong> (Largest Contentful Paint) is named too: an image, a video or text,
+      with its size and who loaded it.
+    </li>
+    <li>
+      <strong>Apps and tags</strong> on the store, if any, appear by name. They count in the score, so take them out of the
+      store you use for the check.
+    </li>
+  </ul>
+  <p>
+    Shopify's <a href={PRACTICES}>performance best practices for themes</a> cover what to change. After each change,
+    measure again on the same machine.
+  </p>
+
+  <h2 id="limits">Where the estimate can differ</h2>
+  <ul>
+    <li>
+      <strong>Another store and other machines.</strong> Shopify's review runs on its own benchmark store, with its own
+      products and images, and on its own machines. Your store, your content and your computer are different, so the
+      scores will not be identical.
+    </li>
+    <li>
+      <strong>Noise between runs.</strong> Lighthouse scores move from one run to the next, by 5 to 10 points according to
+      Shopify. Use <code>--runs 3</code> or more, and compare results made on the same machine.
+    </li>
+    <li>
+      <strong>Only the performance score.</strong> Gambit does not check the accessibility average of 90 or the other
+      Theme Store requirements.
+    </li>
+  </ul>
+  <div class="callout">
+    <p>
+      Gambit gives an estimate made with Lighthouse on your computer or your CI runner. It is not Shopify's review, and
+      Gambit is not made or endorsed by Shopify.
+    </p>
+  </div>
+
+  <h2 id="checklist">Checklist</h2>
+  <ol>
+    <li>Use a store without apps, with real images and content, at an address that opens without a password.</li>
+    <li>For a theme that is not published, use its preview address with <code>?preview_theme_id=</code> and <code>&amp;pb=0</code>.</li>
+    <li>Run <code>--theme-store</code> with <code>--runs 3</code>.</li>
+    <li>Check that mobile and desktop both average 60 or more, with some room to spare.</li>
+    <li>If a device is under 60, start with the theme's heaviest files and the largest element on screen.</li>
+    <li>Measure again on the same machine after every change.</li>
+  </ol>
+  <Command text="npx @red-king-software/gambit yourtheme.myshopify.com --theme-store --runs 3" />
+
+  <div class="next">
+    <p>
+      Building an app as well? Read <a href={href(PAGES.app.en)}>how to test your app against the Built for Shopify
+      performance requirement</a>.
+    </p>
+  </div>
+</Article>

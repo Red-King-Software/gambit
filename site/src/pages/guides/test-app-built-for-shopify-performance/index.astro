@@ -1,0 +1,210 @@
+---
+import Command from '../../../components/Command.astro';
+import Article from '../../../layouts/Article.astro';
+import {PAGES, href} from '../../../site';
+
+const REQUIREMENTS = 'https://shopify.dev/docs/apps/launch/built-for-shopify/requirements';
+const STOREFRONT = 'https://shopify.dev/docs/apps/build/performance/storefront';
+
+const toc: [string, string][] = [
+  ['rule', 'What the requirement asks'],
+  ['shopify', 'How Shopify tests it'],
+  ['store', '1. Prepare a test store'],
+  ['run', '2. Run the check'],
+  ['read', '3. Read the result'],
+  ['confirm', '4. Confirm with a real install'],
+  ['over', 'If your app takes too many points'],
+  ['limits', 'Where the estimate can differ'],
+  ['checklist', 'Checklist'],
+];
+---
+
+<Article
+  lang="en"
+  page="app"
+  title="Built for Shopify performance requirement: how to test your app"
+  heading="How to test your app against the Built for Shopify performance requirement"
+  description="Test a Shopify app against the Built for Shopify speed limit: at most 10 points off the weighted mobile Lighthouse score of home, product and collection."
+  lead="To test your app against the Built for Shopify performance requirement, measure the mobile Lighthouse score of the home page, a product and a collection with and without your app, weight them 17%, 40% and 43%, and check that the weighted score drops by 10 points or less. Gambit does it with one command, by measuring each page again with your app's files blocked. This guide explains each step, how Shopify tests it and where the estimate can differ from the review."
+  toc={toc}
+>
+  <h2 id="rule">What the requirement asks</h2>
+  <p>
+    The <a href={REQUIREMENTS}>Built for Shopify requirements</a> include one about store speed: an app must not reduce the
+    storefront Lighthouse performance score by more than 10 points.
+    Shopify's <a href={STOREFRONT}>storefront performance guide</a> explains how that score is taken: the mobile Lighthouse score of
+    three pages, weighted like this.
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Page</th><th scope="col">Weight</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Home page</th><td>17%</td></tr>
+        <tr><th scope="row">Product page</th><td>40%</td></tr>
+        <tr><th scope="row">Collection page</th><td>43%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The weighted score is 0.17 × home + 0.40 × product + 0.43 × collection. Shopify takes it before and after the app is
+    installed, and the difference is the app's impact. A drop of 10 points or less meets the requirement.
+  </p>
+  <p>
+    Product and collection pages weigh 83% together. An app that loads there, such as reviews and upsells on product pages
+    or filters on collections, counts far more than one that only loads on the home page.
+  </p>
+
+  <h2 id="shopify">How Shopify tests it</h2>
+  <p>Shopify's guide describes a test you can repeat yourself:</p>
+  <ol>
+    <li>Start with a clean install of a supported Shopify theme, such as Horizon, without your app or any other app.</li>
+    <li>Take the mobile Lighthouse score of the home page, a product and a collection, with PageSpeed Insights.</li>
+    <li>Install your app on that test store and take the three scores again.</li>
+    <li>Average a few consecutive tests, because scores vary, and compare the weighted scores.</li>
+  </ol>
+  <p>
+    Shopify also says that an app should keep a low or no negative impact on the speed of real merchant stores over time,
+    not only on the day it is reviewed.
+  </p>
+
+  <h2 id="store">1. Prepare a test store</h2>
+  <ul>
+    <li>
+      <strong>A clean store.</strong> Use a development store with a clean theme, such as Horizon, and no other apps, as
+      Shopify suggests. Other apps and tags change the score and make your app's share harder to read.
+    </li>
+    <li>
+      <strong>Products and a collection.</strong> Gambit finds the first collection the home page links to
+      (or <code>/collections/all</code>) and the first product on it, so the store needs a collection with products.
+    </li>
+    <li>
+      <strong>Your app set up as a merchant would.</strong> Install it and turn on what a merchant would use, such as its
+      app embed or its app blocks on the product page. Gambit can only measure your app where its code is on the page: a
+      page without it counts as no change.
+    </li>
+    <li>
+      <strong>Open to visitors.</strong> Gambit opens the pages as a visitor would and cannot type a storefront password.
+      Check that the address opens in a private browser window without asking for one.
+    </li>
+  </ul>
+
+  <h2 id="run">2. Run the check</h2>
+  <Command text={'npx @red-king-software/gambit yourstore.myshopify.com --app "your app" --runs 3'} />
+  <p>
+    Gambit measures the home page, finds a collection and a product, and measures each one on mobile, as Shopify does. On
+    each page where your app loads, it measures again with the app's files blocked, inside its own copy of Chrome, so
+    nothing changes in the store. With <code>--runs 3</code>, each score is the median of three runs with the app and three
+    without it: up to 18 runs, about 10 minutes. A single run is not enough to tell a few points apart.
+  </p>
+  <p>
+    <strong>The name.</strong> Use the name of the app as the report shows it, or part of it: three letters or more also
+    match part of a name. Case, spaces and punctuation do not matter, so <code>--app "judge.me"</code> finds Judge.me
+    Reviews. When several apps or tags match, Gambit blocks them together and says what it blocked. When none matches, it
+    lists the apps and tags it found, so you can run it again with one of those names.
+  </p>
+
+  <h2 id="read">3. Read the result</h2>
+  <p>
+    The summary ends with a <em>Built for Shopify</em> section, and the HTML report shows it as a table in its first tab:
+    how many points your app takes off the weighted score, the score of each page with and without it, and a ✓ or a ✗
+    against the 10-point limit. The notes under it say what was blocked, on which pages the app was not found and how many
+    runs each score comes from.
+  </p>
+  <p>The exit code says the same, so the check also works in CI:</p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Exit code</th><th scope="col">Meaning</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row"><code>0</code></th><td>The app takes 10 points or fewer off the weighted score.</td></tr>
+        <tr><th scope="row"><code>3</code></th><td>The app takes more than 10 points off.</td></tr>
+        <tr>
+          <th scope="row"><code>1</code></th>
+          <td>The check could not be made: a page could not be found or measured, or no app matched the name.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    With <code>--json</code>, each report carries the same result in <code>builtForShopify</code>. If the drop comes out
+    close to 10 points, run the check again or with more runs before you draw a conclusion.
+  </p>
+
+  <h2 id="confirm">4. Confirm with a real install</h2>
+  <p>
+    Blocking your app's files is close to uninstalling it, but not the same (see the limits below). For the number closest
+    to Shopify's, repeat its method: measure the store before you install the app and after, with the same command on the
+    same machine.
+  </p>
+  <Command text="npx @red-king-software/gambit yourstore.myshopify.com --pages --runs 3 --save json --out before" />
+  <p>
+    Then install and set up the app, run the same command with <code>--out after</code>, and compare each page's two
+    reports with <code>gambit compare</code>. Weight the three score changes 17%, 40% and 43% to get the app's impact.
+  </p>
+
+  <h2 id="over">If your app takes too many points</h2>
+  <ul>
+    <li>
+      <strong>Find the page where it costs most.</strong> The report of several pages starts with a map of apps: each app
+      with its processor time on each page. Product and collection pages carry most of the weight.
+    </li>
+    <li>
+      <strong>See what it costs there.</strong> On each page, your app has its processor time, the data it downloads and a
+      weight in words, from light to very heavy.
+    </li>
+    <li>
+      <strong>Follow Shopify's advice.</strong> The <a href={STOREFRONT}>storefront performance guide</a> lists what Shopify
+      expects from apps, such as hosting assets on Shopify's servers.
+    </li>
+  </ul>
+  <p>After each change, measure again on the same machine and compare.</p>
+
+  <h2 id="limits">Where the estimate can differ</h2>
+  <ul>
+    <li>
+      <strong>Blocking is not uninstalling.</strong> Shopify compares the store before and after installing the app. Gambit
+      blocks the app's files instead, so code the app adds to the theme, such as inline scripts or styles, still loads. The
+      real drop can be larger.
+    </li>
+    <li>
+      <strong>Another store and other machines.</strong> Shopify's review runs on its own store and machines, so the scores
+      will not be identical to yours.
+    </li>
+    <li>
+      <strong>Noise between runs.</strong> Lighthouse scores move from one run to the next. Use <code>--runs 3</code> or
+      more, and compare results made on the same machine.
+    </li>
+    <li>
+      <strong>Other apps on the store.</strong> <code>--app</code> also works on a merchant's store with many apps, to see
+      what one app costs there. The other apps change the score, though, so that drop is not the one Shopify would measure
+      on a clean store.
+    </li>
+  </ul>
+  <div class="callout">
+    <p>
+      Gambit gives an estimate made with Lighthouse on your computer or your CI runner. It is not Shopify's review, and
+      Gambit is not made or endorsed by Shopify.
+    </p>
+  </div>
+
+  <h2 id="checklist">Checklist</h2>
+  <ol>
+    <li>Use a development store with a clean theme, such as Horizon, and no other apps, at an address that opens without a password.</li>
+    <li>Make sure it has a collection with products.</li>
+    <li>Install your app and set it up as a merchant would, so it loads on the pages it is meant for.</li>
+    <li>Run <code>--app</code> with your app's name and <code>--runs 3</code>.</li>
+    <li>Check that the weighted score drops by 10 points or less, with some room to spare.</li>
+    <li>For the closest number to Shopify's, measure before and after a real install and compare.</li>
+  </ol>
+  <Command text={'npx @red-king-software/gambit yourstore.myshopify.com --app "your app" --runs 3'} />
+
+  <div class="next">
+    <p>
+      Building a theme as well? Read <a href={href(PAGES.theme.en)}>how to check your theme against the Shopify Theme Store
+      speed requirement</a>.
+    </p>
+  </div>
+</Article>

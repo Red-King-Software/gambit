@@ -1,0 +1,214 @@
+---
+import Command from '../../../../components/Command.astro';
+import Article from '../../../../layouts/Article.astro';
+import {PAGES, href} from '../../../../site';
+
+const REQUIREMENTS = 'https://shopify.dev/docs/apps/launch/built-for-shopify/requirements';
+const STOREFRONT = 'https://shopify.dev/docs/apps/build/performance/storefront';
+
+const toc: [string, string][] = [
+  ['requisito', 'Qué pide el requisito'],
+  ['shopify', 'Cómo lo prueba Shopify'],
+  ['tienda', '1. Prepara una tienda de prueba'],
+  ['medir', '2. Haz la comprobación'],
+  ['leer', '3. Lee el resultado'],
+  ['confirmar', '4. Confírmalo con una instalación real'],
+  ['pasa', 'Si tu app quita demasiados puntos'],
+  ['limites', 'Dónde puede variar la estimación'],
+  ['resumen', 'Resumen'],
+];
+---
+
+<Article
+  lang="es"
+  page="app"
+  title="Requisito de rendimiento de Built for Shopify: cómo probar tu app"
+  heading="Cómo probar si tu app cumple el requisito de rendimiento de Built for Shopify"
+  description="Prueba si tu app cumple el límite de Built for Shopify: bajar como mucho 10 puntos la puntuación de Lighthouse en móvil de inicio, producto y colección."
+  lead="Para probar si tu app cumple el requisito de rendimiento de Built for Shopify, mide la puntuación de Lighthouse en móvil de la página de inicio, un producto y una colección con tu app y sin ella, pondéralas con un 17 %, un 40 % y un 43 %, y comprueba que la puntuación ponderada baja 10 puntos o menos. Gambit lo hace con un comando, volviendo a medir cada página con los archivos de tu app bloqueados. Esta guía explica cada paso, cómo lo prueba Shopify y en qué puede diferir la estimación de la revisión."
+  toc={toc}
+>
+  <h2 id="requisito">Qué pide el requisito</h2>
+  <p>
+    Los <a href={REQUIREMENTS} hreflang="en">requisitos de Built for Shopify</a> incluyen uno sobre la velocidad de la
+    tienda: una app no puede bajar más de 10 puntos la puntuación de rendimiento de Lighthouse de la tienda.
+    La <a href={STOREFRONT} hreflang="en">guía de rendimiento en la tienda</a> de Shopify explica cómo se calcula esa
+    puntuación: la puntuación de Lighthouse en móvil de tres páginas, ponderada así.
+  </p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Página</th><th scope="col">Peso</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Página de inicio</th><td>17 %</td></tr>
+        <tr><th scope="row">Página de producto</th><td>40 %</td></tr>
+        <tr><th scope="row">Página de colección</th><td>43 %</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    La puntuación ponderada es 0,17 × inicio + 0,40 × producto + 0,43 × colección. Shopify la calcula antes y después de
+    instalar la app, y la diferencia es el impacto de la app. Una bajada de 10 puntos o menos cumple el requisito.
+  </p>
+  <p>
+    Las páginas de producto y de colección pesan un 83 % entre las dos. Una app que carga ahí, como las reseñas y las ventas
+    cruzadas en las páginas de producto o los filtros en las colecciones, cuenta mucho más que una que solo carga en la
+    página de inicio.
+  </p>
+
+  <h2 id="shopify">Cómo lo prueba Shopify</h2>
+  <p>La guía de Shopify describe una prueba que puedes repetir tú:</p>
+  <ol>
+    <li>Empieza con una instalación limpia de un tema de Shopify admitido, como Horizon, sin tu app ni ninguna otra.</li>
+    <li>Toma la puntuación de Lighthouse en móvil de la página de inicio, un producto y una colección, con PageSpeed Insights.</li>
+    <li>Instala tu app en esa tienda de prueba y vuelve a tomar las tres puntuaciones.</li>
+    <li>Haz la media de varias pruebas seguidas, porque las puntuaciones cambian, y compara las puntuaciones ponderadas.</li>
+  </ol>
+  <p>
+    Shopify también dice que una app debe tener un impacto bajo o nulo en la velocidad de las tiendas reales de los
+    comerciantes a lo largo del tiempo, no solo el día de la revisión.
+  </p>
+
+  <h2 id="tienda">1. Prepara una tienda de prueba</h2>
+  <ul>
+    <li>
+      <strong>Una tienda limpia.</strong> Usa una tienda de desarrollo con un tema limpio, como Horizon, y sin otras apps,
+      como sugiere Shopify. Otras apps y etiquetas cambian la puntuación y hacen más difícil ver la parte de tu app.
+    </li>
+    <li>
+      <strong>Productos y una colección.</strong> Gambit encuentra la primera colección que enlaza la página de inicio
+      (o <code>/collections/all</code>) y el primer producto de esa colección, así que la tienda necesita una colección con
+      productos.
+    </li>
+    <li>
+      <strong>Tu app configurada como lo haría un comerciante.</strong> Instálala y activa lo que usaría un comerciante, como
+      su incrustación de app o sus bloques en la página de producto. Gambit solo puede medir tu app donde su código está en
+      la página: una página sin ella cuenta como sin cambio.
+    </li>
+    <li>
+      <strong>Abierta a visitantes.</strong> Gambit abre las páginas como lo haría un visitante y no puede escribir una
+      contraseña de la tienda. Comprueba que la dirección se abre en una ventana privada del navegador sin pedir ninguna.
+    </li>
+  </ul>
+
+  <h2 id="medir">2. Haz la comprobación</h2>
+  <Command text={'npx @red-king-software/gambit tutienda.myshopify.com --app "tu app" --runs 3 --lang es'} />
+  <p>
+    Gambit mide la página de inicio, encuentra una colección y un producto, y mide cada una en móvil, como Shopify. En cada
+    página donde carga tu app, vuelve a medir con los archivos de la app bloqueados, dentro de su propio Chrome, así que no
+    cambia nada en la tienda. Con <code>--runs 3</code>, cada puntuación es la mediana de tres mediciones con la app y tres
+    sin ella: hasta 18 en total, unos 10 minutos. Una sola medición no basta para distinguir unos pocos puntos.
+  </p>
+  <p>
+    <strong>El nombre.</strong> Usa el nombre de la app tal como sale en el informe, o parte de él: con tres letras o más
+    también coincide con parte de un nombre. Dan igual las mayúsculas, los espacios y la puntuación, así
+    que <code>--app "judge.me"</code> encuentra Judge.me Reviews. Si coinciden varias apps o etiquetas, Gambit las bloquea
+    juntas y dice qué ha bloqueado. Si no coincide ninguna, dice cuáles ha encontrado, para que lo repitas con uno de esos
+    nombres.
+  </p>
+
+  <h2 id="leer">3. Lee el resultado</h2>
+  <p>
+    El resumen termina con una sección <em>Built for Shopify</em>, y el informe HTML la muestra como una tabla en su primera
+    pestaña: cuántos puntos quita tu app a la puntuación ponderada, la puntuación de cada página con ella y sin ella, y un ✓
+    o un ✗ frente al límite de 10 puntos. Las notas de debajo dicen qué se ha bloqueado, en qué páginas no estaba la app y
+    de cuántas mediciones sale cada puntuación.
+  </p>
+  <p>El código de salida dice lo mismo, así que la comprobación también sirve en CI:</p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Código de salida</th><th scope="col">Significado</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row"><code>0</code></th><td>La app quita 10 puntos o menos a la puntuación ponderada.</td></tr>
+        <tr><th scope="row"><code>3</code></th><td>La app quita más de 10 puntos.</td></tr>
+        <tr>
+          <th scope="row"><code>1</code></th>
+          <td>No se ha podido comprobar: una página no se pudo encontrar o medir, o ninguna app coincide con el nombre.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Con <code>--json</code>, cada informe lleva el mismo resultado en <code>builtForShopify</code>. Si la bajada sale cerca
+    de 10 puntos, repite la comprobación o usa más mediciones antes de sacar conclusiones.
+  </p>
+
+  <h2 id="confirmar">4. Confírmalo con una instalación real</h2>
+  <p>
+    Bloquear los archivos de tu app se parece a desinstalarla, pero no es lo mismo (mira los límites más abajo). Para la
+    cifra más cercana a la de Shopify, repite su método: mide la tienda antes de instalar la app y después, con el mismo
+    comando en la misma máquina.
+  </p>
+  <Command text="npx @red-king-software/gambit tutienda.myshopify.com --pages --runs 3 --save json --out antes --lang es" />
+  <p>
+    Después instala y configura la app, ejecuta el mismo comando con <code>--out despues</code> y compara los dos informes
+    de cada página con <code>gambit compare</code>. Pondera los tres cambios de puntuación con un 17 %, un 40 % y un 43 %
+    para obtener el impacto de la app.
+  </p>
+
+  <h2 id="pasa">Si tu app quita demasiados puntos</h2>
+  <ul>
+    <li>
+      <strong>Busca la página donde más cuesta.</strong> El informe de varias páginas empieza con un mapa de apps: cada app
+      con su tiempo de procesador en cada página. Las páginas de producto y de colección son las que más pesan.
+    </li>
+    <li>
+      <strong>Mira lo que cuesta ahí.</strong> En cada página, tu app tiene su tiempo de procesador, los datos que descarga y
+      un peso en palabras, de ligera a muy pesada.
+    </li>
+    <li>
+      <strong>Sigue los consejos de Shopify.</strong> La <a href={STOREFRONT} hreflang="en">guía de rendimiento en la
+      tienda</a> explica lo que Shopify espera de las apps, como servir los archivos desde los servidores de Shopify.
+    </li>
+  </ul>
+  <p>Después de cada cambio, vuelve a medir en la misma máquina y compara.</p>
+
+  <h2 id="limites">Dónde puede variar la estimación</h2>
+  <ul>
+    <li>
+      <strong>Bloquear no es desinstalar.</strong> Shopify compara la tienda antes y después de instalar la app. Gambit, en
+      cambio, bloquea los archivos de la app, así que el código que la app añade al tema, como scripts o estilos dentro de
+      la página, sigue cargando. La bajada real puede ser mayor.
+    </li>
+    <li>
+      <strong>Otra tienda y otras máquinas.</strong> La revisión de Shopify se hace en su propia tienda y en sus máquinas,
+      así que las puntuaciones no serán idénticas a las tuyas.
+    </li>
+    <li>
+      <strong>Ruido entre mediciones.</strong> Las puntuaciones de Lighthouse cambian de una medición a otra.
+      Usa <code>--runs 3</code> o más, y compara resultados hechos en la misma máquina.
+    </li>
+    <li>
+      <strong>Otras apps en la tienda.</strong> <code>--app</code> también funciona en la tienda de un comerciante con
+      muchas apps, para ver lo que cuesta una de ellas. Pero las demás apps cambian la puntuación, así que esa bajada no es
+      la que mediría Shopify en una tienda limpia.
+    </li>
+  </ul>
+  <div class="callout">
+    <p>
+      Gambit da una estimación hecha con Lighthouse en tu ordenador o en tu máquina de CI. No es la revisión de Shopify, y
+      Gambit no es de Shopify ni cuenta con su respaldo.
+    </p>
+  </div>
+
+  <h2 id="resumen">Resumen</h2>
+  <ol>
+    <li>Usa una tienda de desarrollo con un tema limpio, como Horizon, y sin otras apps, en una dirección que se abra sin contraseña.</li>
+    <li>Asegúrate de que tiene una colección con productos.</li>
+    <li>Instala tu app y configúrala como lo haría un comerciante, para que cargue en las páginas que le tocan.</li>
+    <li>Ejecuta <code>--app</code> con el nombre de tu app y <code>--runs 3</code>.</li>
+    <li>Comprueba que la puntuación ponderada baja 10 puntos o menos, con algo de margen.</li>
+    <li>Para la cifra más cercana a la de Shopify, mide antes y después de una instalación real y compara.</li>
+  </ol>
+  <Command text={'npx @red-king-software/gambit tutienda.myshopify.com --app "tu app" --runs 3 --lang es'} />
+
+  <div class="next">
+    <p>
+      ¿También desarrollas temas? Lee <a href={href(PAGES.theme.es)}>cómo comprobar si tu tema cumple el requisito de
+      velocidad de la Shopify Theme Store</a>.
+    </p>
+  </div>
+</Article>

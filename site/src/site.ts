@@ -15,6 +15,14 @@ export type Lang = 'en' | 'es';
 export const PAGES = {
   home: {en: '/', es: '/es/'},
   guide: {en: '/guides/find-slow-shopify-apps/', es: '/es/guias/que-app-ralentiza-tu-tienda-shopify/'},
+  theme: {
+    en: '/guides/check-theme-store-speed-requirement/',
+    es: '/es/guias/requisito-de-velocidad-de-la-theme-store/',
+  },
+  app: {
+    en: '/guides/test-app-built-for-shopify-performance/',
+    es: '/es/guias/requisito-de-rendimiento-built-for-shopify/',
+  },
   method: {en: '/how-it-works/', es: '/es/como-funciona/'},
 } as const;
 
@@ -27,8 +35,24 @@ export const href = (path: string) => `${import.meta.env.BASE_URL.replace(/\/$/,
 export const absolute = (path: string) => `${SITE.origin}${href(path)}`;
 
 export const NAV = {
-  en: {guide: 'Guide', method: 'How it works', other: 'Español', skip: 'Skip to content', menu: 'Main'},
-  es: {guide: 'Guía', method: 'Cómo funciona', other: 'English', skip: 'Saltar al contenido', menu: 'Principal'},
+  en: {
+    guide: 'Guide',
+    theme: 'Theme Store speed',
+    app: 'Built for Shopify speed',
+    method: 'How it works',
+    other: 'Español',
+    skip: 'Skip to content',
+    menu: 'Main',
+  },
+  es: {
+    guide: 'Guía',
+    theme: 'Velocidad para la Theme Store',
+    app: 'Velocidad para Built for Shopify',
+    method: 'Cómo funciona',
+    other: 'English',
+    skip: 'Saltar al contenido',
+    menu: 'Principal',
+  },
 } as const;
 
 export const FOOTER = {
@@ -46,8 +70,14 @@ export const FOOTER = {
   },
 } as const;
 
-/** The day the site went up, for the articles' structured data. */
-export const PUBLISHED = '2026-12-05';
+/** The day each page went up, for `datePublished` and the "Published" line. */
+export const PUBLISHED: Record<PageKey, string> = {
+  home: '2026-12-05',
+  guide: '2026-12-05',
+  theme: '2026-12-20',
+  app: '2026-12-20',
+  method: '2026-12-05',
+};
 
 /**
  * The day each page last changed in what it says, for `dateModified`, the "Updated" line and the
@@ -56,6 +86,8 @@ export const PUBLISHED = '2026-12-05';
 export const MODIFIED: Record<PageKey, string> = {
   home: '2026-12-20',
   guide: '2026-12-20',
+  theme: '2026-12-20',
+  app: '2026-12-20',
   method: '2026-12-20',
 };
 
